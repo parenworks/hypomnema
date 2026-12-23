@@ -37,6 +37,24 @@ ApplicationWindow {
     Material.foreground: ink
 
     property var previewNote: null
+    property string writingMode: "source"
+    property string requestedMode: "preview"
+    readonly property bool rich: writingMode === "rich"
+    readonly property var activeField: rich ? richField : bodyField
+    function changeMode(mode: string): void {
+        if (!backend.editing || backend.busy || (rich && mode === "rich")) return
+        if (mode === "source") {
+            writingMode = mode
+            bodyField.forceActiveFocus()
+        } else {
+            requestedMode = mode
+            backend.preview(titleField.text || qsTr("Untitled note"), bodyField.rawText)
+        }
+    }
+    function replaceOutline(text: string): void {
+        backend.replaceSelection(bodyField.textDocument, 0, bodyField.length, text)
+        changeMode("outline")
+    }
     property bool recoveredDraft: false
     property bool draftSaved: false
     readonly property var note: previewNote || backend.state.note || ({})
@@ -96,8 +114,8 @@ ApplicationWindow {
         })
     }
     function formatSelection(marker: string): void {
-        const a = bodyField.selectionStart, b = bodyField.selectionEnd
-        const text = bodyField.rawText.slice(a, b)
+        const a = activeField.selectionStart, b = activeField.selectionEnd
+        const text = backend.raw(activeField.textDocument).slice(a, b)
         if (marker === "link") {
             const url = backend.webAddress(text)
             address.text = url ? text : ""
@@ -107,18 +125,23 @@ ApplicationWindow {
             linkDialog.open()
             return
         }
+        if (rich) {
+            backend.mark(richField.textDocument, a, b, marker, "", "", mint)
+            richField.forceActiveFocus()
+            return
+        }
         const wrapped = a > 0 && bodyField.rawText[a-1] === marker && bodyField.rawText[b] === marker
         backend.replaceSelection(bodyField.textDocument, wrapped ? a-1 : a, wrapped ? b+1 : b,
                                  wrapped ? text : marker + text + marker)
         bodyField.forceActiveFocus()
         bodyField.select(wrapped ? a-1 : a+1, wrapped ? b-1 : b+1)
     }
-    readonly property bool formatting: backend.editing && !previewNote && !backend.busy && !linkDialog.visible && !discard.visible
+    readonly property bool formatting: backend.editing && writingMode !== "outline" && !previewNote && !backend.busy && !linkDialog.visible && !discard.visible
     function togglePreview(): void {
         if (previewNote) {
             previewNote = null
-            bodyField.forceActiveFocus()
-        } else backend.preview(titleField.text || qsTr("Untitled note"), bodyField.rawText)
+            activeField.forceActiveFocus()
+        } else changeMode("preview")
     }
     function scheduleDraft(): void {
         if (!backend.editing) return
@@ -133,7 +156,18 @@ ApplicationWindow {
     }
     Connections {
         target: backend
-        function onPreviewReady(document) { win.previewNote = document }
+        function onPreviewReady(document) {
+            if (win.requestedMode === "preview") win.previewNote = document
+            else if (win.requestedMode === "rich") {
+                if (backend.project(richField.textDocument, document.blocks, bodyField.rawText, win.mint)) {
+                    win.writingMode = "rich"
+                    richField.forceActiveFocus()
+                }
+            } else {
+                outline.rows = document.blocks
+                win.writingMode = "outline"
+            }
+        }
         function onCheckpointed() { if (!draftTimer.running && win.dirty) win.draftSaved = true }
         function onRecovered(title, source) {
             win.creating = true
@@ -181,6 +215,9 @@ ApplicationWindow {
     }
     onReadingChanged: if (reading) {
         draftTimer.stop()
+        writingMode = "source"
+        richField.clear()
+        outline.rows = []
         previewNote = null
         recoveredDraft = false
         draftSaved = false
@@ -202,6 +239,9 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+K"; enabled: win.formatting; onActivated: win.formatSelection("link") }
     Shortcut { sequence: "Ctrl+B"; enabled: win.formatting; onActivated: win.formatSelection("*") }
     Shortcut { sequence: "Ctrl+I"; enabled: win.formatting; onActivated: win.formatSelection("/") }
+    Shortcut { sequence: "Ctrl+1"; enabled: backend.editing && !win.previewNote; onActivated: win.changeMode("source") }
+    Shortcut { sequence: "Ctrl+2"; enabled: backend.editing && !win.previewNote; onActivated: win.changeMode("rich") }
+    Shortcut { sequence: "Ctrl+3"; enabled: backend.editing && !win.previewNote; onActivated: win.changeMode("outline") }
     Shortcut { sequence: "Ctrl+K"; enabled: win.reading; onActivated: { win.focused = false; search.forceActiveFocus(); search.selectAll() } }
     Shortcut { sequence: "Ctrl+Down"; enabled: win.reading; onActivated: win.seek(1) }
     Shortcut { sequence: "Ctrl+Up"; enabled: win.reading; onActivated: win.seek(-1) }
@@ -475,7 +515,8 @@ ApplicationWindow {
                     }
                     Caption {
                         Layout.fillWidth: true; color: win.muted; font.pixelSize: 14
-                        text: backend.editing ? (win.previewNote ? qsTr("Preview") : qsTr("Source editor")) : win.note.collection || qsTr("Notebook")
+                        text: backend.editing ? (win.previewNote ? qsTr("Preview") : win.rich ? qsTr("Rich text")
+                              : win.writingMode === "outline" ? qsTr("Outline") : qsTr("Source editor")) : win.note.collection || qsTr("Notebook")
                     }
                     Tool { visible: win.reading; glyph: "refresh"; hint: qsTr("Refresh") + "   Ctrl+R"; onClicked: backend.refresh() }
                     Tool { visible: win.reading && win.hasNote; glyph: "folder"
@@ -669,11 +710,27 @@ ApplicationWindow {
                             font.family: win.displayFace; font.pixelSize: 32; font.weight: Font.DemiBold
                             background: Item {}
                             padding: 0
-                            onAccepted: bodyField.forceActiveFocus()
+                            onAccepted: win.activeField.forceActiveFocus()
                         }
-                        Rule {}
                         RowLayout {
-                            spacing: 2
+                            spacing: 4; enabled: !backend.busy
+                            Repeater {
+                                model: [qsTr("Source"), qsTr("Rich text"), qsTr("Outline")]
+                                Tool {
+                                    required property int index
+                                    required property string modelData
+                                    readonly property string mode: ["source", "rich", "outline"][index]
+                                    text: modelData; hint: text + "   Ctrl+" + (index + 1)
+                                    ink: win.writingMode === mode ? win.mint : win.muted
+                                    fill: win.writingMode === mode ? win.chosen : "transparent"
+                                    enabled: win.writingMode !== mode || win.writingMode === "source"
+                                    opacity: 1
+                                    onClicked: win.changeMode(mode)
+                                }
+                            }
+                        }
+                        RowLayout {
+                            spacing: 2; visible: win.writingMode !== "outline"
                             enabled: win.formatting
                             Tool { text: "B"; font.bold: true; hint: qsTr("Bold") + "   Ctrl+B"; onClicked: win.formatSelection("*") }
                             Tool { text: "I"; font.italic: true; hint: qsTr("Italic") + "   Ctrl+I"; onClicked: win.formatSelection("/") }
@@ -683,6 +740,7 @@ ApplicationWindow {
                                 onClicked: win.formatSelection("link") }
                         }
                         ScrollView {
+                            visible: win.writingMode === "source"
                             Layout.fillWidth: true; Layout.fillHeight: true; clip: true
                             Basic.TextArea {
                                 id: bodyField
@@ -700,6 +758,30 @@ ApplicationWindow {
                                 background: Item {}
                                 padding: 0
                             }
+                        }
+                        ScrollView {
+                            visible: win.rich
+                            Layout.fillWidth: true; Layout.fillHeight: true; clip: true
+                            Basic.TextArea {
+                                id: richField
+                                objectName: "richField"
+                                textFormat: TextEdit.PlainText; wrapMode: TextEdit.Wrap
+                                font.family: win.font.family; font.pixelSize: 18; font.weight: Font.Medium
+                                selectByMouse: true; color: win.ink; padding: 0
+                                background: Item {}
+                                readOnly: backend.busy
+                                onTextChanged: if (win.rich) bodyField.text = backend.orgText(textDocument)
+                            }
+                        }
+                        OutlineEditor {
+                            id: outline
+                            host: win
+                            sourceText: bodyField.rawText
+                            visible: win.writingMode === "outline"
+                            enabled: !backend.busy
+                            Layout.fillWidth: true; Layout.fillHeight: true
+                            onReplaced: text => win.replaceOutline(text)
+                            onRenamed: text => bodyField.text = text
                         }
                     }
                 }
@@ -800,14 +882,17 @@ ApplicationWindow {
         modal: true; focus: true; padding: 24
         Overlay.modal: Rectangle { color: Qt.alpha("#020b16", 0.6) }
         onOpened: (address.text ? caption : address).forceActiveFocus()
-        onClosed: bodyField.forceActiveFocus()
+        onClosed: win.activeField.forceActiveFocus()
         background: Rectangle { color: win.panel; border.color: win.edge; radius: win.rounding }
         function insert(): void {
             if (!addLink.enabled) return
             const url = address.text.trim(), label = caption.text.trim()
             const ref = label ? `[[${url}][${label}]]` : `[[${url}]]`
-            backend.replaceSelection(bodyField.textDocument, start, end, ref)
-            bodyField.cursorPosition = start + ref.length
+            if (win.rich) backend.mark(richField.textDocument, start, end, "link", url, label, win.mint)
+            else {
+                backend.replaceSelection(bodyField.textDocument, start, end, ref)
+                bodyField.cursorPosition = start + ref.length
+            }
             close()
         }
         contentItem: ColumnLayout {

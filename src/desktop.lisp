@@ -9,15 +9,17 @@
     (loop for (key value) on fields by #'cddr do (setf (gethash key result) value))
     result))
 
-(defun run-data (run)
+(defun run-data (run text)
   (object "kind" (string-downcase (run-kind run)) "text" (run-text run)
+          "spelling" (subseq text (run-start run) (run-end run))
           "url" (or (run-url run) "")))
 
 (defun block-data (block)
   (let* ((text (block-content block)) (runs (inline-runs block text))
-         (data (object "id" (id block) "kind" "plain" "text" text)))
+         (data (object "id" (id block) "kind" "plain" "text" text
+                       "prefix" (subseq (source block) 0 (- (length (source block)) (length text))))))
     (when (some (lambda (run) (not (eq (run-kind run) :plain))) runs)
-      (setf (gethash "runs" data) (map 'vector #'run-data runs)))
+      (setf (gethash "runs" data) (map 'vector (lambda (run) (run-data run text)) runs)))
     (typecase block
       (heading (setf (gethash "kind" data) "heading" (gethash "depth" data) (depth block)))
       (check-item (setf (gethash "kind" data) "check"

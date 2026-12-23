@@ -35,6 +35,11 @@ public:
     Q_INVOKABLE bool webAddress(const QString &address) const;
     Q_INVOKABLE void openLink(const QString &address);
     Q_INVOKABLE void replaceSelection(QQuickTextDocument *document, int start, int end, const QString &text);
+    Q_INVOKABLE bool project(QQuickTextDocument *document, const QVariantList &blocks,
+                             const QString &source, const QColor &accent);
+    Q_INVOKABLE QString orgText(QQuickTextDocument *document) const;
+    Q_INVOKABLE void mark(QQuickTextDocument *document, int start, int end, const QString &marker,
+                          const QString &url, const QString &label, const QColor &accent);
     void shutdown();
 
 signals:

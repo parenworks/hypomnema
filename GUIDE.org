@@ -369,6 +369,7 @@ use in the terminal. Do not put key material in the desktop entry.
 | Ctrl-S / Esc         | Save / cancel (asks before discarding edits)  |
 | Ctrl-K               | Search while reading / insert link in editor  |
 | Ctrl-B / Ctrl-I      | Bold / italicise the selection                |
+| Ctrl-1 / 2 / 3       | Source / Rich text / Outline while editing    |
 | Ctrl-P               | Preview unsaved text / return to source       |
 | Ctrl-Up / Ctrl-Down  | Select the previous / next match              |
 | Ctrl-R               | Refresh the notebook outside the editor       |
@@ -403,7 +404,27 @@ checkpoint as a copy. Open another window for each additional stranded
 draft. Saving or explicitly discarding clears the window's draft.
 
 Today and Agenda list events; use the web or terminal planner to
-schedule them. Editing still shows source, not a WYSIWYG document.
+schedule them.
+
+** Three ways to edit
+
+Press Ctrl-E and choose a mode above the text. All modes share one
+draft. Switching modes does not commit anything. Use Ctrl-S to commit
+and Esc to cancel. Undo history is local to the editing surface.
+
+- *Source* shows the complete Org text. Use this for complex markup,
+  explicit link targets, literal blocks and unusual syntax.
+- *Rich text* lets you type directly into styled paragraphs and headings.
+  Select a phrase to apply a style, or Ctrl-K to insert a labelled link.
+  Styles are single spans, not arbitrary nested HTML. Applying another
+  style replaces the selected span's formatting. Checklists keep their
+  source markers. If the initial projection cannot reproduce the exact
+  document, the editor keeps it in Source.
+- *Outline* shows only headings. Change a title in place or type a new
+  top level heading and press Return. The up and down controls exchange
+  whole sibling sections, including their paragraphs and children.
+  Left promotes a section and right nests it under a previous sibling.
+  A heading inside an Org literal block is never a section.
 
 * Browser workspace
 
