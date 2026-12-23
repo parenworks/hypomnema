@@ -2,7 +2,7 @@
 #+subtitle: A local notebook for writing, research and planning
 #+options: toc:nil
 
-[[file:desktop/share/notebook.webp]]
+[[file:desktop/share/notebook.png]]
 
 Write a research note at your desk, add a reference from the terminal
 and put the next reading session on your calendar. Hypomnema keeps all
@@ -21,7 +21,7 @@ background web service is needed.
 - *Web* runs locally on Fluxion. Plan a week, drag an appointment to
   another day or edit a note. Opening the web client is optional.
 
-[[file:desktop/share/calendar.webp]]
+[[file:desktop/share/calendar.png]]
 
 * Research by topic
 
@@ -30,7 +30,7 @@ Link an existing paper to as many topics as it needs. The same document
 can appear under Common Lisp and Language design while keeping one
 revision history. Renaming the topic does not break those links.
 
-[[file:desktop/share/topics.webp]]
+[[file:desktop/share/topics.png]]
 
 * Bringing existing notes
 

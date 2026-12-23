@@ -348,7 +348,7 @@ deliveries remain eligible for the next check within the catch-up window.
 :CUSTOM_ID: desktop
 :END:
 
-[[file:desktop/share/notebook.webp]]
+[[file:desktop/share/notebook.png]]
 
 After setting up the Lisp CLI, run =make test-desktop= and
 =make install-desktop=. The installed GUI expects the existing =hypo=
