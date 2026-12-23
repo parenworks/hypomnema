@@ -1,3 +1,4 @@
+#include <QClipboard>
 #include <QDesktopServices>
 #include <QDir>
 #include <QFile>
@@ -559,6 +560,97 @@ private slots:
         }, {}, dir.filePath("other.log"), settings);
     }
 
+    void namedWorkspaces() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const auto settings = dir.filePath("state.ini");
+        withWindow([](QQuickWindow *window, Backend &backend, const QString &) {
+            const auto ctrl = Qt::ControlModifier;
+            const auto shortcut = ctrl | Qt::AltModifier;
+            backend.command("create", {{"title", "Report"}, {"source", "Notes"}});
+            QTRY_VERIFY(!backend.busy());
+            QTest::keyClick(window, Qt::Key_S, ctrl | Qt::ShiftModifier);
+            QTRY_VERIFY(!backend.busy());
+            backend.command("create", {{"title", "Journal"}, {"source", "Other"}});
+            QTRY_VERIFY(!backend.busy());
+            QTest::keyClick(window, Qt::Key_W, shortcut);
+            auto *panel = window->findChild<QObject *>("workspaces");
+            QTRY_VERIFY(panel && panel->property("opened").toBool());
+            QTest::keyClick(window, Qt::Key_A);
+            QTest::keyClick(window, Qt::Key_Slash);
+            QTest::keyClick(window, Qt::Key_B);
+            QTest::keyClick(window, Qt::Key_Return);
+            QTRY_COMPARE(backend.layoutNames(), QStringList{"a/b"});
+            QTest::keyClick(window, Qt::Key_Escape);
+            QTRY_VERIFY(!panel->property("visible").toBool());
+            QTest::keyClick(window, Qt::Key_S, ctrl | Qt::ShiftModifier);
+            QTest::keyClick(window, Qt::Key_Down, ctrl);
+            QTRY_COMPARE(backend.state()["note"].toMap()["title"].toString(), "Report");
+            QTRY_VERIFY(!backend.busy());
+            QTest::keyClick(window, Qt::Key_W, shortcut);
+            QTRY_VERIFY(panel->property("opened").toBool());
+            auto *open = item(window->contentItem(), "openLayout:a/b");
+            QTRY_VERIFY(open && open->width() > 20);
+            QTest::mouseClick(window, Qt::LeftButton, {}, open->mapToScene(open->boundingRect().center()).toPoint());
+            QTRY_COMPARE(backend.state()["note"].toMap()["title"].toString(), "Journal");
+            QTRY_VERIFY(item(window->contentItem(), "editSplit")->isVisible());
+            QVERIFY(backend.forgetLayout("a/b"));
+            QVERIFY(backend.layoutNames().isEmpty());
+            QCOMPARE(backend.state()["library"].toList().size(), 2);
+        }, {}, dir.filePath("book.log"), settings);
+    }
+
+    void passageNotes() {
+        withWindow([](QQuickWindow *window, Backend &backend, const QString &) {
+            auto create = [&](const QString &name, const QString &source) {
+                backend.command("create", {{"title", name}, {"source", source}});
+                QTRY_VERIFY(!backend.busy());
+            };
+            create("River atlas", "* Crossing\nLook for the *red* gauge.");
+            const auto atlas = backend.state()["note"].toMap();
+            const auto key = atlas["blocks"].toList()[1].toMap()["id"].toInt();
+            create("Not prose", "River atlases\n=River atlas=\n#+begin_src\nRiver atlas\n#+end_src");
+            create("Log", "Consult the RIVER ATLAS today.");
+            create("Explicit", "See [[River atlas]] and River atlas.");
+            backend.browse("all", "", atlas["id"].toInt());
+            QTRY_VERIFY(!backend.busy());
+            QSignalSpy replies(&backend, &Backend::panelReady);
+            backend.command("connections", {});
+            QTRY_COMPARE(replies.size(), 1);
+            const auto panel = replies.first().first().toMap();
+            QCOMPARE(panel["backlinks"].toList().size(), 1);
+            QCOMPARE(panel["mentions"].toList().size(), 1);
+            QCOMPARE(panel["mentions"].toList()[0].toMap()["title"].toString(), "Log");
+            QTRY_VERIFY(item(window->contentItem(), "formattedBlock"));
+            auto *menu = window->findChild<QObject *>("passageMenu");
+            QVERIFY(menu);
+            auto select = [&](const QString &action) {
+                auto *line = item(window->contentItem(), "formattedBlock");
+                QTest::mouseClick(window, Qt::RightButton, {}, line->mapToScene(line->boundingRect().center()).toPoint());
+                QTRY_VERIFY(menu->property("opened").toBool());
+                auto *cmd = item(window->contentItem(), action);
+                QVERIFY(cmd);
+                QTest::mouseClick(window, Qt::LeftButton, {}, cmd->mapToScene(cmd->boundingRect().center()).toPoint());
+                QTRY_VERIFY(!menu->property("visible").toBool());
+            };
+            const auto link = QString("[[hypo:%1#%2][River atlas]]").arg(atlas["id"].toInt()).arg(key);
+            select("copyBlock");
+            QCOMPARE(QGuiApplication::clipboard()->text(), link);
+            select("annotate");
+            QVERIFY(backend.editing());
+            QCOMPARE(item(window->contentItem(), "bodyField")->property("rawText").toString(), link + "\n\n");
+            QTest::keyClick(window, Qt::Key_K);
+            QTest::keyClick(window, Qt::Key_S, Qt::ControlModifier);
+            QTRY_VERIFY(!backend.editing());
+            QCOMPARE(backend.state()["note"].toMap()["source"].toString(), link + "\n\nk");
+            QTRY_VERIFY(item(window->contentItem(), "formattedBlock"));
+            auto *label = item(window->contentItem(), "formattedBlock");
+            QTest::mouseClick(window, Qt::LeftButton, {}, label->mapToScene(QPointF(20, label->height()/2)).toPoint());
+            QTRY_COMPARE(window->property("highlightedBlock").toInt(), key);
+            QCOMPARE(backend.state()["note"].toMap()["revision"], atlas["revision"]);
+        });
+    }
+
     void researchPaths() {
         withWindow([](QQuickWindow *window, Backend &backend, const QString &) {
             const auto both = Qt::ControlModifier | Qt::ShiftModifier;
@@ -596,6 +688,21 @@ private slots:
             QTRY_COMPARE(paths->property("count").toInt(), 2);
             QTest::keyClick(window, Qt::Key_3, Qt::AltModifier);
             QTRY_COMPARE(paths->property("count").toInt(), 4);
+            QTest::keyClick(window, Qt::Key_N, Qt::AltModifier);
+            auto *map = item(window->contentItem(), "networkView");
+            QTRY_VERIFY(map && map->isVisible() && map->width() > 500 && map->height() > 100);
+            auto *root = item(map, "node1");
+            QVERIFY(root);
+            auto center = [](QQuickItem *i) { return i->mapToScene(i->boundingRect().center()).toPoint(); };
+            const auto before = center(root);
+            QTest::mousePress(window, Qt::LeftButton, {}, before);
+            QTest::mouseMove(window, before + QPoint(24, 32), 25);
+            QTest::mouseRelease(window, Qt::LeftButton, {}, before + QPoint(24, 32));
+            QTRY_VERIFY(center(root) != before);
+            QTest::mouseClick(window, Qt::LeftButton, {}, center(item(map, "zoomNetwork")));
+            QTRY_VERIFY(map->property("zoom").toReal() > 1);
+            QTest::mouseClick(window, Qt::LeftButton, {}, center(item(map, "resetNetwork")));
+            QTRY_COMPARE(center(root), before);
             item(window->contentItem(), "graphTopic")->setProperty("currentIndex", 1);
             QTRY_COMPARE(paths->property("count").toInt(), 2);
             item(window->contentItem(), "graphFilter")->setProperty("text", "furt");
@@ -622,6 +729,9 @@ private slots:
             QTRY_COMPARE(selected(), "Journal");
             QTest::keyClick(window, Qt::Key_Left, Qt::AltModifier);
             QTRY_COMPARE(selected(), "Paper");
+            QTRY_VERIFY(!backend.busy());
+            backend.refresh();
+            QVERIFY(backend.refreshing());
             QTest::keyClick(window, Qt::Key_Right, Qt::AltModifier);
             QTRY_COMPARE(selected(), "Journal");
             auto *body = item(window->contentItem(), "bodyField");
@@ -679,6 +789,38 @@ private slots:
             QTest::keyClick(window, Qt::Key_S, ctrl);
             QTRY_VERIFY(!backend.splitEditing());
             QTRY_COMPARE(backend.state()["library"].toList().size(), 3);
+        });
+    }
+
+    void richSplitDraft() {
+        withWindow([](QQuickWindow *window, Backend &backend, const QString &) {
+            const auto ctrl = Qt::ControlModifier;
+            const auto both = ctrl | Qt::ShiftModifier;
+            const QString original = "* Atlas\nRed gauge\n- [ ] Chart\n[[https://example.org][Reading]]";
+            backend.command("create", {{"title", "River"}, {"source", original}});
+            QTRY_VERIFY(!backend.busy());
+            QTest::keyClick(window, Qt::Key_S, both);
+            QTRY_VERIFY(!backend.busy());
+            QTest::keyClick(window, Qt::Key_E, both);
+            auto *source = item(window->contentItem(), "splitBody");
+            auto *rich = item(window->contentItem(), "splitRich");
+            QTRY_VERIFY(source->hasActiveFocus());
+            source->setProperty("cursorPosition", original.indexOf("Red"));
+            for (int i = 0; i < 3; i++) QTest::keyClick(window, Qt::Key_Right, Qt::ShiftModifier);
+            QTest::keyClick(window, Qt::Key_2, ctrl);
+            QTRY_VERIFY(rich->hasActiveFocus());
+            QTRY_COMPARE(rich->property("selectedText").toString(), "Red");
+            QTest::keyClick(window, Qt::Key_B, ctrl);
+            QTRY_COMPARE(source->property("rawText").toString(), QString(original).replace("Red", "*Red*"));
+            auto *check = item(window->contentItem(), "splitCheck0");
+            QVERIFY(check);
+            QTest::mouseClick(window, Qt::LeftButton, {}, check->mapToScene(check->boundingRect().center()).toPoint());
+            const auto expected = QString(original).replace("Red", "*Red*").replace("[ ]", "[X]");
+            QTRY_COMPARE(source->property("rawText").toString(), expected);
+            QTest::keyClick(window, Qt::Key_1, ctrl);
+            QTRY_VERIFY(source->hasActiveFocus());
+            QTest::keyClick(window, Qt::Key_S, ctrl);
+            QTRY_COMPARE(backend.state()["note"].toMap()["source"].toString(), expected);
         });
     }
 

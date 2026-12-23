@@ -25,6 +25,8 @@
          (target (and url (wiki-target url notes))))
     (if target
         (object "kind" "wiki" "target" (id target) "url" (title target)
+                "anchor" (let ((hash (and (uiop:string-prefix-p "hypo:" url) (position #\# url))))
+                           (if hash (parse-integer url :start (1+ hash)) 0))
                 "destination" url "spelling" raw
                 "text" (if (equal url (organon:inline-link-description link))
                            (title target) (organon:inline-link-description link)))
@@ -138,6 +140,27 @@
                                    (subseq text after right) (if (< right (length text)) "..." ""))
             "block" (id block))))
 
+(defun mention (note name)
+  ;; Only count prose, never a destination, code example or part of a word.
+  (flet ((word-at (s i)
+           (and (<= 0 i) (< i (length s)) (or (alphanumericp (char s i)) (char= #\_ (char s i))))))
+    (dolist (block (blocks note))
+      (let ((line (block-content block)))
+        (when (and (not (typep block 'hypomnema::literal-block))
+                   (search name line :test #'char-equal))
+          (dolist (run (inline-runs block))
+            (let ((s (run-text run)))
+              (when (and (eq (run-kind run) :plain) (not (uiop:string-prefix-p "[[" s)))
+                (loop for start = 0 then (1+ at)
+                      for at = (search name s :test #'char-equal :start2 start)
+                      while at
+                      unless (or (word-at s (1- at)) (word-at s (+ at (length name))))
+                        do (let ((row (brief note)) (pos (+ at (run-start run))))
+                             (setf (gethash "block" row) (id block)
+                                   (gethash "context" row)
+                                   (subseq line (max 0 (- pos 65)) (min (length line) (+ pos 125))))
+                             (return-from mention row)))))))))))
+
 (defun neighbourhood (root notes graph-p)
   ;; Index both directions once. Resolve the very same links as the reader,
   ;; excluding literal blocks, ambiguous titles and external addresses.
@@ -176,6 +199,12 @@
                                               (web-links root))
                             "outgoing" (map 'vector #'entry (reverse (gethash (id root) out)))
                             "backlinks" (map 'vector #'backlink (reverse (gethash (id root) in))))))
+        (unless graph-p
+          (setf (gethash "mentions" result)
+                (coerce (loop for note in notes
+                              unless (or (eq note root) (member root (gethash (id note) out)))
+                                append (let ((row (mention note (title root)))) (when row (list row))))
+                        'vector)))
         (when graph-p
           ;; Record one shortest path to each neighbour. A path may change
           ;; direction, for example two papers belonging to the same topic.
@@ -192,14 +221,19 @@
                                    (setf (gethash "limited" result) 1)
                                    (return-from walk))
                                  (let* ((data (entry note))
-                                        (steps (cons (object "title" (title parent)
+                                        (steps (cons (object "id" (id parent) "title" (title parent)
                                                              "out" (if (eq edges out) 1 0)) path)))
                                    (setf (gethash (id note) seen) t
                                          (gethash "steps" data) (coerce (reverse steps) 'vector))
                                    (push data paths)
                                    (push (cons note steps) next))))))
                          (setf layer (nreverse next)))))
-            (setf (gethash "paths" result) (coerce (nreverse paths) 'vector))))
+            (setf (gethash "paths" result) (coerce (nreverse paths) 'vector)
+                  (gethash "edges" result)
+                  (coerce (loop for note in notes when (gethash (id note) seen)
+                                append (loop for target in (gethash (id note) out)
+                                             when (and (not (eq target note)) (gethash (id target) seen))
+                                               collect (vector (id note) (id target)))) 'vector))))
         result))))
 
 (defun inspector (book notes request)
@@ -412,7 +446,8 @@
                      ((equal op "calendar") (return-from dispatch (object "calendar" (calendar-data notes request))))
                      ((member op '("split" "connections" "graph" "timeline" "past") :test #'equal)
                       (return-from dispatch (object "panel" (inspector book notes request))))
-                     ((equal op "preview") (return-from dispatch (object "preview" (preview request notes))))
+                     ((member op '("preview" "split-preview") :test #'equal)
+                      (return-from dispatch (object "preview" (preview request notes))))
                      ((equal op "refresh") (setf notes (refresh-snapshot book)))
                      ((equal op "browse"))
                      (t

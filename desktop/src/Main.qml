@@ -121,6 +121,8 @@ ApplicationWindow {
         return headings[key] || backend.state.sections?.find(item => item.key === key)?.label || key.slice(1)
     }
     property var destination: null
+    property int highlightedBlock: 0
+    Timer { id: fadeBlock; interval: 3200; onTriggered: win.highlightedBlock = 0 }
     function openNote(id, block = 0) {
         search.clear()
         destination = block ? {id: id, block: block} : null
@@ -131,16 +133,17 @@ ApplicationWindow {
     property var side: null
     property bool workspaceLoaded: false
     property var restoreSplit: 0
-    function restoreWorkspace(): bool {
+    function restoreWorkspace(name: string): bool {
         workspaceLoaded = true
-        const saved = backend.workspace()
+        const saved = backend.workspace(name)
         if (!saved.tabs) return false
+        side = null
         const ids = new Set(backend.state.library.map(n => n.id))
         tabs = saved.tabs.filter(id => ids.has(id))
         focused = saved.focused
         if (saved.layout) panes.restoreState(saved.layout)
         if (ids.has(saved.split)) restoreSplit = saved.split
-        if (ids.has(saved.selected) && saved.selected !== note.id) {
+        if (ids.has(saved.selected) && (name.length || saved.selected !== note.id)) {
             openNote(saved.selected)
             return true
         }
@@ -149,8 +152,9 @@ ApplicationWindow {
     property var trail: []
     property int visit: -1
     property int travelling: -1
-    readonly property bool navigating: reading && available && !splitDraft.typing && !graph.visible &&
-        !picker.visible && !help.visible && !board.visible && !preferences.visible && !splitDraft.confirming
+    readonly property bool navigating: reading && (available || backend.refreshing) && !splitDraft.typing && !graph.visible &&
+        !picker.visible && !help.visible && !board.visible && !preferences.visible && !splitDraft.confirming && !layouts.visible
+    readonly property bool layoutReady: reading && available && !backend.splitEditing && !capture && hasNote
     function rememberVisit(): void {
         const state = backend.state
         if (!state.note?.id) return
@@ -186,7 +190,7 @@ ApplicationWindow {
     }
     function activateRun(run): void {
         if (run.target) {
-            if (reading) openNote(run.target)
+            if (reading) openNote(run.target, run.anchor || 0)
         } else backend.openLink(run.url)
     }
     readonly property var commands: [
@@ -204,6 +208,7 @@ ApplicationWindow {
         {title: qsTr("Export Org"), invoke: () => backend.chooseOrg(true)},
         {title: qsTr("Edit"), invoke: () => begin(false)},
         {title: qsTr("Keep in tab"), invoke: () => pinTab()},
+        {title: qsTr("Workspaces"), invoke: () => { if (layoutReady) layouts.open() }},
         {title: qsTr("Split view"), invoke: () => togglePanel("split")},
         {title: qsTr("Document history"), invoke: () => togglePanel("timeline")},
         {title: qsTr("Local graph"), invoke: () => backend.command("graph", {})},
@@ -232,6 +237,7 @@ ApplicationWindow {
     }
     property var folded: ({})
     onNoteChanged: if (reader.noteId !== note.id) {
+        highlightedBlock = 0
         if (side && !side.blocks && side.id !== note.id) side = null
         folded = ({})
         reader.noteId = note.id || 0
@@ -301,7 +307,7 @@ ApplicationWindow {
         }
         function onExported() { exported.open() }
         function onWorkspaceUpdated(op) {
-            if (!win.capture && !win.workspaceLoaded && win.restoreWorkspace()) return
+            if (!win.capture && !win.workspaceLoaded && win.restoreWorkspace("")) return
             if (win.restoreSplit) {
                 backend.command("split", {id: win.restoreSplit})
                 win.restoreSplit = 0
@@ -313,7 +319,11 @@ ApplicationWindow {
                 Qt.callLater(function() {
                     if (target.id !== win.note.id) return
                     const index = reader.model.findIndex(b => b.id === target.block)
-                    if (index >= 0) reader.positionViewAtIndex(index, ListView.Center)
+                    if (index >= 0) {
+                        reader.positionViewAtIndex(index, ListView.Center)
+                        win.highlightedBlock = target.block
+                        fadeBlock.restart()
+                    } else missingPassage.open()
                 })
             }
             if (win.capture && !win.captureStarted && win.reading) {
@@ -368,7 +378,8 @@ ApplicationWindow {
         backend.browse(key, "", 0)
         if (compact) showRail = false
     }
-    function begin(create: bool): void {
+    function begin(create: bool): void { startDraft(create, "") }
+    function startDraft(create: bool, annotation: string): void {
         if (!available || backend.editing || (!create && !hasNote)) return
         creating = create
         titleField.text = create ? "" : note.title
@@ -379,9 +390,14 @@ ApplicationWindow {
         draftStats = create ? null : note.stats
         rowIds = create ? [] : note.blocks.map(b => b.id)
         backend.edit(create, bodyField.textDocument)
-        if (create) titleField.forceActiveFocus()
+        if (annotation && backend.editing) {
+            titleField.text = qsTr("Annotation: %1").arg(note.title)
+            bodyField.text = annotation + "\n\n"
+            bodyField.cursorPosition = bodyField.length
+            bodyField.forceActiveFocus()
+        } else if (create) titleField.forceActiveFocus()
         else bodyField.forceActiveFocus()
-        if (!capture && startingMode && backend.editing) {
+        if (!annotation && !capture && startingMode && backend.editing) {
             keepTitleFocus = create
             changeMode(startingMode === 1 ? "rich" : "outline")
         }
@@ -439,6 +455,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+Shift+P"; enabled: win.reading; onActivated: win.pick("commands") }
     Shortcut { sequence: "Ctrl+Alt+C"; enabled: win.reading; onActivated: board.open() }
     Shortcut { sequence: "Alt+Left"; enabled: win.navigating && win.visit > 0; onActivated: win.travel(-1) }
+    Shortcut { sequence: "Ctrl+Alt+W"; enabled: win.layoutReady && !layouts.visible; onActivated: layouts.open() }
     Shortcut { sequence: "Alt+Right"; enabled: win.navigating && win.visit + 1 < win.trail.length; onActivated: win.travel(1) }
     Shortcut { sequence: "Ctrl+Shift+L"; enabled: win.reading && win.hasNote && !backend.splitEditing; onActivated: win.togglePanel("connections") }
     Shortcut { sequence: "Ctrl+Shift+S"; enabled: !win.capture && win.available && !picker.visible && !splitDraft.confirming &&
@@ -473,9 +490,11 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+Alt+1"; enabled: win.formatting && win.rich; onActivated: win.setHeading(1) }
     Shortcut { sequence: "Ctrl+Alt+2"; enabled: win.formatting && win.rich; onActivated: win.setHeading(2) }
     Shortcut { sequence: "Ctrl+Alt+3"; enabled: win.formatting && win.rich; onActivated: win.setHeading(3) }
-    Shortcut { sequence: "Ctrl+1"; enabled: backend.editing && !win.previewNote && !preferences.visible; onActivated: win.changeMode("source") }
-    Shortcut { sequence: "Ctrl+2"; enabled: backend.editing && !win.previewNote && !preferences.visible; onActivated: win.changeMode("rich") }
-    Shortcut { sequence: "Ctrl+3"; enabled: backend.editing && !win.previewNote && !preferences.visible; onActivated: win.changeMode("outline") }
+    Shortcut { sequence: "Ctrl+1"; enabled: (splitDraft.typing || (backend.editing && !win.previewNote)) && !preferences.visible
+        onActivated: splitDraft.typing ? splitDraft.changeMode(false) : win.changeMode("source") }
+    Shortcut { sequence: "Ctrl+2"; enabled: (splitDraft.typing || (backend.editing && !win.previewNote)) && !preferences.visible
+        onActivated: splitDraft.typing ? splitDraft.changeMode(true) : win.changeMode("rich") }
+    Shortcut { sequence: "Ctrl+3"; enabled: backend.editing && !splitDraft.typing && !win.previewNote && !preferences.visible; onActivated: win.changeMode("outline") }
     Shortcut { sequence: "Ctrl+,"; enabled: !help.visible && !picker.visible && !linkDialog.visible && !board.visible && !discard.visible && !graph.visible && !headingMenu.visible
         onActivated: preferences.visible ? preferences.close() : preferences.open() }
     Shortcut { sequence: "F7"; enabled: win.formatting; onActivated: win.typewriter = !win.typewriter }
@@ -490,7 +509,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+?"; onActivated: help.open() }
     Shortcut {
         sequence: "Escape"
-        enabled: !help.visible && !discard.visible && !linkDialog.visible && !picker.visible && !board.visible && !graph.visible && !headingMenu.visible && !preferences.visible && !splitDraft.confirming
+        enabled: !help.visible && !discard.visible && !linkDialog.visible && !picker.visible && !board.visible && !graph.visible && !headingMenu.visible && !preferences.visible && !splitDraft.confirming && !passage.visible && !layouts.visible
         onActivated: {
             if (splitDraft.typing) splitDraft.cancel(false)
             else if (finder.visible) finder.close()
@@ -929,6 +948,19 @@ ApplicationWindow {
                             height: divider ? 28 : modelData.edge && !label ? 9
                                 : Math.max(check ? 43 : 25, blockText.implicitHeight + (heading ? 36 : label ? 14 : code ? 1 : 6))
                             Rectangle {
+                                visible: win.reading && win.highlightedBlock === block.modelData.id
+                                anchors.centerIn: parent; width: reader.measure + 12; height: parent.height
+                                color: win.chosen; radius: 4
+                            }
+                            TapHandler {
+                                acceptedButtons: Qt.RightButton
+                                enabled: win.reading && win.available && !block.divider && !block.modelData.edge && !!block.modelData.text.trim()
+                                onTapped: eventPoint => {
+                                    const point = block.mapToItem(win.contentItem, eventPoint.position)
+                                    passage.show(block.modelData, point)
+                                }
+                            }
+                            Rectangle {
                                 visible: block.divider || block.code || block.quote
                                 objectName: block.divider ? "sectionRule" : ""
                                 anchors.centerIn: parent
@@ -1110,63 +1142,12 @@ ApplicationWindow {
                             objectName: "richScroll"
                             visible: win.rich
                             Layout.fillWidth: true; Layout.fillHeight: true; clip: true
-                            WritingField {
+                            RichField {
                                 id: richField
-                                host: win; adapter: backend; viewport: richScroll; formatted: true
+                                host: win; adapter: backend; viewport: richScroll
+                                sourceField: bodyField; projecting: win.rich; interactive: win.formatting
                                 objectName: "richField"
-                                Accessible.name: qsTr("Rich text")
-                                property var checks: []
-                                onCursorPositionChanged: if (win.rich)
-                                    headingButton.level = backend.headingLevel(textDocument, cursorPosition)
-                                leftPadding: !win.rtl && checks.length ? 32 : 0
-                                rightPadding: win.rtl && checks.length ? 32 : 0
-                                function refreshChecks(): void {
-                                    headingButton.level = backend.headingLevel(textDocument, cursorPosition)
-                                    const rows = backend.draftChecks(textDocument)
-                                    if (rows.length !== checks.length || rows.some((r, i) =>
-                                        r.position !== checks[i].position || r.done !== checks[i].done ||
-                                        r.label !== checks[i].label || r.indent !== checks[i].indent))
-                                        checks = rows
-                                }
-                                function toggleTask(position: int): void {
-                                    backend.editParagraph(textDocument, position, "toggle")
-                                    forceActiveFocus()
-                                }
-                                onTextChanged: if (win.rich) {
-                                    bodyField.text = backend.orgText(textDocument)
-                                    refreshChecks()
-                                }
-                                Repeater {
-                                    model: richField.checks
-                                    Basic.AbstractButton {
-                                        id: taskBox
-                                        required property var modelData
-                                        required property int index
-                                        objectName: "draftCheck" + index
-                                        readonly property rect line: {
-                                            // A wrap above the task can move its first line without moving the cursor.
-                                            if (!richField.width || !richField.contentHeight) return Qt.rect(0, 0, 0, 0)
-                                            return richField.positionToRectangle(Math.min(modelData.position, richField.length))
-                                        }
-                                        x: win.rtl ? richField.width - width - modelData.indent : modelData.indent
-                                        y: line.y + (line.height - height) / 2
-                                        width: 23; height: 23
-                                        enabled: win.formatting
-                                        Accessible.role: Accessible.CheckBox
-                                        Accessible.name: modelData.label || qsTr("Add or toggle task")
-                                        Accessible.checked: modelData.done
-                                        hoverEnabled: true
-                                        onClicked: richField.toggleTask(modelData.position)
-                                        background: Item {
-                                            Rectangle {
-                                                anchors.centerIn: parent; width: 18; height: 18; radius: 4
-                                                color: taskBox.modelData.done ? win.mint : "transparent"
-                                                border.color: taskBox.modelData.done || taskBox.hovered || taskBox.visualFocus ? win.mint : win.muted
-                                                Glyph { anchors.centerIn: parent; name: "check"; visible: taskBox.modelData.done; ink: win.paper; size: 15 }
-                                            }
-                                        }
-                                    }
-                                }
+                                onHeadingChanged: headingButton.level = heading
                             }
                         }
                         OutlineEditor {
@@ -1244,7 +1225,8 @@ ApplicationWindow {
                     ScrollBar.vertical: ScrollBar {}
                     model: win.side?.blocks || win.side?.timeline || (win.side ? [{heading: qsTr("References")}].concat(
                         win.side.references, [{heading: qsTr("Linked documents")}], win.side.outgoing,
-                        [{heading: qsTr("Backlinks")}], win.side.backlinks) : [])
+                        [{heading: qsTr("Backlinks")}], win.side.backlinks,
+                        win.side.mentions?.length ? [{heading: qsTr("Unlinked mentions")}].concat(win.side.mentions) : []) : [])
                     delegate: Basic.AbstractButton {
                         id: referenceRow
                         required property var modelData
@@ -1278,12 +1260,117 @@ ApplicationWindow {
         }
     }
     ToolTip { id: exported; text: qsTr("Org file saved"); timeout: 2500; anchors.centerIn: Overlay.overlay }
+    Popup {
+        id: layouts
+        objectName: "workspaces"
+        anchors.centerIn: Overlay.overlay; modal: true; focus: true; padding: 20
+        width: Math.min(520, win.width - 40)
+        property var names: []
+        property string removing: ""
+        property bool failed: false
+        function reload(): void {
+            names = backend.layoutNames()
+            removing = ""
+            layoutName.clear()
+        }
+        function store(): void {
+            if (!saveLayout.enabled) return
+            failed = !backend.rememberWorkspace(win.tabs, win.side?.blocks && !win.side.past ? win.side.id : 0,
+                panes.saveState(), win.focused, layoutName.text.trim())
+            if (!failed) reload()
+        }
+        onOpened: { failed = false; reload(); layoutName.forceActiveFocus() }
+        background: Rectangle { color: win.panel; border.color: win.edge; radius: win.rounding }
+        contentItem: ColumnLayout {
+            LayoutMirroring.enabled: win.rtl; LayoutMirroring.childrenInherit: true
+            spacing: 12
+            RowLayout {
+                Caption { Layout.fillWidth: true; text: qsTr("Workspaces"); font.pixelSize: 23; font.family: win.displayFace }
+                Tool { glyph: "close"; hint: qsTr("Close panel"); onClicked: layouts.close() }
+            }
+            RowLayout {
+                Basic.TextField {
+                    id: layoutName
+                    objectName: "layoutName"
+                    Layout.fillWidth: true; color: win.ink; padding: 10; maximumLength: 64
+                    placeholderText: qsTr("New workspace name"); placeholderTextColor: win.muted
+                    Accessible.name: placeholderText
+                    background: Rectangle { color: win.paper; radius: win.rounding; border.color: layoutName.activeFocus ? win.mint : win.edge }
+                    onAccepted: layouts.store()
+                }
+                Primary { id: saveLayout; text: qsTr("Save"); onClicked: layouts.store()
+                    enabled: win.layoutReady && !!layoutName.text.trim() && !layouts.names.includes(layoutName.text.trim()) }
+            }
+            Fine { visible: layouts.failed; text: qsTr("Could not save workspace settings."); color: win.gold }
+            ListView {
+                id: savedLayouts
+                Layout.fillWidth: true; Layout.preferredHeight: Math.min(count * 46, win.height * 0.44)
+                clip: true; model: layouts.names
+                ScrollBar.vertical: ScrollBar {}
+                delegate: RowLayout {
+                    id: saved
+                    required property string modelData
+                    width: savedLayouts.width - 8; height: 46
+                    Basic.AbstractButton {
+                        Layout.fillWidth: true; Layout.fillHeight: true; enabled: win.layoutReady
+                        objectName: "openLayout:" + saved.modelData
+                        contentItem: Caption { text: saved.modelData; color: win.mint; verticalAlignment: Text.AlignVCenter }
+                        onClicked: {
+                            if (!backend.workspace(saved.modelData).tabs) { layouts.reload(); return }
+                            layouts.close()
+                            win.restoreWorkspace(saved.modelData)
+                        }
+                    }
+                    Tool {
+                        readonly property bool asking: layouts.removing === saved.modelData
+                        glyph: "close"; hint: qsTr("Remove workspace")
+                        text: asking ? qsTr("Remove workspace") : ""
+                        ink: asking ? win.gold : win.muted
+                        onClicked: {
+                            if (!asking) layouts.removing = saved.modelData
+                            else {
+                                layouts.failed = !backend.forgetLayout(saved.modelData)
+                                layouts.reload()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    ToolTip { id: missingPassage; text: qsTr("Passage no longer present"); timeout: 3500; anchors.centerIn: Overlay.overlay }
+    Popup {
+        id: passage
+        objectName: "passageMenu"
+        property string reference: ""
+        property int sourceId: 0
+        modal: true; focus: true; padding: 8
+        function show(row, point): void {
+            sourceId = win.note.id
+            const label = win.note.title.replace(/\[/g, "(").replace(/\]/g, ")")
+            reference = "[[hypo:" + sourceId + "#" + row.id + "][" + label + "]]"
+            x = Math.max(4, Math.min(win.width - width - 4, point.x))
+            y = Math.max(4, Math.min(win.height - height - 4, point.y))
+            open()
+        }
+        background: Rectangle { color: win.panel; border.color: win.edge; radius: win.rounding }
+        contentItem: ColumnLayout {
+            LayoutMirroring.enabled: win.rtl; LayoutMirroring.childrenInherit: true
+            enabled: win.reading && win.available && passage.sourceId === win.note.id
+            Tool { text: qsTr("Copy block link"); glyph: "link"; objectName: "copyBlock"
+                onClicked: { backend.copyReference(passage.reference); passage.close() } }
+            Tool { text: qsTr("Annotate passage"); glyph: "edit"; objectName: "annotate"
+                onClicked: { passage.close(); win.startDraft(true, passage.reference) } }
+        }
+    }
     CalendarBoard { id: board; host: win; adapter: backend }
     Popup {
         id: graph
         objectName: "researchGraph"
         property var connections: ({})
         property int depth: 1
+        property bool network: false
+        Shortcut { sequence: "Alt+N"; enabled: graph.opened; onActivated: graph.network = !graph.network }
         Shortcut { sequence: "Alt+1"; enabled: graph.opened; onActivated: graph.depth = 1 }
         Shortcut { sequence: "Alt+2"; enabled: graph.opened; onActivated: graph.depth = 2 }
         Shortcut { sequence: "Alt+3"; enabled: graph.opened; onActivated: graph.depth = 3 }
@@ -1292,7 +1379,7 @@ ApplicationWindow {
             return (!topic || row.id === topic || row.topics?.includes(topic))
                 && row.title.toLowerCase().includes(graphFilter.text.trim().toLowerCase())
         }
-        onClosed: { graphFilter.clear(); topicFilter.currentIndex = 0; depth = 1 }
+        onClosed: { graphFilter.clear(); topicFilter.currentIndex = 0; depth = 1; network = false }
         anchors.centerIn: Overlay.overlay
         width: Math.min(1000, win.width - 60); height: Math.min(590, win.height - 60)
         modal: true; focus: true; padding: 20
@@ -1303,6 +1390,9 @@ ApplicationWindow {
             spacing: 14
             RowLayout {
                 Caption { Layout.fillWidth: true; text: qsTr("Local graph"); font.family: win.displayFace; font.pixelSize: 24 }
+                Tool { text: qsTr("Network"); hint: text + "   Alt+N"; objectName: "networkToggle"
+                    fill: graph.network ? win.chosen : win.panel; ink: graph.network ? win.mint : win.ink
+                    onClicked: graph.network = !graph.network }
                 Tool { glyph: "close"; hint: qsTr("Close panel"); onClicked: graph.close() }
             }
             RowLayout {
@@ -1334,9 +1424,15 @@ ApplicationWindow {
                     textRole: "title"; valueRole: "id"; Accessible.name: qsTr("Topics")
                 }
             }
+            NetworkView {
+                visible: graph.network
+                Layout.fillWidth: true; Layout.fillHeight: true
+                host: win; graph: graph; paths: routes.model
+                onChosen: key => { graph.close(); win.openNote(key) }
+            }
             Item {
                 id: mapArea
-                visible: graph.depth === 1
+                visible: !graph.network && graph.depth === 1
                 Layout.fillWidth: true; Layout.fillHeight: true
                 Rectangle {
                     id: centre
@@ -1383,7 +1479,7 @@ ApplicationWindow {
             ListView {
                 id: routes
                 objectName: "graphPaths"
-                visible: graph.depth > 1
+                visible: !graph.network && graph.depth > 1
                 Layout.fillWidth: true; Layout.fillHeight: true
                 spacing: 8; clip: true
                 ScrollBar.vertical: ScrollBar {}
@@ -1427,7 +1523,7 @@ ApplicationWindow {
                     }
                 }
             }
-            Fine { visible: graph.depth > 1 && !!graph.connections.limited; text: qsTr("Showing the first 250 neighbours") }
+            Fine { visible: (graph.network || graph.depth > 1) && !!graph.connections.limited; text: qsTr("Showing the first 250 neighbours") }
         }
     }
     Popup {
@@ -1642,7 +1738,8 @@ ApplicationWindow {
                     ["Ctrl+Shift+S", qsTr("Split view")], ["Ctrl+Shift+H", qsTr("Document history")],
                     ["Ctrl+Shift+E", qsTr("Split editor")], ["F9", qsTr("Switch pane")],
                     ["Alt+Left / Right", qsTr("Back") + " / " + qsTr("Forward")],
-                    ["Ctrl+Shift+G", qsTr("Local graph")],
+                    ["Ctrl+Shift+G", qsTr("Local graph")], ["Alt+N", qsTr("Network")],
+                    ["Ctrl+Alt+W", qsTr("Workspaces")],
                     ["Ctrl+Return", qsTr("Add or toggle task")],
                     ["Tab / Shift+Tab", qsTr("Indent / outdent list item")],
                     ["Ctrl+,", qsTr("Writing preferences")],

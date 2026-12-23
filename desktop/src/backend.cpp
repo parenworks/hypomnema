@@ -1,9 +1,11 @@
 #include "backend.h"
 
+#include <QClipboard>
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDesktopServices>
 #include <QFileInfo>
+#include <QGuiApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QSettings>
@@ -16,6 +18,10 @@ bool Backend::webAddress(const QString &address) const {
     return url.isValid() && !url.host().isEmpty() && url.userInfo().isEmpty() && url.port(-1) != 0
         && !address.contains('[') && !address.contains(']')
         && (url.scheme() == "https" || url.scheme() == "http");
+}
+
+void Backend::copyReference(const QString &reference) {
+    QGuiApplication::clipboard()->setText(reference);
 }
 
 void Backend::openLink(const QString &address) {
@@ -86,15 +92,35 @@ QJsonObject Backend::selection() const {
             {"id", note.value("id").toLongLong()}, {"revision", note.value("revision").toLongLong()}};
 }
 
-QString Backend::workspaceKey() const {
+QString Backend::workspaceKey(const QString &name) const {
     const auto path = m_state.value("path").toString();
-    return "workspace/" + QCryptographicHash::hash(path.toUtf8(), QCryptographicHash::Sha256).toHex();
+    const auto key = "workspace/" + QCryptographicHash::hash(path.toUtf8(), QCryptographicHash::Sha256).toHex();
+    return name.isEmpty() ? key : key + "/layouts/" + name.toUtf8().toHex();
 }
 
-QVariantMap Backend::workspace() const {
+QStringList Backend::layoutNames() const {
     if (m_workspaceFile.isEmpty() || !m_state.contains("path")) return {};
     QSettings settings(m_workspaceFile, QSettings::IniFormat);
-    settings.beginGroup(workspaceKey());
+    settings.beginGroup(workspaceKey() + "/layouts");
+    QStringList names;
+    for (const auto &group : settings.childGroups())
+        names.append(QString::fromUtf8(QByteArray::fromHex(group.toLatin1())));
+    names.sort(Qt::CaseInsensitive);
+    return names;
+}
+
+bool Backend::forgetLayout(const QString &name) {
+    if (name.trimmed().isEmpty() || !layoutNames().contains(name)) return false;
+    QSettings settings(m_workspaceFile, QSettings::IniFormat);
+    settings.remove(workspaceKey(name));
+    settings.sync();
+    return settings.status() == QSettings::NoError;
+}
+
+QVariantMap Backend::workspace(const QString &name) const {
+    if (m_workspaceFile.isEmpty() || !m_state.contains("path")) return {};
+    QSettings settings(m_workspaceFile, QSettings::IniFormat);
+    settings.beginGroup(workspaceKey(name));
     if (!settings.contains("layout")) return {};
     QVariantList tabs;
     for (const auto &id : settings.value("tabs").toList()) tabs.append(id.toLongLong());
@@ -103,10 +129,11 @@ QVariantMap Backend::workspace() const {
             {"layout", settings.value("layout").toByteArray()}};
 }
 
-void Backend::rememberWorkspace(const QVariantList &tabs, qint64 split, const QByteArray &layout, bool focused) {
-    if (m_workspaceFile.isEmpty() || !m_state.contains("path")) return;
+bool Backend::rememberWorkspace(const QVariantList &tabs, qint64 split, const QByteArray &layout, bool focused,
+                                const QString &name) {
+    if (m_workspaceFile.isEmpty() || !m_state.contains("path")) return false;
     QSettings settings(m_workspaceFile, QSettings::IniFormat);
-    settings.beginGroup(workspaceKey());
+    settings.beginGroup(workspaceKey(name));
     QVariantList ids;
     for (const auto &tab : tabs) ids.append(tab.toLongLong());
     settings.setValue("tabs", ids);
@@ -114,6 +141,8 @@ void Backend::rememberWorkspace(const QVariantList &tabs, qint64 split, const QB
     settings.setValue("split", split);
     settings.setValue("layout", layout);
     settings.setValue("focused", focused);
+    settings.sync();
+    return settings.status() == QSettings::NoError;
 }
 
 void Backend::send(QJsonObject message) {
@@ -171,7 +200,9 @@ void Backend::receive() {
         } else if (data.contains("panel")) {
             emit panelReady(data.value("panel").toObject().toVariantMap());
         } else if (data.contains("preview")) {
-            emit previewReady(data.value("preview").toObject().toVariantMap());
+            const auto document = data.value("preview").toObject().toVariantMap();
+            if (op == "split-preview") emit splitPreviewReady(document);
+            else emit previewReady(document);
         } else if (data.value("error") == "stale") {
             if (op == "split-save") m_splitConflict = true;
             else if (op == "save") m_conflict = true;
@@ -349,6 +380,10 @@ void Backend::checkpoint(const QString &title, const QString &text, bool dirty) 
 void Backend::preview(const QString &title, const QString &text) {
     if (m_editing)
         send({{"op", "preview"}, {"title", title}, {"source", text}});
+}
+
+void Backend::previewSplit(const QString &title, const QString &text) {
+    if (splitEditing()) send({{"op", "split-preview"}, {"title", title}, {"source", text}});
 }
 
 QString Backend::raw(QQuickTextDocument *document) const {

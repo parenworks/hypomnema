@@ -75,6 +75,10 @@ checkpoint acknowledgement and discard is scoped to its own pane.
 Normal windows persist numeric document IDs and split geometry in a
 settings group keyed by a digest of the notebook path. Restoring checks
 IDs against the current library. Visit history and queries stay in memory.
+Named layouts share this format under separate notebook-local keys. The
+user-supplied names are encoded for QSettings, not encrypted. Each rich
+field uses the same Org projection and a separate source buffer. The
+pending operation routes preview replies to the requesting pane.
 
 The web and native readers share Organon inline projections. Each run
 identifies its source range, display text, style and optional HTTP(S)
@@ -127,7 +131,12 @@ runs and topic membership. The first referring block supplies a bounded
 plain text excerpt and a block ID for navigation. A breadth first walk
 in both directions records one shortest route per reachable note up to
 three hops and 250 destinations. Title and topic filters apply to those
-destinations, not the intermediate nodes. No graph index is persisted.
+destinations, not the intermediate nodes. Network mode uses edges between
+visited IDs and keeps card coordinates in the view only. Suggestions
+inspect plain text in documents without an edge to the current note.
+Block references carry a numeric fragment through the reader. Annotations
+are ordinary new drafts containing such a reference, not mutations of
+the cited note. No graph index is persisted.
 
 An explicitly named Lisp extension file registers commands and sidebar
 views at backend startup. The desktop sends a registered name, not a

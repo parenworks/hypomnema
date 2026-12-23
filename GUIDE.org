@@ -374,9 +374,11 @@ use in the terminal. Do not put key material in the desktop entry.
 | Ctrl-Shift-H         | Browse the document history                   |
 | Ctrl-Shift-G         | Explore the local graph                       |
 | Alt-1 / Alt-2 / Alt-3 | Direct links / two / three hops in the graph |
+| Alt-N                | Toggle Network inside the graph               |
+| Ctrl-Alt-W           | Save or open a named workspace while reading  |
 | Ctrl-Alt-C           | Open Calendar                                 |
 | Ctrl-Shift-S         | Open or close a split reference               |
-| Ctrl-Shift-E         | Edit the split reference in Source            |
+| Ctrl-Shift-E         | Start editing the split reference             |
 | F9                   | Move focus between panes while editing both   |
 | Ctrl-Shift-K         | Insert a notebook link in Source or Rich text |
 | Ctrl-Return          | Add or toggle a task in Rich text             |
@@ -471,8 +473,11 @@ If another writer wins, reopen the appointment before trying again.
 1. Open a source document and press Ctrl-Shift-S to keep it beside the
    main reader. Choose another document and press Ctrl-E to start writing.
    If you are already writing, Ctrl-Shift-S opens a note picker instead.
-2. Press Ctrl-Shift-E or click the pencil on the reference to edit its
-   title and Org source. The main draft keeps its own mode and undo history.
+2. Press Ctrl-Shift-E or click the pencil on the reference. With focus in
+   that pane, press Ctrl-2 for Rich text or Ctrl-1 for Source. In Rich
+   text use Ctrl-B, Ctrl-I, Ctrl-Alt-0 through Ctrl-Alt-3, Ctrl-Return and
+   the draft checkboxes. The main draft keeps its own mode and undo history.
+   Use the main pane for Outline, link pickers and find and replace.
 3. Click in either editor or press F9 to switch. Ctrl-S saves the focused
    editor. Each pane also has its own Save button. Saving one does not
    commit or discard the other.
@@ -480,7 +485,7 @@ If another writer wins, reopen the appointment before trying again.
    asks for confirmation. If both drafts are dirty, closing the window
    asks about the split first, then the main draft.
 
-[[file:desktop/share/split.png]]
+[[file:desktop/share/rich-split.png]]
 
 The reference is a snapshot. Close and reopen it for a fresh copy.
 If you edit the same note in both panes, the first save advances its
@@ -498,6 +503,18 @@ membership in a topic, has a label instead. Alt-Left and Alt-Right move
 through the last 100 document visits in this window. Visiting a new
 document after going back replaces the forward trail.
 
+*Unlinked mentions* lists other notes that contain the current title
+as a phrase in plain prose, ignoring case. A note already linked to the
+current one does not appear again. These suggestions do not create links.
+
+In the saved reader, right-click a nonempty passage, heading or task.
+*Copy block link* places an Org reference containing the note ID, block ID
+and title on the clipboard. Paste it in Source. *Annotate passage* starts
+a separate unsaved note containing that reference. Write below it, then
+save or cancel. Following the link opens and briefly highlights the
+original block. If the block has gone, the document still opens with a
+notice. A reference follows the live block, not an archived quotation.
+
 Ctrl-Shift-G opens the graph. Choose Direct, 2 hops or 3 hops, or press
 Alt-1, Alt-2 or Alt-3. Direct separates incoming and outgoing links. The
 longer views show one shortest route to each reachable document, up to
@@ -505,6 +522,14 @@ longer views show one shortest route to each reachable document, up to
 can connect two papers through the topic they share. Filter by destination
 title or select a topic to see its page and members. Intermediate steps
 remain visible. Select the final title to open the note.
+
+Choose *Network* or press Alt-N inside the graph to see the connections
+between the visible documents. Drag a card to move it, drag the background
+to pan and use the wheel or zoom buttons to change scale. Click the
+percentage to reset the view. Click a neighbour to visit it. The layout
+is temporary and does not change the documents.
+
+[[file:desktop/share/network.png]]
 
 *** Returning to your workspace
 
@@ -519,6 +544,13 @@ revisions. Pane sizes and the F5 layout are remembered too. The last
 regular window closed supplies the layout. Search text, the visit trail
 and document contents are not saved in window settings. Draft recovery
 takes priority. Quick capture and opening a file bypass layout restoration.
+
+To keep several arrangements, finish editing both panes, select a note
+and press Ctrl-Alt-W. Enter a unique name and press Return. Open the
+panel again and select a saved name to restore it. Click the close icon
+beside a name, then *Remove workspace* to forget that arrangement only.
+Names are local settings, not encrypted notebook data. Use neutral names
+for sensitive work. A named layout does not freeze document revisions.
 
 Ctrl-Shift-K inserts a stable notebook reference in Source or Rich text. In the
 reader a plain wikilink such as =[[Compilers]]= opens only when its title

@@ -11,6 +11,7 @@ class Backend : public QObject {
     Q_OBJECT
     Q_PROPERTY(QVariantMap state READ state NOTIFY changed)
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
+    Q_PROPERTY(bool refreshing READ refreshing NOTIFY changed)
     Q_PROPERTY(bool editing READ editing NOTIFY changed)
     Q_PROPERTY(bool conflict READ conflict NOTIFY changed)
     Q_PROPERTY(bool splitEditing READ splitEditing NOTIFY changed)
@@ -21,6 +22,7 @@ public:
     explicit Backend(const QString &database = {});
     QVariantMap state() const { return m_state; }
     bool busy() const { return !m_pending.isEmpty(); }
+    bool refreshing() const { return m_pending == "refresh"; }
     bool editing() const { return m_editing; }
     bool conflict() const { return m_conflict; }
     bool splitEditing() const { return !m_splitBase.isEmpty(); }
@@ -33,8 +35,11 @@ public:
     Q_INVOKABLE void chooseOrg(bool exporting);
     void setImportFile(const QString &path);
     void setWorkspaceFile(const QString &path) { m_workspaceFile = path; }
-    Q_INVOKABLE QVariantMap workspace() const;
-    Q_INVOKABLE void rememberWorkspace(const QVariantList &tabs, qint64 split, const QByteArray &layout, bool focused);
+    Q_INVOKABLE QStringList layoutNames() const;
+    Q_INVOKABLE QVariantMap workspace(const QString &name = {}) const;
+    Q_INVOKABLE bool rememberWorkspace(const QVariantList &tabs, qint64 split, const QByteArray &layout, bool focused,
+                                       const QString &name = {});
+    Q_INVOKABLE bool forgetLayout(const QString &name);
     Q_INVOKABLE void edit(bool create, QQuickTextDocument *document);
     Q_INVOKABLE void cancel();
     Q_INVOKABLE void checkpoint(const QString &title, const QString &text, bool dirty);
@@ -43,10 +48,12 @@ public:
     Q_INVOKABLE void saveSplit(const QString &title, QQuickTextDocument *document);
     Q_INVOKABLE void cancelSplit();
     Q_INVOKABLE void preview(const QString &title, const QString &text);
+    Q_INVOKABLE void previewSplit(const QString &title, const QString &text);
     Q_INVOKABLE void save(const QString &title, QQuickTextDocument *document, const QVariantList &rowIds = {});
     Q_INVOKABLE QString raw(QQuickTextDocument *document) const;
     Q_INVOKABLE bool webAddress(const QString &address) const;
     Q_INVOKABLE void openLink(const QString &address);
+    Q_INVOKABLE void copyReference(const QString &reference);
     Q_INVOKABLE void replaceSelection(QQuickTextDocument *document, int start, int end, const QString &text);
     Q_INVOKABLE bool project(QQuickTextDocument *document, const QVariantList &blocks,
                              const QString &source, const QColor &accent);
@@ -70,6 +77,7 @@ signals:
     void changed();
     void recovered(const QString &title, const QString &source);
     void previewReady(const QVariantMap &document);
+    void splitPreviewReady(const QVariantMap &document);
     void panelReady(const QVariantMap &document);
     void calendarReady(const QVariantList &days);
     void workspaceUpdated(const QString &op);
@@ -90,7 +98,7 @@ private:
     void receive();
     void disconnected();
     QJsonObject selection() const;
-    QString workspaceKey() const;
+    QString workspaceKey(const QString &name = {}) const;
     QString m_workspaceFile;
     QProcess m_process;
     QFileSystemWatcher m_watcher;

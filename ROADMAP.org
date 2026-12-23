@@ -34,9 +34,11 @@ The notebook should remain useful without any project or business modules.
      methods, accessibility testing and more complex Org markup.
    - 4C: topic pages, tabs, visit history, contextual backlinks, command
      palette, revision timeline and a graph with title and topic filters
-     through three hops. An independent Source editor in the split pane
-     has its own recovery slot. Regular windows resume the last notebook
-     workspace. Further work: rich editing in the split and named layouts.
+     through three hops. A draggable network, unlinked mentions, block
+     references and linked annotation drafts support research. Both panes
+     edit Source and Rich text with independent recovery. Regular windows
+     resume the last notebook workspace and can reopen named layouts.
+     Outline and document search remain in the main pane.
    - 4D: native month and week, colour calendars, reminders, recurrence
      and drag to another date. Hourly grid scheduling is web only.
    - 4E: quick capture, launcher actions, Org file handling, portal

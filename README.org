@@ -60,10 +60,17 @@ destinations by title or topic without hiding the route to each one.
 
 [[file:desktop/share/backlinks.png]]
 
-Open a second note beside your draft. The split pane edits Org source
-and saves independently. The main pane still offers Source, Rich text
-and Outline. On normal exit Hypomnema remembers the selected document,
-tabs and pane arrangement for this notebook.
+Right-click a passage to copy its block link or start a separate
+annotation. Unlinked mentions are suggestions, never automatic edits.
+In the local graph, choose Network to move documents around, zoom and
+inspect the arrows between them.
+
+[[file:desktop/share/network.png]]
+
+Edit Source or Rich text in two panes and save each independently.
+The main pane also offers Outline. On normal exit Hypomnema remembers
+the selected document, tabs and pane arrangement for this notebook.
+Save several arrangements by name to switch between research projects.
 
 * Bringing existing notes
 
@@ -155,6 +162,8 @@ environment rather than variables from this shell.
 | Ctrl-Shift-E, F9         | Edit the split note, switch panes         |
 | Ctrl-Shift-O, Ctrl-Tab   | Keep a tab, cycle through tabs            |
 | Ctrl-Shift-G             | Explore the local graph                   |
+| Alt-N                    | Toggle Network inside the graph           |
+| Ctrl-Alt-W               | Save and open named workspaces            |
 | Ctrl-Alt-C               | Open the calendar                         |
 | F1                       | View keyboard shortcuts                   |
 

@@ -7,7 +7,9 @@
         <file>FindBar.qml</file>
         <file>WritingPanel.qml</file>
         <file>SplitDraft.qml</file>
+        <file>NetworkView.qml</file>
         <file>WritingField.qml</file>
+        <file>RichField.qml</file>
         <file>CalendarBoard.qml</file>
         <file>threads.webp</file>
         <file alias="mark.svg">../../src/web/mark.svg</file>

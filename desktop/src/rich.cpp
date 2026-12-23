@@ -189,7 +189,7 @@ int Backend::headingLevel(QQuickTextDocument *document, int position) const {
 }
 
 void Backend::setHeading(QQuickTextDocument *document, int position, int level) {
-    if (!m_editing || busy() || level < 0 || level > 6) return;
+    if ((!m_editing && !splitEditing()) || busy() || level < 0 || level > 6) return;
     const int current = headingLevel(document, position);
     if (current < 0 || level == current) return;
     QTextCursor cursor(document->textDocument());
@@ -410,7 +410,7 @@ bool Backend::editList(QQuickTextDocument *document, int position, const QString
 }
 
 bool Backend::editParagraph(QQuickTextDocument *document, int position, const QString &action) {
-    if (!m_editing || busy() || !document) return false;
+    if ((!m_editing && !splitEditing()) || busy() || !document) return false;
     QTextCursor cursor(document->textDocument());
     cursor.setPosition(position);
     auto paragraph = cursor.blockFormat();
@@ -465,7 +465,7 @@ bool Backend::editParagraph(QQuickTextDocument *document, int position, const QS
 
 void Backend::mark(QQuickTextDocument *document, int start, int end, const QString &marker,
                    const QString &url, const QString &label, const QColor &accent) {
-    if (!m_editing || busy() || !document) return;
+    if ((!m_editing && !splitEditing()) || busy() || !document) return;
     QTextCursor cursor(document->textDocument());
     cursor.setPosition(start);
     cursor.setPosition(end, QTextCursor::KeepAnchor);
