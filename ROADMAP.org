@@ -1,5 +1,12 @@
 #+title: Hypomnema / Delivery order
 
+The current priority is to finish the writing, navigation, planning,
+desktop and extension work in Phase 4 and make migration reliable in
+Phase 5. Later phases describe a direction, not features available today.
+The notebook should remain useful without any project or business modules.
+
+* Current roadmap
+
 1. Delivered: offline notebook, CLI, stable blocks, Kairos history and
    conflict detection.
 2. Terminal workspace, version 0.2:
@@ -34,5 +41,43 @@
    into an empty notebook. Originals remain attachments. Broader Markdown
    coverage, database relations and merging batches are future work.
    Verify backup, restore and export before retiring either service.
-6. Optional adapters. Link Mnemosyne projects and decisions, reviewed
-   Caline excerpts and Sextant locations without copying private data by default.
+6. Development environment integration. Link Mnemosyne projects and
+   decisions, reviewed Caline excerpts and Sextant locations without
+   copying private data by default.
+
+* Future modules
+
+** 7. Typed entities, custom properties and programmable views
+Give people, projects and other records stable identities. Let Lisp
+extensions describe their properties, relationships and views. A record
+can have several documents without being reduced to a document itself.
+
+** 8. General-purpose project and programme management
+Track milestones, assignments, dependencies, risks and deliverables.
+Show the same work in a list, on a board or on a schedule. A project
+should not require a source repository or a software development workflow.
+
+** 9. Contacts and customer relationship management
+Connect people, organisations and facilities to their projects,
+correspondence, commitments and follow-up dates.
+
+** 10. Workflow automation and correspondence integration
+Turn an incoming request into a proposed record for review. Support
+configurable transitions and approvals. Keep sending correspondence
+and publishing documents under explicit human control.
+
+** 11. Reporting, dashboards and analytics
+Show outstanding work, overdue actions and progress against milestones.
+Use historical revisions to answer questions about an earlier reporting
+period without changing current records.
+
+** 12. Collaboration, permissions and customer portals
+Establish identity, access controls, customer isolation, attribution and
+retention rules before sharing operational records. Allow customers to
+review only the material approved for them.
+
+** 13. Specialised operational modules
+An inspection programme is one example. Link a request to a customer
+and site, assign a team, schedule the visit and track findings. Keep the
+approved report revision connected to delivery and any corrective work.
+The programme defines its own process, not the notebook core.

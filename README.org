@@ -56,6 +56,9 @@ Install SBCL, Quicklisp and Make. The source launcher expects Quicklisp
 in your SBCL init file. Put the following checkouts beside one another
 or register their systems with ASDF. The names below are case sensitive.
 
+The required projects are [[https://github.com/parenworks/kairos][Kairos]], [[https://github.com/parenworks/organon][Organon]] and
+[[https://github.com/fade/parsector][Parsector]]. Add [[https://github.com/parenworks/Fluxion][Fluxion]] for the web client.
+
 #+begin_example
 work/
   hypomnema/
