@@ -7,7 +7,9 @@ import QtQuick.Layouts
 
 ApplicationWindow {
     id: win
-    width: 1360; height: 850
+    property bool capture: false
+    property bool captureStarted: false
+    width: capture ? 740 : 1360; height: capture ? 510 : 850
     minimumWidth: 740; minimumHeight: 480
     visible: true
     title: "Hypomnema"
@@ -64,7 +66,7 @@ ApplicationWindow {
     readonly property bool hasNote: !!note.id
     readonly property bool reading: !backend.editing
     readonly property bool compact: width < 1020
-    property bool focused: false
+    property bool focused: capture
     property bool showRail: !compact
     property bool closeAfterDiscard: false
     property bool creating: false
@@ -98,6 +100,7 @@ ApplicationWindow {
         } else backend.openLink(run.url)
     }
     readonly property var commands: [
+        {title: qsTr("Import Org"), invoke: () => backend.chooseOrg(false)},
         {title: qsTr("Calendar"), invoke: () => board.open()},
         {title: qsTr("New note"), invoke: () => begin(true)},
         {title: qsTr("New topic"), invoke: () => pick("topic")},
@@ -106,6 +109,7 @@ ApplicationWindow {
         {title: qsTr("Switch appearance"), invoke: () => appearance = light ? 2 : 1},
         {title: qsTr("Shortcuts"), invoke: () => help.open()}
     ].concat(hasNote ? [
+        {title: qsTr("Export Org"), invoke: () => backend.chooseOrg(true)},
         {title: qsTr("Edit"), invoke: () => begin(false)},
         {title: qsTr("Keep in tab"), invoke: () => pinTab()},
         {title: qsTr("Split view"), invoke: () => togglePanel("split")},
@@ -186,6 +190,19 @@ ApplicationWindow {
     }
     Connections {
         target: backend
+        function onImported(title, source) {
+            win.creating = true
+            titleField.text = title
+            bodyField.text = source
+            bodyField.forceActiveFocus()
+        }
+        function onExported() { exported.open() }
+        function onWorkspaceUpdated(op) {
+            if (win.capture && !win.captureStarted && win.reading) {
+                win.captureStarted = true
+                win.begin(true)
+            } else if (win.captureStarted && op === "create") win.close()
+        }
         function onPanelReady(document) { win.side = document }
         function onPreviewReady(document) {
             if (win.requestedMode === "preview") win.previewNote = document
@@ -892,6 +909,7 @@ ApplicationWindow {
             }
         }
     }
+    ToolTip { id: exported; text: qsTr("Org file saved"); timeout: 2500; anchors.centerIn: Overlay.overlay }
     CalendarBoard { id: board; host: win; adapter: backend }
     Popup {
         id: picker

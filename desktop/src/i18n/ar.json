@@ -1,4 +1,8 @@
 {
+  "Import Org": "استيراد Org",
+  "Export Org": "تصدير Org",
+  "Org file saved": "تم حفظ ملف Org",
+  "File selection failed. Check the desktop portal and try again.": "فشل اختيار الملف. تحقق من بوابة سطح المكتب وحاول مجددا.",
   "Calendar": "التقويم",
   "Previous": "السابق",
   "Next": "التالي",

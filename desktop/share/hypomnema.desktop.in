@@ -5,9 +5,17 @@ GenericName=Personal notebook
 Comment=Write, search and organise notes, checklists and plans
 Comment[da]=Skriv, find og organisér noter, tjeklister og planer
 Comment[ar]=اكتب الملاحظات والقوائم والخطط ونظّمها وابحث فيها
-Exec="@CMAKE_INSTALL_PREFIX@/bin/hypomnema"
+Exec="@CMAKE_INSTALL_PREFIX@/bin/hypomnema" %f
+MimeType=text/org;
+Actions=Capture;
 Icon=@CMAKE_INSTALL_PREFIX@/share/icons/hicolor/128x128/apps/hypomnema.png
 Terminal=false
 Categories=Office;
 Keywords=Hypo;Notes;Writing;Journal;Checklists;Org;
 StartupWMClass=hypomnema
+
+[Desktop Action Capture]
+Name=Quick capture
+Name[da]=Hurtig note
+Name[ar]=ملاحظة سريعة
+Exec="@CMAKE_INSTALL_PREFIX@/bin/hypomnema" --capture

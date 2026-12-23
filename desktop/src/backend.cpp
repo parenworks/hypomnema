@@ -109,7 +109,23 @@ void Backend::receive() {
         }
         const auto op = m_pending;
         m_pending.clear();
-        if (data.contains("calendar")) {
+        if (data.contains("import")) {
+            const auto source = data["import"].toString();
+            m_crlf = source.contains("\r\n");
+            QString text = source;
+            if (m_crlf) text.replace("\r\n", "\n");
+            if (text.contains('\r') || text.contains(QChar::ParagraphSeparator) ||
+                (m_crlf && QString(text).replace("\n", "\r\n") != source)) {
+                m_error = tr("Open this document in Source to preserve its exact text.");
+            } else {
+                m_editing = m_new = true;
+                emit changed();
+                emit imported(data["name"].toString(), text);
+                continue;
+            }
+        } else if (data.contains("exported")) {
+            emit exported();
+        } else if (data.contains("calendar")) {
             emit calendarReady(data["calendar"].toObject()["days"].toArray().toVariantList());
         } else if (data.contains("panel")) {
             emit panelReady(data.value("panel").toObject().toVariantMap());
@@ -131,12 +147,19 @@ void Backend::receive() {
                 m_editing = m_conflict = false;
             }
             if (data.contains("recovery")) {
+                m_importFile.clear();
                 const auto draft = m_state.take("recovery").toMap();
                 m_editing = m_new = true;
                 m_crlf = draft.value("crlf").toBool();
                 m_nextBrowse = {};
                 emit changed();
                 emit recovered(draft.value("title").toString(), draft.value("source").toString());
+                continue;
+            }
+            if (!m_importFile.isEmpty()) {
+                const QString path = m_importFile;
+                m_importFile.clear();
+                command("import-org", {{"path", path}});
                 continue;
             }
         }

@@ -6,6 +6,8 @@
 #include <QQmlContext>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QSettings>
+#include <QStandardPaths>
 #include <QTimer>
 #include <QUrl>
 #include <cstdio>
@@ -22,10 +24,11 @@ int main(int argc, char *argv[]) {
             return 0;
         }
         if (!std::strcmp(argv[1], "--help")) {
-            std::puts("hypomnema   Open the notebook. For terminal commands run hypo help.");
+            std::puts("hypomnema [--capture | FILE.org]   Open the notebook, capture a note or review a file.");
             return 0;
         }
-        return 1;
+        if (argc != 2 || (std::strcmp(argv[1], "--capture") && !QString::fromLocal8Bit(argv[1]).endsWith(".org", Qt::CaseInsensitive)))
+            return 1;
     }
     QGuiApplication app(argc, argv);
     app.setApplicationName("hypomnema");
@@ -48,6 +51,8 @@ int main(int argc, char *argv[]) {
 
     Theme theme;
     Backend backend;
+    const bool capture = argc == 2 && !std::strcmp(argv[1], "--capture");
+    if (argc == 2 && !capture) backend.setImportFile(QString::fromLocal8Bit(argv[1]));
     app.setQuitOnLastWindowClosed(false);
     QObject::connect(&app, &QGuiApplication::lastWindowClosed, &backend, &Backend::shutdown);
     // Closing was already confirmed, or the offscreen harness finished.
@@ -58,12 +63,28 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("translator", &translator);
     engine.rootContext()->setContextProperty("theme", &theme);
     engine.rootContext()->setContextProperty("backend", &backend);
+    const bool remember = argc == 1 && !qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT");
+    QSettings prefs(QStandardPaths::writableLocation(QStandardPaths::StateLocation) + "/window.ini",
+                    QSettings::IniFormat);
+    QVariantMap initial{{"capture", capture}};
+    if (remember) {
+        initial["width"] = qBound(740, prefs.value("width", 1360).toInt(), 8192);
+        initial["height"] = qBound(480, prefs.value("height", 850).toInt(), 8192);
+        initial["appearance"] = qBound(0, prefs.value("appearance", 0).toInt(), 2);
+    }
+    engine.setInitialProperties(initial);
     engine.load(QUrl("qrc:/Main.qml"));
     if (engine.rootObjects().isEmpty()) {
         // The notebook child may still be starting when QML loading fails.
         QTimer::singleShot(0, &backend, &Backend::shutdown);
         app.exec();
         return 1;
+    }
+    if (remember) {
+        auto *root = engine.rootObjects().first();
+        QObject::connect(&app, &QCoreApplication::aboutToQuit, root, [root, &prefs] {
+            for (auto key : {"width", "height", "appearance"}) prefs.setValue(key, root->property(key));
+        });
     }
 
     // `omarchy agent look app` runs the app offscreen with these set, to see

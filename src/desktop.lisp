@@ -210,12 +210,31 @@
         (object "checkpoint" "ok"))
     (error () (object "checkpoint" "failed"))))
 
+(defun transfer-org (notes request importing)
+  (let* ((name (coerce (gethash "path" request) 'simple-string))
+         (path (uiop:parse-native-namestring name)))
+    (unless (and (uiop:absolute-pathname-p path) (not (wild-pathname-p path)))
+      (error "Choose a local path."))
+    (if importing
+        (progn
+          (unless (sb-posix:s-isreg (sb-posix:stat-mode (sb-posix:stat name)))
+            (error "Choose a regular file."))
+          (object "name" (pathname-name path)
+                  "import" (babel:octets-to-string (hypomnema::file-bytes path (* 4 1024 1024))
+                                                   :encoding :utf-8 :errorp t)))
+        (let ((note (find (gethash "id" request) notes :key #'id)))
+          (unless (and note (= (revision note) (gethash "revision" request))) (error 'stale-edit))
+          (hypomnema::write-new-bytes path (babel:string-to-octets (source note) :encoding :utf-8))
+          (object "exported" 1)))))
+
 (defun serve-window (book draft)
   ;; One private child per window. Only JSON records go to the parent pipe.
   (let ((out *standard-output*) (*standard-output* *error-output*) notes (initial t))
     (flet ((dispatch (request)
              (let ((op (gethash "op" request)))
                (cond ((equal op "checkpoint") (return-from dispatch (checkpoint book draft request)))
+                     ((member op '("import-org" "export-org") :test #'equal)
+                      (return-from dispatch (transfer-org notes request (equal op "import-org"))))
                      ((equal op "calendar") (return-from dispatch (object "calendar" (calendar-data notes request))))
                      ((member op '("split" "connections") :test #'equal)
                       (return-from dispatch (object "panel" (inspector notes request))))

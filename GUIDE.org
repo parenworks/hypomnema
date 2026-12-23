@@ -412,6 +412,23 @@ draft. Saving or explicitly discarding clears the window's draft.
 Today and Agenda list events; use the web or terminal planner to
 schedule them.
 
+** Quick capture and files
+
+Run =hypo desktop --capture= or choose Quick capture in a launcher that
+supports desktop actions. You can bind that command to a global shortcut
+in your window manager. No key is claimed automatically. Type a title,
+press Return, write and press Ctrl-S. The small window closes after a
+successful save. If recovery takes precedence, save the recovered copy
+before opening another file. The main window remembers size and
+appearance, not notebook text or search terms.
+
+Open a local Org file with Hypomnema or choose Import Org in the command
+palette. Review the new draft before saving. Only UTF-8 files up to
+4 MiB are accepted. The original is never edited. Export Org writes the
+saved source to a new file in plain text, even for an encrypted notebook.
+The file picker requires a desktop portal. Choose an unused name. To
+keep attachments and metadata, use =hypo export-all= instead.
+
 ** Planning on desktop
 
 Choose Calendar or press Ctrl-Alt-C. A month shows six weeks. Press
