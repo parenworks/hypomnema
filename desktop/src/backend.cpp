@@ -119,6 +119,7 @@ void Backend::receive() {
                 m_error = tr("Open this document in Source to preserve its exact text.");
             } else {
                 m_editing = m_new = true;
+                m_nextBrowse = {};
                 emit changed();
                 emit imported(data["name"].toString(), text);
                 continue;
@@ -267,7 +268,7 @@ QString Backend::raw(QQuickTextDocument *document) const {
     return document->textDocument()->toRawText().replace(QChar::ParagraphSeparator, '\n');
 }
 
-void Backend::save(const QString &title, QQuickTextDocument *document) {
+void Backend::save(const QString &title, QQuickTextDocument *document, const QVariantList &rowIds) {
     if (!m_editing || busy() || !document || title.trimmed().isEmpty())
         return;
     auto message = selection();
@@ -276,6 +277,8 @@ void Backend::save(const QString &title, QQuickTextDocument *document) {
     auto source = raw(document);
     if (m_crlf)
         source.replace("\n", "\r\n");
+    if (!rowIds.isEmpty() && !source.isEmpty() && source.count('\n') + 1 == rowIds.size())
+        message.insert("rowIds", QJsonArray::fromVariantList(rowIds));
     message.insert("source", source);
     send(message);
 }

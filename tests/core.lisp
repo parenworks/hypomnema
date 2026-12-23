@@ -44,6 +44,18 @@
       (is (equal '(3 1) (mapcar #'revision (history book (id a)))))
       (is (equal '("First") (mapcar #'title (documents book :query "VALID")))))))
 
+(test renamed-and-moved-heading
+  (with-notebook (book)
+    (let* ((note (create-note book "Outline" :text (format nil "* First~%Body~%* Second~%Body")))
+           (keys (mapcar #'id (blocks note)))
+           (order (append (last keys 2) (subseq keys 0 2)))
+           (text (format nil "* Revised~%Body~%* First~%Body"))
+           (saved (hypomnema::save-ordered-source book note "Outline" text order)))
+      (is (equal order (mapcar #'id (blocks saved))))
+      (is (equal text (source saved)))
+      (signals error (hypomnema::save-ordered-source book saved "Bad" text (cons (second order) (rest order))))
+      (is (equal "Outline" (title (find-note book (id note))))))))
+
 (test topic-pages
   (with-notebook (book)
     (let* ((a (ensure-topic book "Language design"))

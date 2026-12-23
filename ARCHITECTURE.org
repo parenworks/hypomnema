@@ -60,8 +60,9 @@ The protocol accepts
 fixed operations, not Lisp expressions. No socket or HTTP listener.
 
 The Lisp adapter owns the CLOS snapshots, search, grouping, block
-projections and mutations. Only summaries and the selected document
-cross the pipe. The Qt adapter coalesces rapid browse requests and
+projections and mutations. The workspace sends summaries, link targets
+and the selected document. Separate requests fetch revisions, calendar
+periods and relationship panels. The Qt adapter coalesces browse requests and
 watches the notebook file. Refreshes pause during editing. A mutation
 must match both the cached document revision and the persisted revision
 checked by the core. A lost connection never replays a write.
@@ -80,7 +81,22 @@ the same block classification as the reader and moves whole subtrees.
 Use QTextDocument raw text to retain
 nonbreaking spaces and Unicode line separators. Preserve uniform CRLF;
 refuse to edit if the loaded text cannot round-trip. The Qt app owns no
-database, index or persistent copy of a draft.
+database, index or persistent copy of a draft. Window preferences contain
+only geometry and appearance.
+
+* Research, extensions and imports
+Topic membership is a property on the member keyed by the page ID.
+Its history follows the document. It contributes an edge to backlinks
+without changing the document's source or collection.
+
+An explicitly named Lisp extension file registers commands and sidebar
+views at backend startup. The desktop sends a registered name, not a
+form to evaluate. Extensions are trusted code, not a security boundary.
+
+Migration reads a bounded directory snapshot. Its review code covers
+the source kind, relative names and original bytes. Deterministic IDs
+allow forward links in a single transaction on an empty Kairos basis.
+CSV and binary data stay as attachments rather than executable input.
 
 * Local Fluxion workspace
 The web and terminal systems depend on the core independently. A Fluxion

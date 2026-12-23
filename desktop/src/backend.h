@@ -32,7 +32,7 @@ public:
     Q_INVOKABLE void cancel();
     Q_INVOKABLE void checkpoint(const QString &title, const QString &text, bool dirty);
     Q_INVOKABLE void preview(const QString &title, const QString &text);
-    Q_INVOKABLE void save(const QString &title, QQuickTextDocument *document);
+    Q_INVOKABLE void save(const QString &title, QQuickTextDocument *document, const QVariantList &rowIds = {});
     Q_INVOKABLE QString raw(QQuickTextDocument *document) const;
     Q_INVOKABLE bool webAddress(const QString &address) const;
     Q_INVOKABLE void openLink(const QString &address);

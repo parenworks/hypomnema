@@ -41,7 +41,9 @@ Popup {
         target: board.adapter
         function onCalendarReady(days) {
             board.days = days
-            if (days.length !== (board.weekly ? 7 : 42)) Qt.callLater(board.load)
+            const expected = board.weekly ? board.stamp : board.stamp.slice(0,8) + "01"
+            if (days.length !== (board.weekly ? 7 : 42) || !days.some(d => d.date === expected))
+                Qt.callLater(board.load)
         }
         function onWorkspaceUpdated(op) {
             if (op === "event") form.close()
@@ -59,7 +61,7 @@ Popup {
         RowLayout {
             LabelText { Layout.fillWidth: true; font.family: board.host.displayFace; font.pixelSize: 25
                 text: board.weekly && board.days.length ? board.days[0].date + " / " + board.days[board.days.length-1].date
-                                                        : Qt.formatDate(board.current, "MMMM yyyy") }
+                                                        : board.current.toLocaleDateString(Qt.locale(board.host.language), "MMMM yyyy") }
             ButtonItem { glyph: "right"; rotation: 180; hint: qsTr("Previous"); onClicked: board.step(-1) }
             ButtonItem { glyph: "right"; hint: qsTr("Next"); onClicked: board.step(1) }
             ButtonItem { text: qsTr("Today"); onClicked: { board.current = new Date(); board.load() } }
@@ -80,7 +82,7 @@ Popup {
                 model: 7
                 LabelText {
                     required property int index
-                    text: Qt.locale().dayName((index+1)%7, Locale.ShortFormat)
+                    text: Qt.locale(board.host.language).dayName((index+1)%7, Locale.ShortFormat)
                     color: board.host.muted; Layout.leftMargin: 10
                 }
             }

@@ -370,6 +370,9 @@ use in the terminal. Do not put key material in the desktop entry.
 | Ctrl-Shift-T / Ctrl-T | New topic / manage membership                |
 | Ctrl-Shift-O / Ctrl-Tab | Keep in tab / cycle through tabs           |
 | Ctrl-Shift-L         | Show references and backlinks                 |
+| Ctrl-Shift-H         | Browse the document history                   |
+| Ctrl-Shift-G         | Explore the local graph                       |
+| Ctrl-Alt-C           | Open Calendar                                 |
 | Ctrl-Shift-S         | Keep a reference copy in the split pane       |
 | Ctrl-Shift-K         | Insert a notebook link in Source              |
 | Ctrl-S / Esc         | Save / cancel (asks before discarding edits)  |
@@ -409,8 +412,7 @@ stops unexpectedly, reopen the same notebook to recover the most recent
 checkpoint as a copy. Open another window for each additional stranded
 draft. Saving or explicitly discarding clears the window's draft.
 
-Today and Agenda list events; use the web or terminal planner to
-schedule them.
+Today and Agenda list events. Calendar provides month and week views.
 
 ** Quick capture and files
 
@@ -454,6 +456,12 @@ the right while you browse or write another note. Close and reopen the
 panel to update the snapshot. For the current note's external references
 and incoming links press Ctrl-Shift-L. Click a reference to open it or a
 backlink to visit the referring note.
+
+Ctrl-Shift-G shows the local graph. Incoming references appear on the
+left, the current document in the centre and outgoing links on the
+right. Select a neighbour to open it. Ctrl-Shift-H shows revisions in
+reverse order. Select one to compare its source with the current note.
+This is a read-only comparison. It does not restore the old revision.
 
 Use Ctrl-Shift-O or hold a note in the list to keep a tab. The close
 button removes only the shortcut, never the document. A window edits

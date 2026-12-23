@@ -32,7 +32,8 @@ ApplicationWindow {
     readonly property int rounding: Math.min(10, theme.radius || 7)
     readonly property string displayFace: "Space Grotesk Light"
     readonly property string mono: "IBM Plex Mono"
-    readonly property bool rtl: Qt.locale(translator.language).textDirection === Qt.RightToLeft
+    readonly property string language: translator.language
+    readonly property bool rtl: Qt.locale(language).textDirection === Qt.RightToLeft
     Material.theme: light ? Material.Light : Material.Dark
     Material.accent: theme.accent
     Material.background: paper
@@ -40,6 +41,8 @@ ApplicationWindow {
 
     property var previewNote: null
     property string writingMode: "source"
+    property var rowIds: []
+    property bool movingRows: false
     property string requestedMode: "preview"
     readonly property bool rich: writingMode === "rich"
     readonly property var activeField: rich ? richField : bodyField
@@ -54,7 +57,9 @@ ApplicationWindow {
         }
     }
     function replaceOutline(text: string): void {
+        movingRows = true
         backend.replaceSelection(bodyField.textDocument, 0, bodyField.length, text)
+        movingRows = false
         changeMode("outline")
     }
     property bool recoveredDraft: false
@@ -91,7 +96,7 @@ ApplicationWindow {
         if (hasNote && !tabs.includes(note.id)) tabs = tabs.concat([note.id])
     }
     function togglePanel(op: string): void {
-        if (side && ((op === "split") === !!side.blocks)) side = null
+        if (side && op === (side.timeline ? "timeline" : side.blocks ? "split" : "connections")) side = null
         else backend.command(op, {})
     }
     function activateRun(run): void {
@@ -114,6 +119,8 @@ ApplicationWindow {
         {title: qsTr("Edit"), invoke: () => begin(false)},
         {title: qsTr("Keep in tab"), invoke: () => pinTab()},
         {title: qsTr("Split view"), invoke: () => togglePanel("split")},
+        {title: qsTr("Document history"), invoke: () => togglePanel("timeline")},
+        {title: qsTr("Local graph"), invoke: () => backend.command("graph", {})},
         {title: qsTr("References and backlinks"), invoke: () => togglePanel("connections")},
         {title: qsTr("Topics"), invoke: () => pick("membership")}
     ] : [])
@@ -204,7 +211,10 @@ ApplicationWindow {
                 win.begin(true)
             } else if (win.captureStarted && op === "create") win.close()
         }
-        function onPanelReady(document) { win.side = document }
+        function onPanelReady(document) {
+            if (document.graph) { graph.connections = document; graph.open() }
+            else win.side = document
+        }
         function onPreviewReady(document) {
             if (win.requestedMode === "preview") win.previewNote = document
             else if (win.requestedMode === "rich") {
@@ -238,6 +248,7 @@ ApplicationWindow {
         bodyField.text = create ? "" : note.source
         originalTitle = titleField.text
         originalBody = bodyField.rawText
+        rowIds = create ? [] : note.blocks.map(b => b.id)
         backend.edit(create, bodyField.textDocument)
         if (create) titleField.forceActiveFocus()
         else bodyField.forceActiveFocus()
@@ -245,7 +256,7 @@ ApplicationWindow {
     function save(): void {
         if (!canSave) return
         search.clear()
-        backend.save(titleField.text, bodyField.textDocument)
+        backend.save(titleField.text, bodyField.textDocument, rowIds)
     }
     function cancel(): void {
         if (backend.busy) return
@@ -267,6 +278,7 @@ ApplicationWindow {
         writingMode = "source"
         richField.clear()
         outline.rows = []
+        rowIds = []
         previewNote = null
         recoveredDraft = false
         draftSaved = false
@@ -285,6 +297,8 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+Alt+C"; enabled: win.reading; onActivated: board.open() }
     Shortcut { sequence: "Ctrl+Shift+L"; enabled: win.reading && win.hasNote; onActivated: win.togglePanel("connections") }
     Shortcut { sequence: "Ctrl+Shift+S"; enabled: win.reading && win.hasNote; onActivated: win.togglePanel("split") }
+    Shortcut { sequence: "Ctrl+Shift+H"; enabled: win.reading && win.hasNote; onActivated: win.togglePanel("timeline") }
+    Shortcut { sequence: "Ctrl+Shift+G"; enabled: win.reading && win.hasNote; onActivated: backend.command("graph", {}) }
     Shortcut { sequence: "Ctrl+Shift+K"; enabled: win.formatting && !win.rich; onActivated: win.pick("wiki") }
     Shortcut { sequence: "Ctrl+Shift+O"; enabled: win.reading && win.hasNote; onActivated: win.pinTab() }
     Shortcut { sequence: "Ctrl+Tab"; enabled: win.reading && win.tabs.length > 0
@@ -309,7 +323,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+?"; onActivated: help.open() }
     Shortcut {
         sequence: "Escape"
-        enabled: !help.visible && !discard.visible && !linkDialog.visible && !picker.visible && !board.visible
+        enabled: !help.visible && !discard.visible && !linkDialog.visible && !picker.visible && !board.visible && !graph.visible
         onActivated: {
             if (win.previewNote) win.togglePreview()
             else if (backend.editing) win.cancel()
@@ -825,6 +839,9 @@ ApplicationWindow {
                                 property string rawText: ""
                                 onTextChanged: {
                                     rawText = backend.raw(textDocument)
+                                    if (win.rowIds.length && !win.movingRows &&
+                                        (win.writingMode === "source" || rawText.split("\n").length !== win.rowIds.length))
+                                        win.rowIds = []
                                     win.scheduleDraft()
                                 }
                                 readOnly: backend.busy; textFormat: TextEdit.PlainText
@@ -859,6 +876,11 @@ ApplicationWindow {
                             Layout.fillWidth: true; Layout.fillHeight: true
                             onReplaced: text => win.replaceOutline(text)
                             onRenamed: text => bodyField.text = text
+                            onReordered: (first, middle, last) => {
+                                const ids = win.rowIds
+                                if (ids.length) win.rowIds = ids.slice(0, first).concat(ids.slice(middle, last),
+                                    ids.slice(first, middle), ids.slice(last))
+                            }
                         }
                     }
                 }
@@ -881,7 +903,9 @@ ApplicationWindow {
                 anchors.fill: parent; anchors.margins: 16
                 RowLayout {
                     Caption { Layout.fillWidth: true; font.pixelSize: 18; font.family: win.displayFace
-                        text: win.side?.title || qsTr("References and backlinks") }
+                        text: win.side?.timeline ? qsTr("Document history") : win.side?.title || qsTr("References and backlinks") }
+                    Tool { visible: !!win.side?.past; glyph: "agenda"; hint: qsTr("Document history")
+                        enabled: win.reading; onClicked: backend.command("timeline", {id: win.side.id}) }
                     Tool { glyph: "close"; hint: qsTr("Close panel"); onClicked: win.side = null }
                 }
                 Rule {}
@@ -889,18 +913,22 @@ ApplicationWindow {
                     id: referenceList
                     Layout.fillWidth: true; Layout.fillHeight: true; clip: true
                     ScrollBar.vertical: ScrollBar {}
-                    model: win.side?.blocks || (win.side ? [{heading: qsTr("References")}].concat(
-                        win.side.references, [{heading: qsTr("Backlinks")}], win.side.backlinks) : [])
+                    model: win.side?.blocks || win.side?.timeline || (win.side ? [{heading: qsTr("References")}].concat(
+                        win.side.references, [{heading: qsTr("Linked documents")}], win.side.outgoing,
+                        [{heading: qsTr("Backlinks")}], win.side.backlinks) : [])
                     delegate: Basic.AbstractButton {
                         id: referenceRow
                         required property var modelData
                         width: referenceList.width; padding: 6
                         enabled: !!modelData.title && (win.reading || !!modelData.url)
-                        onClicked: modelData.url ? backend.openLink(modelData.url) : win.openNote(modelData.id)
+                        onClicked: win.side.timeline ? backend.command("past", {basis: modelData.revision, id: modelData.id})
+                            : modelData.url ? backend.openLink(modelData.url) : win.openNote(modelData.id)
                         ToolTip.visible: hovered && !!modelData.url
                         ToolTip.text: modelData.url || ""
                         contentItem: Caption {
-                            text: referenceRow.modelData.heading || referenceRow.modelData.title || referenceRow.modelData.text || ""
+                            text: win.side?.timeline ? qsTr("Revision %1").arg(referenceRow.modelData.revision || 0)
+                                + "   " + referenceRow.modelData.title
+                                : referenceRow.modelData.heading || referenceRow.modelData.title || referenceRow.modelData.text || ""
                             wrapMode: Text.Wrap; elide: Text.ElideNone
                             font.pixelSize: referenceRow.modelData.heading || referenceRow.modelData.depth ? 19 : 15
                             color: referenceRow.modelData.title ? win.mint : win.ink
@@ -912,6 +940,66 @@ ApplicationWindow {
     }
     ToolTip { id: exported; text: qsTr("Org file saved"); timeout: 2500; anchors.centerIn: Overlay.overlay }
     CalendarBoard { id: board; host: win; adapter: backend }
+    Popup {
+        id: graph
+        property var connections: ({})
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(1000, win.width - 60); height: Math.min(590, win.height - 60)
+        modal: true; focus: true; padding: 20
+        background: Rectangle { color: win.paper; border.color: win.edge; radius: win.rounding }
+        Overlay.modal: Rectangle { color: "#aa020812" }
+        contentItem: ColumnLayout {
+            RowLayout {
+                Caption { Layout.fillWidth: true; text: qsTr("Local graph"); font.family: win.displayFace; font.pixelSize: 24 }
+                Tool { glyph: "close"; hint: qsTr("Close panel"); onClicked: graph.close() }
+            }
+            Item {
+                id: mapArea
+                Layout.fillWidth: true; Layout.fillHeight: true
+                Rectangle {
+                    id: centre
+                    width: parent.width * 0.26; height: 76; anchors.centerIn: parent
+                    color: win.chosen; radius: win.rounding; border.color: win.mint
+                    Caption { anchors.centerIn: parent; width: parent.width-16; text: win.note.title || ""
+                        color: win.mint; horizontalAlignment: Text.AlignHCenter; font.pixelSize: 18; font.bold: true }
+                }
+                Repeater {
+                    model: [graph.connections.backlinks || [], graph.connections.outgoing || []]
+                    Column {
+                        id: branch
+                        required property int index
+                        required property var modelData
+                        width: mapArea.width * 0.3; x: index ? mapArea.width - width : 0
+                        anchors.verticalCenter: parent.verticalCenter; spacing: 6
+                        Fine { text: branch.index ? qsTr("Linked documents") : qsTr("Backlinks") }
+                        ListView {
+                            id: nodes
+                            width: branch.width; height: Math.min(mapArea.height - 40, Math.max(50, count * 50))
+                            model: branch.modelData
+                            ScrollBar.vertical: ScrollBar {}
+                            Fine { visible: !nodes.count; anchors.centerIn: parent; text: qsTr("No matches") }
+                            delegate: Basic.AbstractButton {
+                                id: node
+                                required property var modelData
+                                width: nodes.width; height: 46; padding: 10
+                                visible: y >= nodes.contentY - 1 && y + height <= nodes.contentY + nodes.height + 1
+                                onClicked: { graph.close(); win.openNote(modelData.id) }
+                                background: Rectangle { color: win.panel; border.color: node.hovered ? win.mint : win.edge; radius: win.rounding }
+                                contentItem: Caption { text: node.modelData.title }
+                                Rectangle {
+                                    readonly property real dx: (branch.index ? -1 : 1) * (mapArea.width - centre.width - 2 * nodes.width) / 2
+                                    readonly property real dy: mapArea.height/2 - branch.y - nodes.y - node.y + nodes.contentY - node.height/2
+                                    x: branch.index ? 0 : node.width; y: node.height/2
+                                    width: Math.hypot(dx, dy); height: 1; color: win.mint; opacity: 0.55
+                                    transformOrigin: Item.Left; rotation: Math.atan2(dy, dx) * 180 / Math.PI
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
     Popup {
         id: picker
         objectName: "picker"
@@ -1086,13 +1174,24 @@ ApplicationWindow {
         id: help
         objectName: "help"
         anchors.centerIn: Overlay.overlay; modal: true; focus: true; padding: 24
+        width: Math.min(520, win.width - 40); height: Math.min(700, win.height - 40)
         background: Rectangle { color: win.panel; border.color: win.edge; radius: win.rounding }
-        ColumnLayout {
+        contentItem: ColumnLayout {
             LayoutMirroring.enabled: win.rtl; LayoutMirroring.childrenInherit: true
             spacing: 12
             Caption { text: qsTr("Shortcuts"); font.pixelSize: 24; font.family: win.displayFace }
-            Repeater {
+            ListView {
+                id: keyList
+                clip: true; Layout.fillWidth: true; Layout.fillHeight: true; focus: true
+                ScrollBar.vertical: ScrollBar {}
                 model: [["Ctrl+N", qsTr("New note")], ["Ctrl+K", backend.editing ? qsTr("Insert link") : qsTr("Search notes")], ["Ctrl+E", qsTr("Edit")],
+                    ["Ctrl+Shift+P", qsTr("Command palette")], ["Ctrl+Alt+C", qsTr("Calendar")],
+                    ["Ctrl+Shift+T", qsTr("New topic")], ["Ctrl+T", qsTr("Topics")],
+                    ["Ctrl+1 / 2 / 3", qsTr("Source") + " / " + qsTr("Rich text") + " / " + qsTr("Outline")],
+                    ["Ctrl+Shift+O", qsTr("Keep in tab")], ["Ctrl+Tab", qsTr("Next")],
+                    ["Ctrl+Shift+K", qsTr("Link note")], ["Ctrl+Shift+L", qsTr("References and backlinks")],
+                    ["Ctrl+Shift+S", qsTr("Split view")], ["Ctrl+Shift+H", qsTr("Document history")],
+                    ["Ctrl+Shift+G", qsTr("Local graph")],
                     ["Ctrl+B / I", qsTr("Bold") + " / " + qsTr("Italic")],
                     ["Ctrl+P", qsTr("Preview")],
                     ["Ctrl+S", qsTr("Save")], ["Esc", qsTr("Cancel")], ["Ctrl+R", qsTr("Refresh")],
@@ -1100,8 +1199,9 @@ ApplicationWindow {
                     ["F6", qsTr("Switch appearance")], ["Ctrl+Q", qsTr("Quit")]]
                 delegate: RowLayout {
                     required property var modelData
+                    width: keyList.width; height: 30
                     Fine { Layout.preferredWidth: 140; color: win.mint; text: parent.modelData[0] }
-                    Caption { text: parent.modelData[1] }
+                    Caption { Layout.fillWidth: true; text: parent.modelData[1] }
                 }
             }
         }

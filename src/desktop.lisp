@@ -34,7 +34,7 @@
   (let* ((text (block-content block)) (runs (inline-runs block text))
          (data (object "id" (id block) "kind" "plain" "text" text
                        "prefix" (subseq (source block) 0 (- (length (source block)) (length text))))))
-    (when (or (and notes (search "[[" text))
+    (when (or (and notes (not (typep block 'hypomnema::literal-block)) (search "[[" text))
               (some (lambda (run) (not (eq (run-kind run) :plain))) runs))
       (setf (gethash "runs" data) (map 'vector (lambda (run) (run-data run text notes)) runs)))
     (typecase block
@@ -68,16 +68,28 @@
           (gethash "blocks" data) (map 'vector (lambda (b) (block-data b notes)) (blocks note)))
     data))
 
-(defun inspector (notes request)
+(defun inspector (book notes request)
   (let ((note (find (gethash "id" request) notes :key #'id)))
     (unless note (error 'stale-edit))
-    (if (equal "split" (gethash "op" request))
-        (detail note notes)
-        (object "id" (id note)
-                "references" (map 'vector (lambda (r) (object "title" (run-text r) "url" (run-url r)))
-                                  (web-links note))
-                "backlinks" (coerce (loop for n in notes
-                                          when (member (id note) (targets n notes)) collect (brief n)) 'vector)))))
+    (let ((op (gethash "op" request)))
+      (cond ((equal op "split") (detail note notes))
+            ((equal op "timeline")
+             (object "id" (id note) "timeline" (map 'vector #'brief (history book (id note)))))
+            ((equal op "past")
+             (let* ((basis (gethash "basis" request))
+                    (past (find-note book (id note) :basis basis)))
+               (unless (= (revision past) basis) (error 'stale-edit))
+               (object "title" (format nil "b~D  ~A" basis (title past)) "past" 1 "id" (id past)
+                       "blocks" (map 'vector (lambda (b) (object "text" (source b))) (blocks past)))))
+            (t
+             (let ((outgoing (targets note notes)))
+               (object "id" (id note)
+                       "references" (map 'vector (lambda (r) (object "title" (run-text r) "url" (run-url r)))
+                                         (web-links note))
+                       "outgoing" (coerce (loop for n in notes when (member (id n) outgoing) collect (brief n)) 'vector)
+                       "backlinks" (coerce (loop for n in notes
+                                                 when (member (id note) (targets n notes)) collect (brief n)) 'vector)
+                       "graph" (if (equal op "graph") 1 0))))))))
 
 (defun view-key (view) (concatenate 'string "view/" (ext:identifier view)))
 
@@ -176,7 +188,8 @@
              ;; The UI's snapshot may predate our cache. The writer separately
              ;; checks the persisted revision inside the transaction.
              (unless (and note (eql (revision note) (arg "revision"))) (error 'stale-edit))
-             (cond ((equal op "save") (save-source book note (arg "title") (arg "source")))
+             (cond ((equal op "save") (hypomnema::save-ordered-source
+                                       book note (arg "title") (arg "source") (arg "rowIds")))
                    ((equal op "move") (hypomnema::move-event book note (arg "date")
                                          (or (arg "time") (property note "time"))))
                    ((equal op "membership")
@@ -238,6 +251,15 @@
           (hypomnema::write-new-bytes path (babel:string-to-octets (source note) :encoding :utf-8))
           (object "exported" 1)))))
 
+(defun refresh-snapshot (book)
+  ;; Each reader briefly needs the local writer lock to replay the notebook.
+  ;; Only this read is safe to retry when several windows launch together.
+  (loop for attempt from 0
+        do (handler-case (return (documents book))
+             (kairos/storage/wal::writer-busy (condition)
+               (when (= attempt 6) (error condition))
+               (sleep (* 0.015 (1+ attempt)))))))
+
 (defun serve-window (book draft)
   ;; One private child per window. Only JSON records go to the parent pipe.
   (let ((out *standard-output*) (*standard-output* *error-output*) notes (initial t))
@@ -247,16 +269,17 @@
                      ((member op '("import-org" "export-org") :test #'equal)
                       (return-from dispatch (transfer-org notes request (equal op "import-org"))))
                      ((equal op "calendar") (return-from dispatch (object "calendar" (calendar-data notes request))))
-                     ((member op '("split" "connections") :test #'equal)
-                      (return-from dispatch (object "panel" (inspector notes request))))
+                     ((member op '("split" "connections" "graph" "timeline" "past") :test #'equal)
+                      (return-from dispatch (object "panel" (inspector book notes request))))
                      ((equal op "preview") (return-from dispatch (object "preview" (preview request))))
-                     ((equal op "refresh") (setf notes (documents book)))
+                     ((equal op "refresh") (setf notes (refresh-snapshot book)))
                      ((equal op "browse"))
                      (t
                       (let ((saved (mutate book notes request op)))
                         (setf notes (cons saved (remove (id saved) notes :key #'id)))
                         (unless (equal op "membership") (setf (gethash "id" request) (id saved)))
-                        (when (equal op "extension") (setf (gethash "section" request) "all"))
+                        (when (member op '("extension" "journal") :test #'equal)
+                          (setf (gethash "section" request) "all"))
                         (when (member op '("save" "create" "topic" "journal" "extension") :test #'equal)
                           (setf (gethash "query" request) ""
                                 (gethash "section" request)

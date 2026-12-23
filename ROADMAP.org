@@ -17,16 +17,22 @@
 4. Native desktop foundation: Qt Quick presentation, private Common Lisp
    process, launcher, library, search, reader, checklists, source editor
    and revision conflict recovery. First local build available.
-   - 4B: inline formatting tools, unsaved preview, foldable sections and
-     crash recovery available. HTTP(S) links work across all clients.
-     Remaining: direct rich and outline editing, accessibility and input
-     method testing.
-   - 4C: tabs, split views, backlinks, wikilinks, palette and history.
-   - 4D: native calendar, scheduling, reminders and drag rescheduling.
-   - 4E: quick capture, desktop integration and workspace persistence.
-   - 4F: Common Lisp commands, views and extensions.
-5. Migration. Dry-run Obsidian and Notion imports on copies. Account for every
-   file, unresolved link, attachment and unsupported property. Verify encrypted
-   backup, restore and re-export before retiring either service.
+   - 4B: Source, Rich text and Outline share a draft. Formatting, links,
+     folding, preview, subtree moves and crash recovery work. Further
+     work: nested styles, input methods and accessibility testing.
+   - 4C: topic pages, tabs, links, backlinks, command palette, timeline,
+     local graph and a read-only split pane. Future work: independent
+     editable panes and a graph spanning multiple hops.
+   - 4D: native month and week, colour calendars, reminders, recurrence
+     and drag to another date. Hourly grid scheduling is web only.
+   - 4E: quick capture, launcher actions, Org file handling, portal
+     selection, window size and appearance. Test live portal and
+     notification providers separately. Global bindings are user choices.
+   - 4F: trusted Common Lisp commands and sidebar views via an explicit
+     extension file. No automatic discovery or sandbox.
+5. Migration. Reviewed Obsidian vault and Notion Markdown and CSV imports
+   into an empty notebook. Originals remain attachments. Broader Markdown
+   coverage, database relations and merging batches are future work.
+   Verify backup, restore and export before retiring either service.
 6. Optional adapters. Link Mnemosyne projects and decisions, reviewed
    Caline excerpts and Sextant locations without copying private data by default.

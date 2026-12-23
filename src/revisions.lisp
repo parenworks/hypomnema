@@ -91,14 +91,22 @@
               do (setf (first row) (id prior)))
       rows)))
 
-(defmethod save-source ((book notebook) (note document) title text)
+(defun save-ordered-source (book note title text ids)
   (single-line title)
   (change-note book note
     (lambda (current)
       (append (unless (equal title (title current))
                 (list (d:make-datom (id current) :note/title title)))
-              (unless (equal text (source current))
-                (revision-lines current (source-rows current text)))))))
+              (cond (ids
+                     (let ((lines (lines text)))
+                       (unless (= (length ids) (length lines) (length (blocks current)))
+                         (error "Incomplete block order."))
+                       (revision-lines current (mapcar #'list ids lines))))
+                    ((not (equal text (source current)))
+                     (revision-lines current (source-rows current text))))))))
+
+(defmethod save-source ((book notebook) (note document) title text)
+  (save-ordered-source book note title text nil))
 
 (defmethod restore-revision ((book notebook) (note document) basis)
   (let ((past (find-note book (id note) :basis basis)))

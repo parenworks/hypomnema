@@ -11,7 +11,9 @@ ColumnLayout {
     property var rows: []
     signal replaced(string text)
     signal renamed(string text)
+    signal reordered(int first, int middle, int last)
     readonly property var entries: rows.map((b, i) => ({at: i, depth: b.depth, text: b.text})).filter(h => h.depth)
+    readonly property var lines: sourceText.split("\n")
     function endOf(i: int): int {
         let j = i + 1
         while (j < entries.length && entries[j].depth > entries[i].depth) ++j
@@ -24,7 +26,7 @@ ColumnLayout {
         return entries[j]?.depth === entries[i].depth ? j : -1
     }
     function apply(i: int, op: string, text: string): void {
-        const lines = sourceText.split("\n")
+        const lines = root.lines.slice()
         const start = entries[i].at, stop = endOf(i)
         const end = entries[stop]?.at ?? lines.length
         if (op === "rename") {
@@ -37,7 +39,9 @@ ColumnLayout {
             if (j < 0) return
             const from = Math.min(entries[j].at, start)
             const middle = Math.max(entries[j].at, start)
-            const last = op === "up" ? end : (entries[endOf(j)]?.at ?? lines.length)
+            let last = op === "up" ? end : (entries[endOf(j)]?.at ?? lines.length)
+            if (last === lines.length && lines[last-1] === "") last -= 1
+            root.reordered(from, middle, last)
             root.replaced(lines.slice(0, from).concat(lines.slice(middle, last),
                           lines.slice(from, middle), lines.slice(last)).join("\n"))
             return
@@ -81,11 +85,11 @@ ColumnLayout {
             Basic.TextField {
                 objectName: "outlineHeading"
                 Layout.leftMargin: Math.min(68, (row.modelData.depth - 1) * 18)
-                Layout.fillWidth: true; text: row.modelData.text; color: root.host.ink
+                Layout.fillWidth: true; color: root.host.ink
                 font.family: root.host.displayFace; font.pixelSize: row.modelData.depth === 1 ? 20 : 16
                 background: Rectangle { color: activeFocus ? root.host.panel : "transparent" }
                 onTextEdited: root.apply(row.index, "rename", text)
-                Component.onCompleted: text = root.sourceText.split("\n")[row.modelData.at].slice(row.modelData.depth + 1)
+                Component.onCompleted: text = (root.lines[row.modelData.at] || "").slice(row.modelData.depth + 1)
             }
             Repeater {
                 model: [qsTr("Move up"), qsTr("Move down"), qsTr("Promote"), qsTr("Demote")]

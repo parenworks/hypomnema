@@ -1,11 +1,13 @@
 """Offline cross-process tests. No real desktop alerts, NAS or CalDAV traffic."""
 
 import datetime
+import fcntl
 import json
 import os
 from pathlib import Path
 import subprocess
 import tempfile
+import time
 
 
 APP = Path(__file__).resolve().parents[1] / "bin/hypo"
@@ -37,6 +39,16 @@ def exercise(root):
     run("keygen", root / "other.key")
     env["HYPO_BACKUP_KEY_FILE"] = str(key)
     run("note", "Project notes", "Alpha text")
+    with db.with_suffix(".kairos-lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        with subprocess.Popen([APP, "desktop-stdio"], env=env, text=True, stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE, cwd=root) as desktop:
+            desktop.stdin.write('{"op":"refresh"}\n')
+            desktop.stdin.flush()
+            time.sleep(0.12)
+            fcntl.flock(lock, fcntl.LOCK_UN)
+            response, _ = desktop.communicate(timeout=25)
+            assert json.loads(response)["note"]["title"] == "Project notes"
     run("tags", "1", "work/lisp")
     run("collection", "1", "Writing/Ideas")
     run("pin", "1")
