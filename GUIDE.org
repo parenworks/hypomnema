@@ -591,6 +591,62 @@ view displays no results. Use unique names across both definitions.
 Extensions load once per desktop backend. Restart to reload, or unset
 =HYPO_EXTENSIONS= before launching to disable them.
 
+* Moving from Obsidian or Notion
+
+Work on a copy of an Obsidian vault or an extracted Notion export in
+Markdown and CSV format. Do not supply a zip archive, a live database,
+a configuration directory or a parent directory containing other work.
+Keep the original export and its backup.
+
+** Preview
+
+#+begin_src sh
+export HYPO_DB="$(mktemp -d)/review.log"
+hypo migrate obsidian "$HOME/Exports/Vault"
+#+end_src
+
+For Notion, replace =obsidian= with =notion= and point to the extracted
+folder. The preview lists files, skipped hidden entries and symbolic
+links, unresolved references and a review code. Read it before deciding
+whether to proceed. Preview does not write documents.
+
+** Import
+
+Choose a permanent empty notebook outside the source directory. If you
+want encryption, set =HYPO_KEY_FILE= before applying. Substitute your
+own review code for the example. If a file changes, preview again.
+
+#+begin_src sh
+export HYPO_DB="$HOME/Notebooks/review/book.log"
+hypo migrate obsidian "$HOME/Exports/Vault" 0123456789abcdef
+hypo list
+hypo export-all "$HOME/Exports/review-copy"
+#+end_src
+
+Each accepted file becomes a document with its original bytes as an
+attachment. The collection mirrors the folder. Properties record the
+relative path and source product. Markdown headings and common notebook
+and web links become Org. Simple fenced examples stay literal. Notion
+page IDs at the end of a title are omitted from the display title.
+CSV tables and binary assets remain attachments, not reconstructed
+databases. Use =hypo attachments ID= and =hypo extract ID NAME NEWFILE=
+to compare originals with the source export.
+
+** Review the result
+
+Check headings, backlinks, metadata, images and checklists in a few
+representative notes. This is a partial Markdown conversion. In
+particular, embedded queries, front matter, nested markup, section
+anchors, database relations, permissions and comments are not rebuilt.
+Unresolved text remains for manual repair. Hidden folders are skipped
+as a unit. No remote media is downloaded. Current limits are 4 MiB per
+file and 64 MiB per batch. Use separate empty notebooks for separate
+batches. There is no automatic merge into an existing book.
+
+The reviewed files are written in one Kairos transaction. Test an
+encrypted backup and restore before switching notebooks. Treat exports,
+including the JSON index, as sensitive plain text.
+
 * Development
 
 Use SBCL with Quicklisp loaded by the user init, sibling checkouts of
@@ -616,5 +672,5 @@ Run =make image= again after changing SBCL or Quicklisp. Use
 launcher runs from source as before.
 
 The TUI is a source and outline editor, not a graphical rich-text editor.
-Development integrations and Obsidian and Notion migration are planned.
+Development integrations and broader migration coverage are planned.
 See [[file:ARCHITECTURE.org][Architecture]] and [[file:ROADMAP.org][Roadmap]].

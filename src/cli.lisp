@@ -34,6 +34,7 @@
   hypo journal [DATE]            Open or create a daily entry
   hypo commands                  List explicitly loaded Lisp commands
   hypo run COMMAND [ID]          Run a Lisp command with an optional note
+  hypo migrate KIND DIR [REVIEW] Preview obsidian or notion, or apply to an empty book
   hypo collection ID PATH        Set nested notebook e.g. Work/Lisp
   hypo tags ID TAGS              Set space-separated tags e.g. dev/lisp
   hypo pin|favorite|template ID   Toggle a flag
@@ -156,6 +157,8 @@ HYPO_KEY_FILE opens an encrypted book. HYPO_BACKUP_KEY_FILE selects an archive k
         (cond
           ((null args) (hypomnema.tui:run book))
           ((cmd "desktop-stdio" 0) (hypomnema.desktop:serve book))
+          ((cmd "migrate" 2 3)
+           (hypomnema::migrate book a b c (lambda (line) (write-line (safe-text line)))))
           ((cmd "commands" 0)
            (hypomnema.extensions:load-extensions)
            (dolist (entry (hypomnema.extensions:commands))

@@ -28,9 +28,16 @@ background web service is needed.
 Create a topic from the sidebar and write an introduction on its page.
 Link an existing paper to as many topics as it needs. The same document
 can appear under Common Lisp and Language design while keeping one
-revision history. Renaming the topic does not break those links.
+  revision history. Renaming the topic does not break those links.
 
 [[file:desktop/share/topics.webp]]
+
+* Bringing existing notes
+
+Use =hypo migrate obsidian DIR= for a vault or =hypo migrate notion DIR=
+for an extracted Markdown and CSV export. The first run prints a review
+report. Import goes into an empty notebook and retains original files.
+Read the [[file:GUIDE.org][migration walkthrough]] for conversion limits and verification.
 
 * What happens to my writing?
 

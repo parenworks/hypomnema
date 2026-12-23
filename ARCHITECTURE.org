@@ -11,7 +11,7 @@ One document owns an ordered sequence of identified blocks. Start with
 one source line per block, including empty lines. Headings and checklist
 items are typed projections of the exact text. Literal Org regions stay
 literal. Never round-trip a document through a lossy renderer just to
-change one checkbox. A future rich editor must preserve unfamiliar source
+change one checkbox. The rich editor must preserve unfamiliar source
 and use the same edit commands. No evaluation of document text.
 
 The document title and optional scheduled local date are metadata. Links

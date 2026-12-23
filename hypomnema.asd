@@ -20,9 +20,9 @@
                (:file "src/planner") (:file "src/palette")))
 
 (asdf:defsystem "hypomnema/cli"
-  :depends-on ("hypomnema/tui" "plump")
+  :depends-on ("hypomnema/tui" "plump" "ironclad")
   :serial t
-  :components ((:file "src/desktop") (:file "src/cli")))
+  :components ((:file "src/desktop") (:file "src/migration") (:file "src/cli")))
 
 (asdf:defsystem "hypomnema/web"
   :depends-on ("hypomnema/core" "fluxion/hunchentoot" "fluxion/client"
