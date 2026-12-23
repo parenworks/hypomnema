@@ -32,9 +32,11 @@ The notebook should remain useful without any project or business modules.
      Lists continue and indent. The reader and preview present horizontal
      rules, quotations and labelled source blocks. Further work: input
      methods, accessibility testing and more complex Org markup.
-   - 4C: topic pages, tabs, links, backlinks, command palette, timeline,
-     local graph and a read-only split pane. Future work: independent
-     editable panes and a graph spanning multiple hops.
+   - 4C: topic pages, tabs, visit history, contextual backlinks, command
+     palette, revision timeline and a graph with title and topic filters
+     through three hops. An independent Source editor in the split pane
+     has its own recovery slot. Regular windows resume the last notebook
+     workspace. Further work: rich editing in the split and named layouts.
    - 4D: native month and week, colour calendars, reminders, recurrence
      and drag to another date. Hourly grid scheduling is web only.
    - 4E: quick capture, launcher actions, Org file handling, portal

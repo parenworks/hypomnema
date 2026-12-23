@@ -468,15 +468,17 @@ private slots:
 
 private:
     template<typename Exercise>
-    void withWindow(Exercise exercise, const QVariantMap &initial = {}) {
+    void withWindow(Exercise exercise, const QVariantMap &initial = {}, const QString &database = {},
+                    const QString &preferences = {}) {
         // A temp language and theme, so the test never depends on the desktop's.
         QTemporaryDir dir;
         Translator translator(dir.path() + "/language");
         QCoreApplication::installTranslator(&translator);
         Theme theme(dir.path());
         QVERIFY(dir.isValid());
-        const auto db = dir.filePath("book.log");
+        const auto db = database.isEmpty() ? dir.filePath("book.log") : database;
         Backend backend(db);
+        backend.setWorkspaceFile(preferences);
 
         QQmlApplicationEngine engine;
         QStringList warnings;
@@ -507,6 +509,213 @@ private:
     }
 
 private slots:
+    void resumeWorkspace() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const auto db = dir.filePath("work.log");
+        const auto settings = dir.filePath("layout.ini");
+        qreal paneWidth = 0;
+        withWindow([&](QQuickWindow *window, Backend &backend, const QString &) {
+            const auto both = Qt::ControlModifier | Qt::ShiftModifier;
+            backend.command("create", {{"title", "Notebook alpha"}, {"source", "Private journal text"}});
+            QTRY_VERIFY(!backend.busy());
+            QTest::keyClick(window, Qt::Key_O, both);
+            backend.command("create", {{"title", "Notebook beta"}, {"source", "Other"}});
+            QTRY_VERIFY(!backend.busy());
+            QTest::keyClick(window, Qt::Key_S, both);
+            QTRY_VERIFY(!backend.busy());
+            QTest::keyClick(window, Qt::Key_Down, Qt::ControlModifier);
+            QTRY_COMPARE(backend.state()["note"].toMap()["title"].toString(), "Notebook alpha");
+            QTest::keyClick(window, Qt::Key_F5);
+            auto *pane = item(window->contentItem(), "referencePane");
+            QTRY_VERIFY(pane && pane->width() > 0);
+            const auto at = pane->mapToScene(QPointF(-1, pane->height() / 2)).toPoint();
+            QTest::mousePress(window, Qt::LeftButton, {}, at);
+            QTest::mouseMove(window, at - QPoint(42, 0), 30);
+            QTest::mouseRelease(window, Qt::LeftButton, {}, at - QPoint(42, 0));
+            QTRY_VERIFY(pane->width() > 390);
+            paneWidth = pane->width();
+            QVERIFY(window->close());
+        }, {}, db, settings);
+        QFile snapshot(settings);
+        QVERIFY(snapshot.open(QIODevice::ReadOnly));
+        const auto bytes = snapshot.readAll();
+        QVERIFY(!bytes.contains("Notebook alpha") && !bytes.contains("Private journal text") && !bytes.contains("work.log"));
+        withWindow([&](QQuickWindow *window, Backend &backend, const QString &) {
+            QTRY_COMPARE(backend.state()["note"].toMap()["title"].toString(), "Notebook alpha");
+            QCOMPARE(backend.workspace()["tabs"].toList().size(), 1);
+            QVERIFY(!backend.workspace()["layout"].toByteArray().isEmpty());
+            QTRY_VERIFY(item(window->contentItem(), "editSplit")->isVisible());
+            QTRY_COMPARE(item(window->contentItem(), "referencePane")->width(), paneWidth);
+            QVERIFY(window->property("focused").toBool());
+            QTest::keyClick(window, Qt::Key_E, Qt::ControlModifier | Qt::ShiftModifier);
+            QTRY_VERIFY(backend.splitEditing());
+            QCOMPARE(item(window->contentItem(), "splitBody")->property("rawText").toString(), "Other");
+        }, {}, db, settings);
+        withWindow([](QQuickWindow *window, Backend &backend, const QString &) {
+            QVERIFY(backend.workspace()["tabs"].toList().isEmpty());
+            QVERIFY(!window->property("focused").toBool());
+            QVERIFY(!item(window->contentItem(), "editSplit")->isVisible());
+        }, {}, dir.filePath("other.log"), settings);
+    }
+
+    void researchPaths() {
+        withWindow([](QQuickWindow *window, Backend &backend, const QString &) {
+            const auto both = Qt::ControlModifier | Qt::ShiftModifier;
+            auto create = [&](const QString &title, const QString &text) {
+                backend.command("create", {{"title", title}, {"source", text}});
+                QTRY_VERIFY(!backend.busy());
+            };
+            create("Root", "[[Middle]]");
+            create("Middle", "See [[hypo:1][the journal]] before next week.");
+            create("Further", "[[Middle]]");
+            create("Distant", "[[Further]]");
+            create("Unrelated", "#+begin_example\n[[Root]]\n#+end_example");
+            backend.command("topic", {{"name", "Study"}});
+            QTRY_VERIFY(!backend.busy());
+            const auto further = backend.state()["library"].toList()[3].toMap();
+            QCOMPARE(further["title"].toString(), "Further");
+            backend.command("membership", {{"target", further["id"]}, {"targetRevision", further["revision"]}});
+            QTRY_VERIFY(!backend.busy());
+            backend.browse("all", "", 1);
+            QTRY_VERIFY(!backend.busy());
+            QTest::keyClick(window, Qt::Key_L, both);
+            QTRY_VERIFY(item(window->contentItem(), "backlinkContext"));
+            auto *context = item(window->contentItem(), "backlinkContext");
+            QCOMPARE(context->property("text").toString(), "See the journal before next week.");
+            QSignalSpy panel(&backend, &Backend::panelReady);
+            QTest::keyClick(window, Qt::Key_G, both);
+            auto *graph = window->findChild<QObject *>("researchGraph");
+            QTRY_VERIFY(graph && graph->property("opened").toBool());
+            const auto data = panel.first().first().toMap();
+            QCOMPARE(data["backlinks"].toList().size(), 1);
+            QCOMPARE(data["paths"].toList().size(), 4);
+            auto *paths = item(window->contentItem(), "graphPaths");
+            QVERIFY(paths);
+            QTest::keyClick(window, Qt::Key_2, Qt::AltModifier);
+            QTRY_COMPARE(paths->property("count").toInt(), 2);
+            QTest::keyClick(window, Qt::Key_3, Qt::AltModifier);
+            QTRY_COMPARE(paths->property("count").toInt(), 4);
+            item(window->contentItem(), "graphTopic")->setProperty("currentIndex", 1);
+            QTRY_COMPARE(paths->property("count").toInt(), 2);
+            item(window->contentItem(), "graphFilter")->setProperty("text", "furt");
+            QTRY_COMPARE(paths->property("count").toInt(), 1);
+            QTest::keyClick(window, Qt::Key_Escape);
+            QTRY_VERIFY(!graph->property("visible").toBool());
+            QTest::mouseClick(window, Qt::LeftButton, {}, context->mapToScene(context->boundingRect().center()).toPoint());
+            QTRY_COMPARE(backend.state()["note"].toMap()["title"].toString(), "Middle");
+        });
+    }
+
+    void splitResearch() {
+        withWindow([](QQuickWindow *window, Backend &backend, const QString &) {
+            const auto ctrl = Qt::ControlModifier;
+            const auto both = ctrl | Qt::ShiftModifier;
+            auto selected = [&] { return backend.state()["note"].toMap()["title"].toString(); };
+            backend.command("create", {{"title", "Journal"}, {"source", "First"}});
+            QTRY_VERIFY(!backend.busy());
+            backend.command("create", {{"title", "Paper"}, {"source", "Second\r\nLine"}});
+            QTRY_VERIFY(!backend.busy());
+            QTest::keyClick(window, Qt::Key_S, both);
+            QTRY_VERIFY(!backend.busy());
+            QTest::keyClick(window, Qt::Key_Down, ctrl);
+            QTRY_COMPARE(selected(), "Journal");
+            QTest::keyClick(window, Qt::Key_Left, Qt::AltModifier);
+            QTRY_COMPARE(selected(), "Paper");
+            QTest::keyClick(window, Qt::Key_Right, Qt::AltModifier);
+            QTRY_COMPARE(selected(), "Journal");
+            auto *body = item(window->contentItem(), "bodyField");
+            auto *other = item(window->contentItem(), "splitBody");
+            QVERIFY(body && other);
+            QTest::keyClick(window, Qt::Key_E, ctrl);
+            QTest::keyClick(window, Qt::Key_End, ctrl);
+            QTest::keyClick(window, Qt::Key_A);
+            QTest::keyClick(window, Qt::Key_E, both);
+            QTRY_VERIFY(other->hasActiveFocus());
+            QCOMPARE(other->property("rawText").toString(), "Second\nLine");
+            QTest::keyClick(window, Qt::Key_End, ctrl);
+            QTest::keyClick(window, Qt::Key_B);
+            QSignalSpy primary(&backend, &Backend::checkpointed);
+            QSignalSpy secondary(&backend, &Backend::splitCheckpointed);
+            QTRY_VERIFY(primary.size() && secondary.size());
+            QTest::keyClick(window, Qt::Key_Escape);
+            auto *confirm = window->findChild<QObject *>("discardSplit");
+            QVERIFY(confirm);
+            QTRY_VERIFY(confirm->property("opened").toBool());
+            QTest::keyClick(window, Qt::Key_Escape);
+            QTRY_VERIFY(!confirm->property("visible").toBool());
+            QVERIFY(backend.splitEditing() && backend.editing());
+            QTRY_VERIFY(other->hasActiveFocus());
+            QTest::keyClick(window, Qt::Key_S, ctrl);
+            QTRY_VERIFY(!backend.splitEditing());
+            QVERIFY(backend.editing());
+            QCOMPARE(body->property("rawText").toString(), "Firsta");
+            QCOMPARE(backend.state()["note"].toMap()["source"].toString(), "First");
+            QTest::keyClick(window, Qt::Key_S, ctrl);
+            QTRY_VERIFY(!backend.editing());
+            QCOMPARE(backend.state()["note"].toMap()["source"].toString(), "Firsta");
+            QTRY_VERIFY(!backend.busy());
+            QTest::keyClick(window, Qt::Key_Down, ctrl);
+            QTRY_COMPARE(selected(), "Paper");
+            QCOMPARE(backend.state()["note"].toMap()["source"].toString(), "Second\r\nLineb");
+            // Both editors now share the same base. The second save must not overwrite the first.
+            QTest::keyClick(window, Qt::Key_E, ctrl);
+            QTest::keyClick(window, Qt::Key_End, ctrl);
+            QTest::keyClick(window, Qt::Key_X);
+            QTest::keyClick(window, Qt::Key_E, both);
+            QTest::keyClick(window, Qt::Key_End, ctrl);
+            QTest::keyClick(window, Qt::Key_Y);
+            QTest::keyClick(window, Qt::Key_F9);
+            QTRY_VERIFY(body->hasActiveFocus());
+            QTest::keyClick(window, Qt::Key_S, ctrl);
+            QTRY_VERIFY(!backend.editing());
+            QVERIFY(backend.splitEditing());
+            QTRY_VERIFY(!backend.busy());
+            other->forceActiveFocus();
+            QTest::keyClick(window, Qt::Key_S, ctrl);
+            QTRY_VERIFY(backend.splitConflict());
+            QCOMPARE(other->property("rawText").toString(), "Second\nLineby");
+            QCOMPARE(backend.state()["note"].toMap()["source"].toString(), "Second\r\nLinebx");
+            QTest::keyClick(window, Qt::Key_S, ctrl);
+            QTRY_VERIFY(!backend.splitEditing());
+            QTRY_COMPARE(backend.state()["library"].toList().size(), 3);
+        });
+    }
+
+    void splitFromDraft() {
+        withWindow([](QQuickWindow *window, Backend &backend, const QString &) {
+            const auto ctrl = Qt::ControlModifier;
+            const auto both = ctrl | Qt::ShiftModifier;
+            backend.command("create", {{"title", "Survey"}, {"source", "Reference"}});
+            QTRY_VERIFY(!backend.busy());
+            backend.command("create", {{"title", "Report"}, {"source", "Main draft"}});
+            QTRY_VERIFY(!backend.busy());
+            QTest::keyClick(window, Qt::Key_E, ctrl);
+            QTest::keyClick(window, Qt::Key_End, ctrl);
+            QTest::keyClick(window, Qt::Key_X);
+            QTest::keyClick(window, Qt::Key_S, both);
+            auto *picker = window->findChild<QObject *>("picker");
+            QTRY_VERIFY(picker->property("opened").toBool());
+            QTest::keyClick(window, Qt::Key_S);
+            QTest::keyClick(window, Qt::Key_Return);
+            QTRY_VERIFY(!picker->property("visible").toBool() && !backend.busy());
+            QTest::keyClick(window, Qt::Key_E, both);
+            QTRY_VERIFY(backend.splitEditing());
+            auto *field = item(window->contentItem(), "splitBody");
+            QCOMPARE(field->property("rawText").toString(), "Reference");
+            QTest::keyClick(window, Qt::Key_End, ctrl);
+            QTest::keyClick(window, Qt::Key_Y);
+            QVERIFY(!window->close());
+            auto *confirm = window->findChild<QObject *>("discardSplit");
+            QTRY_VERIFY(confirm->property("opened").toBool());
+            QTest::keyClick(window, Qt::Key_Escape);
+            QTRY_VERIFY(!confirm->property("visible").toBool());
+            QVERIFY(window->isVisible() && backend.editing() && backend.splitEditing());
+            QCOMPARE(field->property("rawText").toString(), "Referencey");
+            QCOMPARE(item(window->contentItem(), "bodyField")->property("rawText").toString(), "Main draftx");
+        });
+    }
+
     void writingPreferences() {
         QTemporaryDir state;
         QVERIFY(state.isValid());

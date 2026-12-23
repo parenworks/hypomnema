@@ -13,6 +13,8 @@ class Backend : public QObject {
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
     Q_PROPERTY(bool editing READ editing NOTIFY changed)
     Q_PROPERTY(bool conflict READ conflict NOTIFY changed)
+    Q_PROPERTY(bool splitEditing READ splitEditing NOTIFY changed)
+    Q_PROPERTY(bool splitConflict READ splitConflict NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
 
 public:
@@ -21,6 +23,8 @@ public:
     bool busy() const { return !m_pending.isEmpty(); }
     bool editing() const { return m_editing; }
     bool conflict() const { return m_conflict; }
+    bool splitEditing() const { return !m_splitBase.isEmpty(); }
+    bool splitConflict() const { return m_splitConflict; }
     QString error() const { return m_error; }
     Q_INVOKABLE void browse(const QString &section, const QString &query, qint64 id = 0);
     Q_INVOKABLE void refresh();
@@ -28,9 +32,16 @@ public:
     Q_INVOKABLE void command(const QString &op, const QVariantMap &fields);
     Q_INVOKABLE void chooseOrg(bool exporting);
     void setImportFile(const QString &path);
+    void setWorkspaceFile(const QString &path) { m_workspaceFile = path; }
+    Q_INVOKABLE QVariantMap workspace() const;
+    Q_INVOKABLE void rememberWorkspace(const QVariantList &tabs, qint64 split, const QByteArray &layout, bool focused);
     Q_INVOKABLE void edit(bool create, QQuickTextDocument *document);
     Q_INVOKABLE void cancel();
     Q_INVOKABLE void checkpoint(const QString &title, const QString &text, bool dirty);
+    Q_INVOKABLE void beginSplit(const QVariantMap &note, QQuickTextDocument *document);
+    Q_INVOKABLE void checkpointSplit(const QString &title, const QString &text, bool dirty);
+    Q_INVOKABLE void saveSplit(const QString &title, QQuickTextDocument *document);
+    Q_INVOKABLE void cancelSplit();
     Q_INVOKABLE void preview(const QString &title, const QString &text);
     Q_INVOKABLE void save(const QString &title, QQuickTextDocument *document, const QVariantList &rowIds = {});
     Q_INVOKABLE QString raw(QQuickTextDocument *document) const;
@@ -65,6 +76,8 @@ signals:
     void imported(const QString &title, const QString &source);
     void exported();
     void checkpointed(const QVariantMap &stats);
+    void splitCheckpointed();
+    void splitSaved(const QVariantMap &note);
     void stopped();
 
 private:
@@ -77,12 +90,16 @@ private:
     void receive();
     void disconnected();
     QJsonObject selection() const;
+    QString workspaceKey() const;
+    QString m_workspaceFile;
     QProcess m_process;
     QFileSystemWatcher m_watcher;
     QTimer m_reload;
     QVariantMap m_state;
     QString m_pending, m_error;
     QJsonObject m_nextBrowse;
+    QJsonObject m_splitBase;
+    bool m_splitConflict = false, m_splitCrlf = false;
     bool m_editing = false, m_new = false, m_conflict = false, m_stopping = false;
     bool m_crlf = false;
     int m_linkSerial = 0;

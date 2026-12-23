@@ -125,6 +125,83 @@
           (gethash "blocks" data) (presentation-blocks (blocks note) notes))
     data))
 
+(defun link-excerpt (block run)
+  (let* ((text (block-content block))
+         (spelling (gethash "spelling" run))
+         (at (search spelling text))
+         (after (+ at (length spelling)))
+         (left (max 0 (- at 80)))
+         (right (min (length text) (+ after 80)))
+         (label (gethash "text" run)))
+    (object "context" (concatenate 'string (if (plusp left) "..." "") (subseq text left at)
+                                   (subseq label 0 (min 80 (length label)))
+                                   (subseq text after right) (if (< right (length text)) "..." ""))
+            "block" (id block))))
+
+(defun neighbourhood (root notes graph-p)
+  ;; Index both directions once. Resolve the very same links as the reader,
+  ;; excluding literal blocks, ambiguous titles and external addresses.
+  (let ((out (make-hash-table)) (in (make-hash-table)) (context (make-hash-table))
+        (pages (topics notes)) (memberships (make-hash-table)))
+    (flet ((connect (from to)
+             (pushnew to (gethash (id from) out))
+             (pushnew from (gethash (id to) in))))
+      (dolist (note notes)
+        (dolist (block (blocks note))
+          (when (and (not (typep block 'hypomnema::literal-block)) (search "[[" (source block)))
+            (loop for run across (gethash "runs" (block-data block notes) #())
+                  for key = (gethash "target" run)
+                  when key do
+                    (connect note (find key notes :key #'id))
+                    (when (and (= key (id root)) (not (gethash (id note) context)))
+                      (setf (gethash (id note) context) (link-excerpt block run))))))
+        (dolist (page pages)
+          (when (in-topic-p note page)
+            (connect note page)
+            (push (id page) (gethash (id note) memberships))))))
+    (labels ((entry (note)
+               (let ((data (brief note)))
+                 (when graph-p
+                   (setf (gethash "topics" data) (coerce (gethash (id note) memberships) 'vector)
+                         (gethash "topic" data) (if (topic-p note) 1 0)))
+                 data))
+             (backlink (note)
+               (let ((data (entry note)) (excerpt (gethash (id note) context)))
+                 (if excerpt
+                     (maphash (lambda (k v) (setf (gethash k data) v)) excerpt)
+                     (setf (gethash "membership" data) 1))
+                 data)))
+      (let ((result (object "id" (id root) "graph" (if graph-p 1 0)
+                            "references" (map 'vector (lambda (r) (object "title" (run-text r) "url" (run-url r)))
+                                              (web-links root))
+                            "outgoing" (map 'vector #'entry (reverse (gethash (id root) out)))
+                            "backlinks" (map 'vector #'backlink (reverse (gethash (id root) in))))))
+        (when graph-p
+          ;; Record one shortest path to each neighbour. A path may change
+          ;; direction, for example two papers belonging to the same topic.
+          (let ((seen (make-hash-table)) (layer (list (cons root nil))) (paths nil))
+            (setf (gethash (id root) seen) t)
+            (block walk
+              (loop for depth from 1 to 3 while layer
+                    do (let (next)
+                         (loop for (parent . path) in layer do
+                           (dolist (edges (list out in))
+                             (dolist (note (gethash (id parent) edges))
+                               (unless (gethash (id note) seen)
+                                 (when (> (hash-table-count seen) 250)
+                                   (setf (gethash "limited" result) 1)
+                                   (return-from walk))
+                                 (let* ((data (entry note))
+                                        (steps (cons (object "title" (title parent)
+                                                             "out" (if (eq edges out) 1 0)) path)))
+                                   (setf (gethash (id note) seen) t
+                                         (gethash "steps" data) (coerce (reverse steps) 'vector))
+                                   (push data paths)
+                                   (push (cons note steps) next))))))
+                         (setf layer (nreverse next)))))
+            (setf (gethash "paths" result) (coerce (nreverse paths) 'vector))))
+        result))))
+
 (defun inspector (book notes request)
   (let ((note (find (gethash "id" request) notes :key #'id)))
     (unless note (error 'stale-edit))
@@ -138,15 +215,7 @@
                (unless (= (revision past) basis) (error 'stale-edit))
                (object "title" (format nil "b~D  ~A" basis (title past)) "past" 1 "id" (id past)
                        "blocks" (map 'vector (lambda (b) (object "text" (source b))) (blocks past)))))
-            (t
-             (let ((outgoing (targets note notes)))
-               (object "id" (id note)
-                       "references" (map 'vector (lambda (r) (object "title" (run-text r) "url" (run-url r)))
-                                         (web-links note))
-                       "outgoing" (coerce (loop for n in notes when (member (id n) outgoing) collect (brief n)) 'vector)
-                       "backlinks" (coerce (loop for n in notes
-                                                 when (member (id note) (targets n notes)) collect (brief n)) 'vector)
-                       "graph" (if (equal op "graph") 1 0))))))))
+            (t (neighbourhood note notes (equal op "graph")))))))
 
 (defun view-key (view) (concatenate 'string "view/" (ext:identifier view)))
 
@@ -272,17 +341,19 @@
             "done" (count-if #'checked-p items) "total" (length items)
             "blocks" (presentation-blocks blocks notes))))
 
-(defun call-with-draft (book function)
-  ;; A lock belongs to a window, not a document. Prefer an abandoned
-  ;; draft over an empty slot, even if its window was not the first one.
+(defun call-with-draft (book function &optional primary)
+  ;; Only the main editor claims abandoned drafts. A second slot must not
+  ;; reuse its sibling's lock even on systems with process-scoped locks.
   (flet ((path (n) (format nil "~A.desktop-~D.draft" (notebook-path book) n))
          (lock (path) (concatenate 'string path ".lock")))
-    (loop for recover in '(t nil) do
+    (loop for recover in (if primary '(nil) '(t nil)) do
       (loop for n from 0 for file = (path n) for guard = (lock file)
             until (and recover (not (probe-file guard)))
-            when (or (not recover) (probe-file file)) do
+            when (and (not (equal file primary))
+                      (if primary (not (probe-file file)) (or (not recover) (probe-file file)))) do
               (with-open-file (stream guard :direction :output :if-exists :append :if-does-not-exist :create)
-                (when (zerop (hypomnema::file-lock (sb-sys:fd-stream-fd stream) 6))
+                (when (and (zerop (hypomnema::file-lock (sb-sys:fd-stream-fd stream) 6))
+                           (or (not primary) (not (probe-file file))))
                   (return-from call-with-draft (funcall function file))))))))
 
 (defun checkpoint (book draft request)
@@ -322,12 +393,20 @@
                (when (= attempt 6) (error condition))
                (sleep (* 0.015 (1+ attempt)))))))
 
-(defun serve-window (book draft)
+(defun serve-window (book draft split-draft)
   ;; One private child per window. Only JSON records go to the parent pipe.
   (let ((out *standard-output*) (*standard-output* *error-output*) notes (initial t))
     (flet ((dispatch (request)
              (let ((op (gethash "op" request)))
                (cond ((equal op "checkpoint") (return-from dispatch (checkpoint book draft request)))
+                     ((equal op "split-checkpoint")
+                      (let ((reply (checkpoint book split-draft request)))
+                        (setf (gethash "split" reply) 1)
+                        (return-from dispatch reply)))
+                     ((member op '("split-save" "split-copy") :test #'equal)
+                      (let ((saved (mutate book notes request (if (equal op "split-copy") "create" "save"))))
+                        (setf notes (cons saved (remove (id saved) notes :key #'id)))
+                        (return-from dispatch (object "splitSaved" (detail saved notes)))))
                      ((member op '("import-org" "export-org") :test #'equal)
                       (return-from dispatch (transfer-org notes request (equal op "import-org"))))
                      ((equal op "calendar") (return-from dispatch (object "calendar" (calendar-data notes request))))
@@ -364,4 +443,6 @@
 
 (defun serve (book)
   (ext:load-extensions)
-  (call-with-draft book (lambda (draft) (serve-window book draft))))
+  (call-with-draft book
+    (lambda (draft)
+      (call-with-draft book (lambda (second) (serve-window book draft second)) draft))))

@@ -71,6 +71,7 @@ int main(int argc, char *argv[]) {
     QVariantMap initial = writing;
     initial["capture"] = capture;
     if (remember) {
+        backend.setWorkspaceFile(prefs.fileName());
         initial["width"] = qBound(740, prefs.value("width", 1360).toInt(), 8192);
         initial["height"] = qBound(480, prefs.value("height", 850).toInt(), 8192);
         initial["appearance"] = qBound(0, prefs.value("appearance", 0).toInt(), 2);

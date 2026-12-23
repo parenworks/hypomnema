@@ -53,8 +53,9 @@ The Qt client launches =hypo desktop-stdio= as an asynchronous child
 process with private pipes. The protocol is one UTF-8 JSON object per
 line in each direction, one outstanding interactive request per child.
 Draft checkpoints use separate acknowledgements so typing never waits
-for disk access. The child holds an exclusive lock on one recovery slot
-for the window lifetime. It uses the notebook's private file writer,
+for disk access. The child locks two distinct recovery slots for the
+window lifetime. Only the main slot may claim an abandoned draft. The
+split slot skips occupied and stranded files. Both use the private writer,
 including encryption when enabled. Recovery never mutates the original.
 The protocol accepts
 fixed operations, not Lisp expressions. No socket or HTTP listener.
@@ -66,6 +67,14 @@ periods and relationship panels. The Qt adapter coalesces browse requests and
 watches the notebook file. Refreshes pause during editing. A mutation
 must match both the cached document revision and the persisted revision
 checked by the core. A lost connection never replays a write.
+
+The split editor retains its own ID, base revision, line endings and
+conflict flag. Split saves update the Lisp cache and return only the
+saved detail. They cannot replace the main draft's base revision. Each
+checkpoint acknowledgement and discard is scoped to its own pane.
+Normal windows persist numeric document IDs and split geometry in a
+settings group keyed by a digest of the notebook path. Restoring checks
+IDs against the current library. Visit history and queries stay in memory.
 
 The web and native readers share Organon inline projections. Each run
 identifies its source range, display text, style and optional HTTP(S)
@@ -112,6 +121,13 @@ active Qt block. Neither aid adds characters or creates a revision.
 Topic membership is a property on the member keyed by the page ID.
 Its history follows the document. It contributes an edge to backlinks
 without changing the document's source or collection.
+
+The desktop builds incoming and outgoing edges from resolved reader
+runs and topic membership. The first referring block supplies a bounded
+plain text excerpt and a block ID for navigation. A breadth first walk
+in both directions records one shortest route per reachable note up to
+three hops and 250 destinations. Title and topic filters apply to those
+destinations, not the intermediate nodes. No graph index is persisted.
 
 An explicitly named Lisp extension file registers commands and sidebar
 views at backend startup. The desktop sends a registered name, not a

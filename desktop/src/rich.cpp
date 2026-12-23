@@ -353,7 +353,7 @@ bool Backend::replaceMatches(QQuickTextDocument *document, const QString &query,
 }
 
 bool Backend::editList(QQuickTextDocument *document, int position, const QString &action) {
-    if (!m_editing || busy() || !document) return false;
+    if ((!m_editing && !splitEditing()) || busy() || !document) return false;
     QTextCursor cursor(document->textDocument());
     cursor.setPosition(position);
     auto paragraph = cursor.blockFormat();

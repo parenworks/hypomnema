@@ -51,6 +51,20 @@ revision history. Renaming the topic does not break those links.
 
 [[file:desktop/share/topics.png]]
 
+* Follow a line of research
+
+See how another note refers to the one you are reading. Click the
+passage to open it in context, then use Alt-Left to return. The local
+graph follows links in either direction for up to three hops. Narrow
+destinations by title or topic without hiding the route to each one.
+
+[[file:desktop/share/backlinks.png]]
+
+Open a second note beside your draft. The split pane edits Org source
+and saves independently. The main pane still offers Source, Rich text
+and Outline. On normal exit Hypomnema remembers the selected document,
+tabs and pane arrangement for this notebook.
+
 * Bringing existing notes
 
 Use =hypo migrate obsidian DIR= for a vault or =hypo migrate notion DIR=
@@ -136,6 +150,10 @@ environment rather than variables from this shell.
 | Ctrl-Shift-P             | Find a command or note                    |
 | Ctrl-Shift-T, Ctrl-T     | Create a topic or change membership       |
 | Ctrl-Shift-L             | Inspect references and backlinks          |
+| Alt-Left, Alt-Right      | Go back or forward through documents      |
+| Ctrl-Shift-S             | Open or close a split reference           |
+| Ctrl-Shift-E, F9         | Edit the split note, switch panes         |
+| Ctrl-Shift-O, Ctrl-Tab   | Keep a tab, cycle through tabs            |
 | Ctrl-Shift-G             | Explore the local graph                   |
 | Ctrl-Alt-C               | Open the calendar                         |
 | F1                       | View keyboard shortcuts                   |

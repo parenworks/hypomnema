@@ -120,17 +120,68 @@ ApplicationWindow {
     function heading(key: string): string {
         return headings[key] || backend.state.sections?.find(item => item.key === key)?.label || key.slice(1)
     }
-    function openNote(id: int): void {
+    property var destination: null
+    function openNote(id, block = 0) {
         search.clear()
+        destination = block ? {id: id, block: block} : null
+        if (block) folded = ({})
         backend.browse("all", "", id)
     }
     property var tabs: []
     property var side: null
+    property bool workspaceLoaded: false
+    property var restoreSplit: 0
+    function restoreWorkspace(): bool {
+        workspaceLoaded = true
+        const saved = backend.workspace()
+        if (!saved.tabs) return false
+        const ids = new Set(backend.state.library.map(n => n.id))
+        tabs = saved.tabs.filter(id => ids.has(id))
+        focused = saved.focused
+        if (saved.layout) panes.restoreState(saved.layout)
+        if (ids.has(saved.split)) restoreSplit = saved.split
+        if (ids.has(saved.selected) && saved.selected !== note.id) {
+            openNote(saved.selected)
+            return true
+        }
+        return false
+    }
+    property var trail: []
+    property int visit: -1
+    property int travelling: -1
+    readonly property bool navigating: reading && available && !splitDraft.typing && !graph.visible &&
+        !picker.visible && !help.visible && !board.visible && !preferences.visible && !splitDraft.confirming
+    function rememberVisit(): void {
+        const state = backend.state
+        if (!state.note?.id) return
+        const entry = {id: state.note.id, section: state.section, query: state.query}
+        if (travelling >= 0 && trail[travelling]?.id === entry.id) visit = travelling
+        travelling = -1
+        if (trail[visit]?.id === entry.id) {
+            trail[visit] = entry
+        } else {
+            trail = trail.slice(0, visit + 1).concat([entry]).slice(-100)
+            visit = trail.length - 1
+        }
+    }
+    function travel(direction: int): void {
+        const next = visit + direction
+        const entry = trail[next]
+        if (!entry || !navigating) return
+        travelling = next
+        search.text = entry.query
+        backend.browse(entry.section, entry.query, entry.id)
+    }
     function pinTab(): void {
         if (hasNote && !tabs.includes(note.id)) tabs = tabs.concat([note.id])
     }
     function togglePanel(op: string): void {
+        if (backend.splitEditing) {
+            if (op === "split") splitDraft.cancel(false)
+            return
+        }
         if (side && op === (side.timeline ? "timeline" : side.blocks ? "split" : "connections")) side = null
+        else if (op === "split" && backend.editing) pick("split")
         else backend.command(op, {})
     }
     function activateRun(run): void {
@@ -217,7 +268,7 @@ ApplicationWindow {
         bodyField.forceActiveFocus()
         bodyField.select(wrapped ? a-1 : a+1, wrapped ? b-1 : b+1)
     }
-    readonly property bool canFind: backend.editing && writingMode !== "outline" && !previewNote && !backend.busy
+    readonly property bool canFind: backend.editing && writingMode !== "outline" && !previewNote && !backend.busy && !splitDraft.typing
         && !linkDialog.visible && !discard.visible && !picker.visible && !help.visible && !headingMenu.visible && !preferences.visible
     readonly property bool formatting: canFind && !finder.visible
     function togglePreview(): void {
@@ -250,6 +301,21 @@ ApplicationWindow {
         }
         function onExported() { exported.open() }
         function onWorkspaceUpdated(op) {
+            if (!win.capture && !win.workspaceLoaded && win.restoreWorkspace()) return
+            if (win.restoreSplit) {
+                backend.command("split", {id: win.restoreSplit})
+                win.restoreSplit = 0
+            }
+            win.rememberVisit()
+            if (op === "browse" && win.destination) {
+                const target = win.destination
+                win.destination = null
+                Qt.callLater(function() {
+                    if (target.id !== win.note.id) return
+                    const index = reader.model.findIndex(b => b.id === target.block)
+                    if (index >= 0) reader.positionViewAtIndex(index, ListView.Center)
+                })
+            }
             if (win.capture && !win.captureStarted && win.reading) {
                 win.captureStarted = true
                 win.begin(true)
@@ -257,7 +323,7 @@ ApplicationWindow {
         }
         function onPanelReady(document) {
             if (document.graph) { graph.connections = document; graph.open() }
-            else win.side = document
+            else if (!backend.splitEditing) win.side = document
         }
         function onPreviewReady(document) {
             if (win.requestedMode === "preview") win.previewNote = document
@@ -288,6 +354,7 @@ ApplicationWindow {
             if (!draftTimer.running && win.dirty) win.draftSaved = true
         }
         function onRecovered(title, source) {
+            win.workspaceLoaded = true
             win.creating = true
             win.recoveredDraft = true
             titleField.text = title
@@ -334,10 +401,18 @@ ApplicationWindow {
         if (i >= 0 && i < notes.length) backend.browse(section, search.text, notes[i].id)
     }
     onClosing: event => {
-        if (backend.busy || dirty) {
+        if (backend.splitEditing && splitDraft.dirty) {
+            event.accepted = false
+            splitDraft.cancel(true)
+        } else if (backend.busy || dirty) {
             event.accepted = false
             if (!backend.busy) { closeAfterDiscard = true; discard.open() }
-        } else if (backend.editing) backend.checkpoint("", "", false)
+        } else {
+            if (backend.editing) backend.checkpoint("", "", false)
+            if (backend.splitEditing) backend.checkpointSplit("", "", false)
+            if (workspaceLoaded && !recoveredDraft)
+                backend.rememberWorkspace(tabs, side?.blocks && !side.past ? side.id : 0, panes.saveState(), focused)
+        }
     }
     onReadingChanged: if (reading) {
         draftTimer.stop()
@@ -363,16 +438,30 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+T"; enabled: win.reading && win.hasNote; onActivated: win.pick("membership") }
     Shortcut { sequence: "Ctrl+Shift+P"; enabled: win.reading; onActivated: win.pick("commands") }
     Shortcut { sequence: "Ctrl+Alt+C"; enabled: win.reading; onActivated: board.open() }
-    Shortcut { sequence: "Ctrl+Shift+L"; enabled: win.reading && win.hasNote; onActivated: win.togglePanel("connections") }
-    Shortcut { sequence: "Ctrl+Shift+S"; enabled: win.reading && win.hasNote; onActivated: win.togglePanel("split") }
-    Shortcut { sequence: "Ctrl+Shift+H"; enabled: win.reading && win.hasNote; onActivated: win.togglePanel("timeline") }
+    Shortcut { sequence: "Alt+Left"; enabled: win.navigating && win.visit > 0; onActivated: win.travel(-1) }
+    Shortcut { sequence: "Alt+Right"; enabled: win.navigating && win.visit + 1 < win.trail.length; onActivated: win.travel(1) }
+    Shortcut { sequence: "Ctrl+Shift+L"; enabled: win.reading && win.hasNote && !backend.splitEditing; onActivated: win.togglePanel("connections") }
+    Shortcut { sequence: "Ctrl+Shift+S"; enabled: !win.capture && win.available && !picker.visible && !splitDraft.confirming &&
+        (win.hasNote || backend.editing || !!win.side); onActivated: win.togglePanel("split") }
+    Shortcut { sequence: "Ctrl+Shift+E"; enabled: !!win.side?.blocks && !win.side?.past && !backend.splitEditing && !backend.busy
+        onActivated: splitDraft.start(win.side) }
+    Shortcut { sequence: "F9"; enabled: backend.splitEditing && !splitDraft.confirming
+        onActivated: {
+            if (!splitDraft.typing) splitDraft.focusBody()
+            else if (win.reading) directory.forceActiveFocus()
+            else if (win.writingMode === "outline") outline.focusHeading()
+            else win.activeField.forceActiveFocus()
+        } }
+    Shortcut { sequence: "Ctrl+Shift+H"; enabled: win.reading && win.hasNote && !backend.splitEditing; onActivated: win.togglePanel("timeline") }
     Shortcut { sequence: "Ctrl+Shift+G"; enabled: win.reading && win.hasNote; onActivated: backend.command("graph", {}) }
     Shortcut { sequence: "Ctrl+Shift+K"; enabled: win.formatting; onActivated: win.pick("wiki") }
     Shortcut { sequence: "Ctrl+Shift+O"; enabled: win.reading && win.hasNote; onActivated: win.pinTab() }
     Shortcut { sequence: "Ctrl+Tab"; enabled: win.reading && win.tabs.length > 0
         onActivated: win.openNote(win.tabs[(win.tabs.indexOf(win.note.id) + 1) % win.tabs.length]) }
     Shortcut { sequence: "Ctrl+E"; enabled: win.reading; onActivated: win.begin(false) }
-    Shortcut { sequence: "Ctrl+S"; enabled: win.canSave && !discard.visible && !linkDialog.visible && !preferences.visible; onActivated: win.save() }
+    Shortcut { sequence: "Ctrl+S"; enabled: (splitDraft.typing ? splitDraft.canSave : win.canSave)
+        && !discard.visible && !linkDialog.visible && !preferences.visible && !splitDraft.confirming
+        onActivated: splitDraft.typing ? splitDraft.save() : win.save() }
     Shortcut { sequence: "Ctrl+P"; enabled: backend.editing && !backend.busy && !linkDialog.visible && !discard.visible && !preferences.visible
         onActivated: win.togglePreview() }
     Shortcut { sequence: "Ctrl+K"; enabled: win.formatting; onActivated: win.formatSelection("link") }
@@ -392,8 +481,8 @@ ApplicationWindow {
     Shortcut { sequence: "F7"; enabled: win.formatting; onActivated: win.typewriter = !win.typewriter }
     Shortcut { sequence: "F8"; enabled: win.formatting; onActivated: win.emphasis = !win.emphasis }
     Shortcut { sequence: "Ctrl+K"; enabled: win.reading; onActivated: { win.focused = false; search.forceActiveFocus(); search.selectAll() } }
-    Shortcut { sequence: "Ctrl+Down"; enabled: win.reading; onActivated: win.seek(1) }
-    Shortcut { sequence: "Ctrl+Up"; enabled: win.reading; onActivated: win.seek(-1) }
+    Shortcut { sequence: "Ctrl+Down"; enabled: win.reading && !splitDraft.typing; onActivated: win.seek(1) }
+    Shortcut { sequence: "Ctrl+Up"; enabled: win.reading && !splitDraft.typing; onActivated: win.seek(-1) }
     Shortcut { sequence: "Ctrl+R"; enabled: win.reading; onActivated: backend.refresh() }
     Shortcut { sequence: "F6"; onActivated: win.appearance = win.light ? 2 : 1 }
     Shortcut { sequence: "F5"; onActivated: win.focused = !win.focused }
@@ -401,9 +490,10 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+?"; onActivated: help.open() }
     Shortcut {
         sequence: "Escape"
-        enabled: !help.visible && !discard.visible && !linkDialog.visible && !picker.visible && !board.visible && !graph.visible && !headingMenu.visible && !preferences.visible
+        enabled: !help.visible && !discard.visible && !linkDialog.visible && !picker.visible && !board.visible && !graph.visible && !headingMenu.visible && !preferences.visible && !splitDraft.confirming
         onActivated: {
-            if (finder.visible) finder.close()
+            if (splitDraft.typing) splitDraft.cancel(false)
+            else if (finder.visible) finder.close()
             else if (win.previewNote) win.togglePreview()
             else if (backend.editing) win.cancel()
             else if (search.text) win.go(win.section)
@@ -665,26 +755,35 @@ ApplicationWindow {
                             else win.focused = true
                         }
                     }
+                    Tool { visible: win.reading && win.trail.length > 1; glyph: "left"; hint: qsTr("Back") + "   Alt+Left"
+                        enabled: win.navigating && win.visit > 0; onClicked: win.travel(-1) }
+                    Tool { visible: win.reading && win.trail.length > 1; glyph: "right"; hint: qsTr("Forward") + "   Alt+Right"
+                        enabled: win.navigating && win.visit + 1 < win.trail.length; onClicked: win.travel(1) }
                     Caption {
                         Layout.fillWidth: true; color: win.muted; font.pixelSize: 14
                         text: backend.editing ? (win.previewNote ? qsTr("Preview") : win.rich ? qsTr("Rich text")
                               : win.writingMode === "outline" ? qsTr("Outline") : qsTr("Source editor")) : win.note.collection || qsTr("Notebook")
                     }
                     Tool { visible: win.reading; glyph: "agenda"; hint: qsTr("Command palette") + "   Ctrl+Shift+P"; onClicked: win.pick("commands") }
-                    Tool { visible: win.reading && win.hasNote; glyph: "link"; hint: qsTr("References and backlinks") + "   Ctrl+Shift+L"
+                    Tool { visible: !win.capture && !backend.splitEditing && (win.hasNote || backend.editing)
+                            && (parent.width > 430 || !win.reading || win.trail.length < 2)
+                        glyph: "split"; hint: qsTr("Split view") + "   Ctrl+Shift+S"
+                        ink: win.side?.blocks ? win.mint : win.muted
+                        enabled: win.available; onClicked: win.togglePanel("split") }
+                    Tool { visible: win.reading && win.hasNote && !backend.splitEditing; glyph: "link"; hint: qsTr("References and backlinks") + "   Ctrl+Shift+L"
                         onClicked: win.togglePanel("connections") }
-                    Tool { visible: win.reading; glyph: "refresh"; hint: qsTr("Refresh") + "   Ctrl+R"; onClicked: backend.refresh() }
-                    Tool { visible: win.reading && win.hasNote; glyph: "folder"
+                    Tool { visible: win.reading && parent.width > 525; glyph: "refresh"; hint: qsTr("Refresh") + "   Ctrl+R"; onClicked: backend.refresh() }
+                    Tool { visible: win.reading && win.hasNote && parent.width > 400; glyph: "folder"
                         hint: (win.note.topic ? qsTr("Link documents") : qsTr("Topics")) + "   Ctrl+T"
                         ink: win.note.topics?.length ? win.mint : win.muted
                         onClicked: win.pick("membership") }
-                    Tool { visible: win.reading && win.hasNote; glyph: "favorites"; hint: qsTr("Favorite")
+                    Tool { visible: win.reading && win.hasNote && parent.width > 460; glyph: "favorites"; hint: qsTr("Favorite")
                         ink: win.note.favorite ? win.gold : win.muted; onClicked: backend.action("favorite", 0) }
-                    Tool { visible: win.reading && win.hasNote; glyph: "pin"; hint: qsTr("Pin")
+                    Tool { visible: win.reading && win.hasNote && parent.width > 540; glyph: "pin"; hint: qsTr("Pin")
                         ink: win.note.pin ? win.mint : win.muted; onClicked: backend.action("pin", 0) }
                     Tool { visible: win.reading && win.hasNote; text: qsTr("Edit"); glyph: "edit"
                         edge: win.edge; ink: win.ink; hint: text + "   Ctrl+E"; onClicked: win.begin(false) }
-                    Tool { visible: backend.editing && !win.previewNote && win.writingMode !== "outline"
+                    Tool { visible: backend.editing && !win.previewNote && win.writingMode !== "outline" && !splitDraft.typing
                         glyph: "search"; hint: qsTr("Find in document") + "   Ctrl+F"
                         ink: finder.visible ? win.mint : win.muted
                         onClicked: finder.visible ? finder.close() : finder.open(false) }
@@ -1115,20 +1214,32 @@ ApplicationWindow {
             }
         }
         Rectangle {
+            id: referencePane
+            objectName: "referencePane"
             visible: !!win.side; color: win.panel
-            SplitView.preferredWidth: 345; SplitView.minimumWidth: 240; SplitView.maximumWidth: win.width * 0.45
+            SplitView.preferredWidth: 370; SplitView.minimumWidth: 280; SplitView.maximumWidth: win.width * 0.45
             ColumnLayout {
                 anchors.fill: parent; anchors.margins: 16
                 RowLayout {
                     Caption { Layout.fillWidth: true; font.pixelSize: 18; font.family: win.displayFace
-                        text: win.side?.timeline ? qsTr("Document history") : win.side?.title || qsTr("References and backlinks") }
+                        text: backend.splitEditing ? qsTr("Split editor") : win.side?.timeline ? qsTr("Document history") : win.side?.title || qsTr("References and backlinks") }
+                    Tool { visible: !!win.side?.blocks && !win.side?.past && !backend.splitEditing
+                        objectName: "editSplit"; glyph: "edit"; hint: qsTr("Split editor") + "   Ctrl+Shift+E"
+                        enabled: !backend.busy; onClicked: splitDraft.start(win.side) }
                     Tool { visible: !!win.side?.past; glyph: "agenda"; hint: qsTr("Document history")
                         enabled: win.reading; onClicked: backend.command("timeline", {id: win.side.id}) }
-                    Tool { glyph: "close"; hint: qsTr("Close panel"); onClicked: win.side = null }
+                    Tool { glyph: "close"; hint: qsTr("Close panel")
+                        onClicked: { if (backend.splitEditing) splitDraft.cancel(false); else win.side = null } }
                 }
                 Rule {}
+                SplitDraft {
+                    id: splitDraft
+                    host: win; adapter: backend
+                    Layout.fillWidth: true; Layout.fillHeight: true
+                }
                 ListView {
                     id: referenceList
+                    visible: !backend.splitEditing
                     Layout.fillWidth: true; Layout.fillHeight: true; clip: true
                     ScrollBar.vertical: ScrollBar {}
                     model: win.side?.blocks || win.side?.timeline || (win.side ? [{heading: qsTr("References")}].concat(
@@ -1140,16 +1251,26 @@ ApplicationWindow {
                         width: referenceList.width; padding: 6
                         enabled: !!modelData.title && (win.reading || !!modelData.url)
                         onClicked: win.side.timeline ? backend.command("past", {basis: modelData.revision, id: modelData.id})
-                            : modelData.url ? backend.openLink(modelData.url) : win.openNote(modelData.id)
+                            : modelData.url ? backend.openLink(modelData.url) : win.openNote(modelData.id, modelData.block || 0)
                         ToolTip.visible: hovered && !!modelData.url
                         ToolTip.text: modelData.url || ""
-                        contentItem: Caption {
-                            text: win.side?.timeline ? qsTr("Revision %1").arg(referenceRow.modelData.revision || 0)
-                                + "   " + referenceRow.modelData.title
-                                : referenceRow.modelData.heading || referenceRow.modelData.title || referenceRow.modelData.text || ""
-                            wrapMode: Text.Wrap; elide: Text.ElideNone
-                            font.pixelSize: referenceRow.modelData.heading || referenceRow.modelData.depth ? 19 : 15
-                            color: referenceRow.modelData.title ? win.mint : win.ink
+                        contentItem: ColumnLayout {
+                            spacing: 4
+                            Caption {
+                                Layout.fillWidth: true
+                                text: win.side?.timeline ? qsTr("Revision %1").arg(referenceRow.modelData.revision || 0)
+                                    + "   " + referenceRow.modelData.title
+                                    : referenceRow.modelData.heading || referenceRow.modelData.title || referenceRow.modelData.text || ""
+                                wrapMode: Text.Wrap; elide: Text.ElideNone
+                                font.pixelSize: referenceRow.modelData.heading || referenceRow.modelData.depth ? 19 : 15
+                                color: referenceRow.modelData.title ? win.mint : win.ink
+                            }
+                            Caption {
+                                Layout.fillWidth: true; visible: !!text
+                                objectName: text ? "backlinkContext" : ""
+                                text: referenceRow.modelData.context || (referenceRow.modelData.membership ? qsTr("Topic membership") : "")
+                                wrapMode: Text.Wrap; maximumLineCount: 4; color: win.muted; font.pixelSize: 14
+                            }
                         }
                     }
                 }
@@ -1160,19 +1281,62 @@ ApplicationWindow {
     CalendarBoard { id: board; host: win; adapter: backend }
     Popup {
         id: graph
+        objectName: "researchGraph"
         property var connections: ({})
+        property int depth: 1
+        Shortcut { sequence: "Alt+1"; enabled: graph.opened; onActivated: graph.depth = 1 }
+        Shortcut { sequence: "Alt+2"; enabled: graph.opened; onActivated: graph.depth = 2 }
+        Shortcut { sequence: "Alt+3"; enabled: graph.opened; onActivated: graph.depth = 3 }
+        function matches(row): bool {
+            const topic = topicFilter.currentValue || 0
+            return (!topic || row.id === topic || row.topics?.includes(topic))
+                && row.title.toLowerCase().includes(graphFilter.text.trim().toLowerCase())
+        }
+        onClosed: { graphFilter.clear(); topicFilter.currentIndex = 0; depth = 1 }
         anchors.centerIn: Overlay.overlay
         width: Math.min(1000, win.width - 60); height: Math.min(590, win.height - 60)
         modal: true; focus: true; padding: 20
         background: Rectangle { color: win.paper; border.color: win.edge; radius: win.rounding }
         Overlay.modal: Rectangle { color: "#aa020812" }
         contentItem: ColumnLayout {
+            LayoutMirroring.enabled: win.rtl; LayoutMirroring.childrenInherit: true
+            spacing: 14
             RowLayout {
                 Caption { Layout.fillWidth: true; text: qsTr("Local graph"); font.family: win.displayFace; font.pixelSize: 24 }
                 Tool { glyph: "close"; hint: qsTr("Close panel"); onClicked: graph.close() }
             }
+            RowLayout {
+                Repeater {
+                    model: [qsTr("Direct"), qsTr("2 hops"), qsTr("3 hops")]
+                    Tool {
+                        required property string modelData
+                        required property int index
+                        objectName: "depth" + (index + 1)
+                        text: modelData; hint: modelData + "   Alt+" + (index + 1)
+                        ink: graph.depth === index + 1 ? win.mint : win.muted
+                        fill: graph.depth === index + 1 ? win.chosen : "transparent"
+                        onClicked: graph.depth = index + 1
+                    }
+                }
+                Basic.TextField {
+                    id: graphFilter
+                    objectName: "graphFilter"
+                    Layout.fillWidth: true; padding: 9; font: win.font
+                    color: win.ink; placeholderText: qsTr("Filter"); placeholderTextColor: win.muted
+                    Accessible.name: placeholderText
+                    background: Rectangle { color: win.panel; border.color: graphFilter.activeFocus ? win.mint : win.edge; radius: win.rounding }
+                }
+                ComboBox {
+                    id: topicFilter
+                    objectName: "graphTopic"
+                    Layout.preferredWidth: Math.min(208, graph.width * 0.27)
+                    model: [{title: qsTr("All topics"), id: 0}].concat(backend.state.topics || [])
+                    textRole: "title"; valueRole: "id"; Accessible.name: qsTr("Topics")
+                }
+            }
             Item {
                 id: mapArea
+                visible: graph.depth === 1
                 Layout.fillWidth: true; Layout.fillHeight: true
                 Rectangle {
                     id: centre
@@ -1193,7 +1357,7 @@ ApplicationWindow {
                         ListView {
                             id: nodes
                             width: branch.width; height: Math.min(mapArea.height - 40, Math.max(50, count * 50))
-                            model: branch.modelData
+                            model: branch.modelData.filter(row => graph.matches(row))
                             ScrollBar.vertical: ScrollBar {}
                             Fine { visible: !nodes.count; anchors.centerIn: parent; text: qsTr("No matches") }
                             delegate: Basic.AbstractButton {
@@ -1216,6 +1380,54 @@ ApplicationWindow {
                     }
                 }
             }
+            ListView {
+                id: routes
+                objectName: "graphPaths"
+                visible: graph.depth > 1
+                Layout.fillWidth: true; Layout.fillHeight: true
+                spacing: 8; clip: true
+                ScrollBar.vertical: ScrollBar {}
+                model: (graph.connections.paths || []).filter(row => row.steps.length <= graph.depth && graph.matches(row))
+                Caption { visible: !routes.count; anchors.centerIn: parent; text: qsTr("No matches"); color: win.muted }
+                delegate: RowLayout {
+                    id: route
+                    required property var modelData
+                    width: routes.width - 12; height: 56
+                    spacing: 6
+                    Repeater {
+                        model: route.modelData.steps
+                        RowLayout {
+                            id: step
+                            required property var modelData
+                            required property int index
+                            Layout.fillWidth: true; Layout.preferredWidth: 1
+                            Caption {
+                                Layout.fillWidth: true
+                                text: step.modelData.title
+                                color: step.index ? win.ink : win.muted
+                                font.pixelSize: 14; maximumLineCount: 2; wrapMode: Text.Wrap
+                            }
+                            Glyph { name: !!step.modelData.out !== win.rtl ? "right" : "left"; ink: win.mint }
+                        }
+                    }
+                    Basic.AbstractButton {
+                        id: endpoint
+                        Layout.fillWidth: true; Layout.preferredWidth: 1; Layout.fillHeight: true; padding: 9
+                        hoverEnabled: true
+                        onClicked: { graph.close(); win.openNote(route.modelData.id) }
+                        background: Rectangle {
+                            color: endpoint.hovered ? win.chosen : win.panel
+                            border.color: endpoint.visualFocus ? win.mint : win.edge; radius: win.rounding
+                        }
+                        contentItem: Caption {
+                            text: route.modelData.title; color: route.modelData.topic ? win.gold : win.mint
+                            verticalAlignment: Text.AlignVCenter
+                            maximumLineCount: 2; wrapMode: Text.Wrap
+                        }
+                    }
+                }
+            }
+            Fine { visible: graph.depth > 1 && !!graph.connections.limited; text: qsTr("Showing the first 250 neighbours") }
         }
     }
     Popup {
@@ -1223,10 +1435,10 @@ ApplicationWindow {
         objectName: "picker"
         property string mode: ""
         readonly property bool creatingTopic: mode === "topic"
-        readonly property string prompt: mode === "commands" ? qsTr("Command palette") : mode === "wiki" ? qsTr("Link note") : creatingTopic ? qsTr("New topic")
+        readonly property string prompt: mode === "split" ? qsTr("Split view") : mode === "commands" ? qsTr("Command palette") : mode === "wiki" ? qsTr("Link note") : creatingTopic ? qsTr("New topic")
             : win.note.topic ? qsTr("Link documents") : qsTr("Topics")
         readonly property var choices: mode === "commands" ? win.commands.concat(backend.state.library || [])
-            : (win.note.topic || mode === "wiki" ? backend.state.library || [] : backend.state.topics || [])
+            : (win.note.topic || mode === "wiki" || mode === "split" ? backend.state.library || [] : backend.state.topics || [])
         function linked(id: int): bool {
             return win.note.topic ? !!win.note.members?.some(m => m.id === id) : !!win.note.topics?.includes(id)
         }
@@ -1237,6 +1449,8 @@ ApplicationWindow {
                 if (row.invoke) Qt.callLater(row.invoke)
                 else win.openNote(row.id)
                 return
+            } else if (mode === "split" && row) {
+                backend.command("split", {id: row.id})
             } else if (mode === "wiki" && row) {
                 const label = row.title.replace(/\[/g, "(").replace(/\]/g, ")")
                 const start = win.activeField.selectionStart
@@ -1282,7 +1496,7 @@ ApplicationWindow {
                 visible: !picker.creatingTopic
                 clip: true; Layout.fillWidth: true
                 Layout.preferredHeight: Math.min(Math.max(44, count * 44), win.height * 0.45)
-                model: picker.choices.filter(row => (row.invoke || (picker.mode === "wiki" && win.creating) || row.id !== win.note.id) &&
+                model: picker.choices.filter(row => (row.invoke || picker.mode === "split" || (picker.mode === "wiki" && win.creating) || row.id !== win.note.id) &&
                     row.title.toLowerCase().includes(filterField.text.toLowerCase()))
                 onModelChanged: currentIndex = count ? 0 : -1
                 ScrollBar.vertical: ScrollBar {}
@@ -1397,9 +1611,12 @@ ApplicationWindow {
         id: preferences
         objectName: "writingPreferences"
         host: win
-        onClosed: if (backend.editing && !win.previewNote && win.writingMode !== "outline") {
-            backend.setSpacing(win.activeField.textDocument, win.leading)
-            if (!titleField.activeFocus && !finder.visible) win.activeField.forceActiveFocus()
+        onClosed: {
+            if (backend.splitEditing) splitDraft.applySpacing()
+            if (backend.editing && !win.previewNote && win.writingMode !== "outline") {
+                backend.setSpacing(win.activeField.textDocument, win.leading)
+                if (!titleField.activeFocus && !finder.visible && !splitDraft.typing) win.activeField.forceActiveFocus()
+            }
         }
     }
     Popup {
@@ -1423,6 +1640,8 @@ ApplicationWindow {
                     ["Ctrl+Shift+O", qsTr("Keep in tab")], ["Ctrl+Tab", qsTr("Next")],
                     ["Ctrl+Shift+K", qsTr("Link note")], ["Ctrl+Shift+L", qsTr("References and backlinks")],
                     ["Ctrl+Shift+S", qsTr("Split view")], ["Ctrl+Shift+H", qsTr("Document history")],
+                    ["Ctrl+Shift+E", qsTr("Split editor")], ["F9", qsTr("Switch pane")],
+                    ["Alt+Left / Right", qsTr("Back") + " / " + qsTr("Forward")],
                     ["Ctrl+Shift+G", qsTr("Local graph")],
                     ["Ctrl+Return", qsTr("Add or toggle task")],
                     ["Tab / Shift+Tab", qsTr("Indent / outdent list item")],

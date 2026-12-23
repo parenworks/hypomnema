@@ -1,10 +1,12 @@
 #include "backend.h"
 
 #include <QCoreApplication>
+#include <QCryptographicHash>
 #include <QDesktopServices>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QSettings>
 #include <QTextCursor>
 #include <QTextDocument>
 #include <QUrl>
@@ -84,6 +86,36 @@ QJsonObject Backend::selection() const {
             {"id", note.value("id").toLongLong()}, {"revision", note.value("revision").toLongLong()}};
 }
 
+QString Backend::workspaceKey() const {
+    const auto path = m_state.value("path").toString();
+    return "workspace/" + QCryptographicHash::hash(path.toUtf8(), QCryptographicHash::Sha256).toHex();
+}
+
+QVariantMap Backend::workspace() const {
+    if (m_workspaceFile.isEmpty() || !m_state.contains("path")) return {};
+    QSettings settings(m_workspaceFile, QSettings::IniFormat);
+    settings.beginGroup(workspaceKey());
+    if (!settings.contains("layout")) return {};
+    QVariantList tabs;
+    for (const auto &id : settings.value("tabs").toList()) tabs.append(id.toLongLong());
+    return {{"tabs", tabs}, {"selected", settings.value("selected").toLongLong()},
+            {"split", settings.value("split").toLongLong()}, {"focused", settings.value("focused").toBool()},
+            {"layout", settings.value("layout").toByteArray()}};
+}
+
+void Backend::rememberWorkspace(const QVariantList &tabs, qint64 split, const QByteArray &layout, bool focused) {
+    if (m_workspaceFile.isEmpty() || !m_state.contains("path")) return;
+    QSettings settings(m_workspaceFile, QSettings::IniFormat);
+    settings.beginGroup(workspaceKey());
+    QVariantList ids;
+    for (const auto &tab : tabs) ids.append(tab.toLongLong());
+    settings.setValue("tabs", ids);
+    settings.setValue("selected", selection()["id"].toInteger());
+    settings.setValue("split", split);
+    settings.setValue("layout", layout);
+    settings.setValue("focused", focused);
+}
+
 void Backend::send(QJsonObject message) {
     if (m_stopping || busy() || m_process.state() == QProcess::NotRunning)
         return;
@@ -99,9 +131,10 @@ void Backend::receive() {
         // Draft acknowledgements are ordered with saves but do not lock
         // the editor or consume the reply to an interactive command.
         if (data.contains("checkpoint")) {
-            if (data.value("checkpoint") == "ok")
-                emit checkpointed(data["stats"].toObject().toVariantMap());
-            else {
+            if (data.value("checkpoint") == "ok") {
+                if (data.contains("split")) emit splitCheckpointed();
+                else emit checkpointed(data["stats"].toObject().toVariantMap());
+            } else {
                 m_error = tr("Cannot update the recovery file. Save your work before closing.");
                 emit changed();
             }
@@ -109,7 +142,14 @@ void Backend::receive() {
         }
         const auto op = m_pending;
         m_pending.clear();
-        if (data.contains("import")) {
+        if (data.contains("splitSaved")) {
+            checkpointSplit({}, {}, false);
+            m_splitBase = {};
+            m_splitConflict = false;
+            emit splitSaved(data["splitSaved"].toObject().toVariantMap());
+            // Never refresh the primary revision underneath an open draft.
+            if (!m_editing) m_reload.start();
+        } else if (data.contains("import")) {
             const auto source = data["import"].toString();
             m_crlf = source.contains("\r\n");
             QString text = source;
@@ -133,9 +173,11 @@ void Backend::receive() {
         } else if (data.contains("preview")) {
             emit previewReady(data.value("preview").toObject().toVariantMap());
         } else if (data.value("error") == "stale") {
-            m_conflict = m_editing;
-            m_error = m_editing ? tr("Changed elsewhere. Your draft is intact. Save a copy or cancel to reload.")
-                                : tr("Changed elsewhere. Refresh before trying again.");
+            if (op == "split-save") m_splitConflict = true;
+            else if (op == "save") m_conflict = true;
+            m_error = (op == "save" || op == "split-save")
+                ? tr("Changed elsewhere. Your draft is intact. Save a copy or cancel to reload.")
+                : tr("Changed elsewhere. Refresh before trying again.");
         } else if (!data.contains("notes")) {
             m_error = tr("Could not complete the request. Check the notebook and refresh before retrying.");
         } else {
@@ -202,7 +244,7 @@ void Backend::action(const QString &op, qint64 block) {
 }
 
 void Backend::command(const QString &op, const QVariantMap &fields) {
-    if (m_editing)
+    if ((m_editing && op != "split") || (op == "split" && splitEditing()))
         return;
     auto message = selection();
     for (auto it = fields.cbegin(); it != fields.cend(); ++it)
@@ -229,6 +271,53 @@ void Backend::edit(bool create, QQuickTextDocument *document) {
     m_new = create;
     m_editing = true;
     m_error.clear();
+    emit changed();
+}
+
+void Backend::beginSplit(const QVariantMap &note, QQuickTextDocument *document) {
+    if (busy() || splitEditing() || !document || note.contains("past") || !note.contains("source")
+        || !note.value("id").toLongLong() || !note.value("revision").toLongLong()) return;
+    const auto saved = note.value("source").toString();
+    auto text = raw(document);
+    m_splitCrlf = saved.contains("\r\n");
+    if (m_splitCrlf) text.replace("\n", "\r\n");
+    if (text != saved) {
+        m_error = tr("These line endings cannot be edited losslessly. Use the terminal editor.");
+    } else {
+        m_error.clear();
+        m_splitBase = {{"id", note["id"].toLongLong()}, {"revision", note["revision"].toLongLong()}};
+    }
+    emit changed();
+}
+
+void Backend::checkpointSplit(const QString &title, const QString &text, bool dirty) {
+    if (!splitEditing() || m_stopping || m_process.state() != QProcess::Running) return;
+    QJsonObject data{{"op", "split-checkpoint"}};
+    if (dirty) {
+        data.insert("title", title);
+        data.insert("source", text);
+        data.insert("crlf", int(m_splitCrlf));
+    }
+    m_process.write(QJsonDocument(data).toJson(QJsonDocument::Compact) + '\n');
+}
+
+void Backend::saveSplit(const QString &title, QQuickTextDocument *document) {
+    if (busy() || !splitEditing() || !document || title.trimmed().isEmpty()) return;
+    auto message = m_splitBase;
+    message.insert("op", m_splitConflict ? "split-copy" : "split-save");
+    message.insert("title", title);
+    auto source = raw(document);
+    if (m_splitCrlf) source.replace("\n", "\r\n");
+    message.insert("source", source);
+    send(message);
+}
+
+void Backend::cancelSplit() {
+    if (busy() || !splitEditing()) return;
+    checkpointSplit({}, {}, false);
+    m_splitBase = {};
+    if (m_splitConflict) m_error.clear();
+    m_splitConflict = false;
     emit changed();
 }
 
