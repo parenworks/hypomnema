@@ -73,7 +73,7 @@ ApplicationWindow {
     readonly property bool dirty: backend.editing && (recoveredDraft || titleField.text !== originalTitle || bodyField.rawText !== originalBody)
     readonly property bool canSave: backend.editing && available && !!titleField.text.trim() && (dirty || backend.conflict)
     readonly property var headings: ({
-        all: qsTr("All notes"), today: qsTr("Today"), agenda: qsTr("Agenda"),
+        all: qsTr("All notes"), today: qsTr("Today"), calendar: qsTr("Calendar"), agenda: qsTr("Agenda"),
         lists: qsTr("Checklists"), favorites: qsTr("Favorites"), journal: qsTr("Journal")
     })
     function heading(key: string): string {
@@ -98,6 +98,7 @@ ApplicationWindow {
         } else backend.openLink(run.url)
     }
     readonly property var commands: [
+        {title: qsTr("Calendar"), invoke: () => board.open()},
         {title: qsTr("New note"), invoke: () => begin(true)},
         {title: qsTr("New topic"), invoke: () => pick("topic")},
         {title: qsTr("Today's journal"), invoke: () => backend.action("journal", 0)},
@@ -258,11 +259,12 @@ ApplicationWindow {
     }
     onCompactChanged: showRail = !compact
     Shortcut { sequence: "Ctrl+Q"; onActivated: win.close() }
-    Shortcut { sequence: "Ctrl+W"; onActivated: win.close() }
+    Shortcut { sequence: "Ctrl+W"; enabled: !board.visible; onActivated: win.close() }
     Shortcut { sequence: "Ctrl+N"; enabled: win.reading; onActivated: win.begin(true) }
     Shortcut { sequence: "Ctrl+Shift+T"; enabled: win.reading; onActivated: win.pick("topic") }
     Shortcut { sequence: "Ctrl+T"; enabled: win.reading && win.hasNote; onActivated: win.pick("membership") }
     Shortcut { sequence: "Ctrl+Shift+P"; enabled: win.reading; onActivated: win.pick("commands") }
+    Shortcut { sequence: "Ctrl+Alt+C"; enabled: win.reading; onActivated: board.open() }
     Shortcut { sequence: "Ctrl+Shift+L"; enabled: win.reading && win.hasNote; onActivated: win.togglePanel("connections") }
     Shortcut { sequence: "Ctrl+Shift+S"; enabled: win.reading && win.hasNote; onActivated: win.togglePanel("split") }
     Shortcut { sequence: "Ctrl+Shift+K"; enabled: win.formatting && !win.rich; onActivated: win.pick("wiki") }
@@ -289,7 +291,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+?"; onActivated: help.open() }
     Shortcut {
         sequence: "Escape"
-        enabled: !help.visible && !discard.visible && !linkDialog.visible && !picker.visible
+        enabled: !help.visible && !discard.visible && !linkDialog.visible && !picker.visible && !board.visible
         onActivated: {
             if (win.previewNote) win.togglePreview()
             else if (backend.editing) win.cancel()
@@ -374,6 +376,7 @@ ApplicationWindow {
                     model: {
                         const groups = (backend.state.sections || []).slice()
                         groups.splice(6, 0, {key: "topics", count: 0})
+                        groups.splice(2, 0, {key: "calendar", count: ""})
                         return groups
                     }
                     delegate: Column {
@@ -403,7 +406,7 @@ ApplicationWindow {
                             width: parent.width; height: 43
                             hoverEnabled: true
                             Accessible.name: win.heading(nav.key)
-                            onClicked: win.go(nav.key)
+                            onClicked: nav.key === "calendar" ? board.open() : win.go(nav.key)
                             background: Rectangle {
                                 color: nav.active ? "#244650" : link.hovered ? "#182f40" : "transparent"
                                 radius: win.rounding
@@ -889,6 +892,7 @@ ApplicationWindow {
             }
         }
     }
+    CalendarBoard { id: board; host: win; adapter: backend }
     Popup {
         id: picker
         objectName: "picker"

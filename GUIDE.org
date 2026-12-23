@@ -412,6 +412,24 @@ draft. Saving or explicitly discarding clears the window's draft.
 Today and Agenda list events; use the web or terminal planner to
 schedule them.
 
+** Planning on desktop
+
+Choose Calendar or press Ctrl-Alt-C. A month shows six weeks. Press
+Ctrl-W inside the calendar to switch between Month and Week. The week
+is a seven column agenda, not an hourly grid. Click a day number or
+press Ctrl-Alt-N for a new event. Use a date such as 2030-04-01 and
+24 hour time such as 09:30. Leave time and duration empty for all day.
+
+Name a calendar and select a colour. An existing name reuses its
+colour. Set reminder minutes to 0 for the start, 15 for a quarter hour
+beforehand, or leave the field empty for no reminder. The reminder
+service must be running to deliver notifications.
+
+Click an event to change its schedule. A recurring event edits the
+series. Drag an unfinished one-off event to another date to keep its
+time, duration, calendar and reminder. Use the form to change the time.
+If another writer wins, reopen the appointment before trying again.
+
 ** Comparing sources
 
 Open a document and press Ctrl-Shift-S. Its read-only snapshot stays on

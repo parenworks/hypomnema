@@ -243,6 +243,40 @@ private slots:
         QTRY_COMPARE(stopped.size(), 1);
     }
 
+    void nativeCalendar() {
+        QTemporaryDir dir;
+        Backend backend(dir.filePath("calendar.log"));
+        QTRY_VERIFY(!backend.busy());
+        backend.command("event", {{"id", 0}, {"title", "Visit"}, {"date", "2030-04-01"}, {"time", "13:30"},
+                                  {"duration", "90"}, {"lead", "15"}, {"calendar", "Personal"}, {"colour", "rose"}});
+        QTRY_VERIFY(!backend.busy());
+        QSignalSpy results(&backend, &Backend::calendarReady);
+        const QVariantMap week{{"date", "2030-04-01"}, {"period", "week"}};
+        backend.command("calendar", week);
+        QTRY_COMPARE(results.size(), 1);
+        const auto days = results.takeFirst().first().toList();
+        QCOMPARE(days.size(), 7);
+        const auto entries = days[0].toMap()["events"].toList();
+        QCOMPARE(entries.size(), 1);
+        const auto event = entries.first().toMap();
+        QCOMPARE(event["range"].toString(), "13:30-15:00");
+        const QVariantMap move{{"id", event["id"]}, {"revision", event["revision"]}, {"date", "2030-04-04"}};
+        backend.command("move", move);
+        QTRY_VERIFY(!backend.busy());
+        QVERIFY(backend.error().isEmpty());
+        backend.command("move", move);
+        QTRY_VERIFY(!backend.error().isEmpty());
+        backend.command("calendar", week);
+        QTRY_COMPARE(results.size(), 1);
+        const auto moved = results.first().first().toList()[3].toMap()["events"].toList();
+        QCOMPARE(moved.size(), 1);
+        for (auto key : {"lead", "duration", "colour", "calendar", "range"})
+            QCOMPARE(moved.first().toMap()[key], event[key]);
+        QSignalSpy stopped(&backend, &Backend::stopped);
+        backend.shutdown();
+        QTRY_COMPARE(stopped.size(), 1);
+    }
+
     void themeFallsBack() {
         QTemporaryDir dir;
         Theme theme(dir.path());
@@ -582,6 +616,30 @@ private slots:
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!help->property("visible").toBool());
 
+        backend.browse("all", "", 0);
+        QTRY_VERIFY(!backend.busy());
+        const auto today = QDate::currentDate();
+        backend.command("event", {{"id", 0}, {"title", "Walk"}, {"date", today.toString(Qt::ISODate)},
+                                  {"time", "09:00"}, {"duration", "30"}, {"colour", "mint"}});
+        QTRY_COMPARE(current()["title"].toString(), "Walk");
+        const auto key = "event:" + current()["id"].toString();
+        const auto target = today.addDays(today.day() > 1 ? -1 : 1).toString(Qt::ISODate);
+        QTest::keyClick(window, Qt::Key_C, Qt::AltModifier | Qt::ControlModifier);
+        QTRY_VERIFY(item(window->contentItem(), key));
+        auto *chip = item(window->contentItem(), key);
+        auto *day = item(window->contentItem(), "day:" + target);
+        QVERIFY(day);
+        const auto from = chip->mapToScene(chip->boundingRect().center()).toPoint();
+        const auto to = day->mapToScene(day->boundingRect().center()).toPoint();
+        QTest::mousePress(window, Qt::LeftButton, {}, from);
+        for (int i = 1; i <= 10; ++i)
+            QTest::mouseMove(window, from + (to - from) * i / 10, 10);
+        QTest::mouseRelease(window, Qt::LeftButton, {}, to);
+        QTRY_COMPARE(current()["date"].toString(), target);
+        QTest::keyClick(window, Qt::Key_W, Qt::ControlModifier);
+        auto *calendar = window->findChild<QObject *>("calendarBoard");
+        QTRY_VERIFY(calendar->property("weekly").toBool());
+        QTRY_VERIFY(!backend.busy());
         QSignalSpy stopped(&backend, &Backend::stopped);
         backend.shutdown();
         QTRY_COMPARE(stopped.size(), 1);

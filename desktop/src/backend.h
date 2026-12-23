@@ -47,6 +47,8 @@ signals:
     void recovered(const QString &title, const QString &source);
     void previewReady(const QVariantMap &document);
     void panelReady(const QVariantMap &document);
+    void calendarReady(const QVariantList &days);
+    void workspaceUpdated(const QString &op);
     void checkpointed();
     void stopped();
 

@@ -122,7 +122,31 @@
     (values date (list (list "time" time) (list "repeat" repeat)
                        (list "deadline" deadline) (list "reminder" reminder)))))
 
-(defun set-plan (book note spec &optional extras)
+(defparameter *calendar-colours* '("mint" "blue" "amber" "rose" "lilac" "sky"))
+
+(defun schedule-fields (note options day time repeat deadline lead duration name colour)
+  (unless (and (or (equal day "") (day-time day))
+               (or (equal time "") (clock-p time))
+               (or (equal duration "")
+                   (and (plusp (length time)) (cl-ppcre:scan "^[1-9][0-9]{0,9}\\z" duration)))
+               (member colour *calendar-colours* :test #'equal)
+               (member repeat '("" "daily" "weekly" "monthly" "yearly") :test #'equal)
+               (or (equal lead "") (reminder-minutes-p lead))
+               (or (equal deadline "") (day-time deadline))
+               (or (plusp (length day)) (every (lambda (s) (equal s "")) (list time repeat deadline lead))))
+    (error "Invalid schedule."))
+  (let* ((existing (assoc name options :test #'string-equal))
+         (calendar (unless (equal name "") (or (car existing) (single-line name))))
+         (end (cond ((plusp (length duration)) (event-end day time (parse-integer duration)))
+                    ((and note (plusp (length day)) (equal time "") (not (property note "time")))
+                     (event-end day nil (event-duration note))))))
+    (values (format nil "~A ~A ~A~@[ !~A~]~@[ ~~~A~]" day time repeat
+                    (unless (equal deadline "") deadline) (unless (equal lead "") lead))
+            (list (list "end" end) (list "calendar" calendar)
+                  (list "colour" (and calendar (or (cdr existing) colour)))))))
+
+(defun set-plan (book note spec &optional extras title)
+  (when title (single-line title))
   (multiple-value-bind (day fields) (parse-plan spec)
     (let ((clock (second (assoc "time" fields :test #'equal))))
       (unless (assoc "end" extras :test #'equal)
@@ -133,7 +157,9 @@
             do (push (list name nil) fields)))
     (change-note book note
       (lambda (current)
-        (append (unless (equal day (scheduled current))
+        (append (when (and title (not (equal title (title current))))
+                  (list (d:make-datom (id current) :note/title title)))
+                (unless (equal day (scheduled current))
                   (list (d:make-datom (id current) :note/day (or day ""))))
                 (property-changes (id current) (properties current) (append fields extras)))))))
 

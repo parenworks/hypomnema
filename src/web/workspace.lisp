@@ -8,7 +8,7 @@
   editor original (form-id 0) notice conflict (day (today))
   calendar-date weekly event-time calendar-filter)
 
-(defparameter *colours* '("mint" "blue" "amber" "rose" "lilac" "sky"))
+(defparameter *colours* hypomnema::*calendar-colours*)
 
 (defun calendar-colour (note)
   (let ((name (property note "colour")))
@@ -98,27 +98,7 @@
         (lead (field params "lead" 5)) (duration (field params "duration" 10))
         (name (string-trim '(#\Space #\Tab) (field params "calendar" 80)))
         (colour (field params "colour" 10)) (note (view-original view)))
-    (unless (and (or (equal day "") (ignore-errors (hypomnema::day-time day)))
-                 (or (equal time "") (hypomnema::clock-p time))
-                 (or (equal duration "")
-                     (and (plusp (length time)) (cl-ppcre:scan "^[1-9][0-9]*\\z" duration)))
-                 (member colour *colours* :test #'equal)
-                 (member repeat '("" "daily" "weekly" "monthly" "yearly") :test #'equal)
-                 (or (equal lead "") (hypomnema::reminder-minutes-p lead))
-                 (or (equal deadline "") (ignore-errors (hypomnema::day-time deadline)))
-                 (or (plusp (length day)) (every (lambda (s) (equal s "")) (list time repeat deadline lead))))
-      (error "Invalid schedule."))
-    (let* ((existing (assoc name (calendar-options view) :test #'string-equal))
-           (calendar (unless (equal name "") (or (car existing) (hypomnema::single-line name))))
-           (end (cond ((plusp (length duration))
-                       (hypomnema::event-end day time (parse-integer duration)))
-                      ;; Keep the exclusive DTEND of imported all-day events.
-                      ((and note (plusp (length day)) (equal time "") (not (property note "time")))
-                       (hypomnema::event-end day nil (hypomnema::event-duration note))))))
-      (values (format nil "~A ~A ~A~@[ !~A~]~@[ ~~~A~]" day time repeat
-                      (unless (equal deadline "") deadline) (unless (equal lead "") lead))
-              (list (list "end" end) (list "calendar" calendar)
-                    (list "colour" (and calendar (or (cdr existing) colour))))))))
+    (hypomnema::schedule-fields note (calendar-options view) day time repeat deadline lead duration name colour)))
 
 (defun save-form (view book params)
   (let ((note (view-original view)))

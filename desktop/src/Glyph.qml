@@ -9,6 +9,7 @@ Item {
     implicitWidth: size
     implicitHeight: size
     readonly property var paths: ({
+        calendar: "M3 5H21V21H3Z M3 10H21 M7 3V7 M17 3V7 M8 13V18 M16 13V18 M4 15H20",
         link: "M10 14L14 10 M8 10L5 13A4.3 4.3 0 0 0 11 19L14 16 M10 8L13 5A4.3 4.3 0 0 1 19 11L16 14",
         down: "M6 9L12 15L18 9",
         right: "M9 6L15 12L9 18",

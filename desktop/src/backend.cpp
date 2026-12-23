@@ -3,6 +3,7 @@
 #include <QCoreApplication>
 #include <QDesktopServices>
 #include <QFileInfo>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QTextCursor>
 #include <QTextDocument>
@@ -108,7 +109,9 @@ void Backend::receive() {
         }
         const auto op = m_pending;
         m_pending.clear();
-        if (data.contains("panel")) {
+        if (data.contains("calendar")) {
+            emit calendarReady(data["calendar"].toObject()["days"].toArray().toVariantList());
+        } else if (data.contains("panel")) {
             emit panelReady(data.value("panel").toObject().toVariantMap());
         } else if (data.contains("preview")) {
             emit previewReady(data.value("preview").toObject().toVariantMap());
@@ -143,6 +146,7 @@ void Backend::receive() {
             send(next);
         } else {
             emit changed();
+            if (data.contains("notes")) emit workspaceUpdated(op);
         }
     }
 }
