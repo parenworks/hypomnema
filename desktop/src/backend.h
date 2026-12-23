@@ -25,6 +25,7 @@ public:
     Q_INVOKABLE void browse(const QString &section, const QString &query, qint64 id = 0);
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void action(const QString &op, qint64 block = 0);
+    Q_INVOKABLE void command(const QString &op, const QVariantMap &fields);
     Q_INVOKABLE void edit(bool create, QQuickTextDocument *document);
     Q_INVOKABLE void cancel();
     Q_INVOKABLE void checkpoint(const QString &title, const QString &text, bool dirty);

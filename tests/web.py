@@ -60,7 +60,7 @@ def check_browser(driver, link, cli):
             raise AssertionError((condition, js("return document.body.innerText.slice(-400)"))) from None
 
     def click(selector):
-        js(f'q("{selector}").click()')
+        js(f'q({json.dumps(selector)}).click()')
 
     def drag(source, destination):
         points = js('return ' + json.dumps([source, destination]) + '''.map(s=>{
@@ -281,6 +281,21 @@ def check_browser(driver, link, cli):
            'q("[name=lead]").value="15";q(".editor").requestSubmit()')
         wait('q(".schedule-link")?.innerText.includes("Reminder 15 min before")')
         assert "2030-01-20 14:30 ~15" in cli("agenda")
+        assert not js("return document.body.scrollWidth>innerWidth")
+        js('q(".new-topic input").value="Fieldwork";q(".new-topic").requestSubmit()')
+        wait('q(".writing h1")?.innerText==="Fieldwork"')
+        click(".back")
+        click('[data-param-arg="All notes"]')
+        wait('q(".directory-title h1")?.innerText==="All notes"')
+        js('[...document.querySelectorAll(".entry")].find(b=>b.innerText.includes("Walk")).click()')
+        wait('q(".writing h1")?.innerText==="Walk"')
+        click(".topic-links button")
+        wait('q(".topic-links button")?.ariaPressed==="true"')
+        click(".back")
+        click('nav [data-param-arg^="topic/"]')
+        wait('q(".directory-title h1")?.innerText==="Fieldwork"')
+        click(".entry")
+        wait('q(".topic-member")?.innerText.includes("Walk")')
         assert not js("return document.body.scrollWidth>innerWidth")
         print("PASS: private launch, themes, checklist, CLI updates, conflicts, mobile capture, month and week calendars")
     finally:

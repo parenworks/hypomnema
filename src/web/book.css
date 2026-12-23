@@ -52,6 +52,14 @@ nav button:hover {background:#ffffff12;color:#fff}
 nav .active {background:#4bccbb20;color:#f5fcff}
 nav .active svg,nav .active small {color:var(--mint)}
 nav small {margin-left:auto;color:#99aec2;font:400 .78rem var(--mono)}
+.new-topic {display:flex;align-items:center;min-width:145px;padding-left:12px;border:1px solid #ffffff24;border-radius:8px}
+.new-topic input {min-width:0;width:100%;font-size:.9rem}
+.new-topic button {width:auto;color:var(--mint);min-height:32px;padding:6px}
+.topic-links {display:flex;flex-wrap:wrap;gap:6px;margin-bottom:18px}
+.topic-links button,.topic-member {color:var(--muted);border:1px solid var(--edge);font-size:.88rem;padding:5px 9px}
+.topic-links svg {width:15px;height:15px}
+.topic-links [aria-pressed=true],.topic-member {color:var(--green);background:var(--selected)}
+.topic-member {display:flex;margin:6px 0}
 footer {border-top:1px solid #ffffff20;color:#9db4c7;display:flex;align-items:center;gap:9px;font-size:.81rem;padding:18px 10px 0}
 footer svg {width:16px}
 .directory {border-right:1px solid var(--edge);background:var(--wash)}

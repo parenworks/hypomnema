@@ -54,6 +54,14 @@
                    :data-on-click "/act" :data-param-op "section" :data-param-arg name
             (:raw (icon glyph)) name
             (unless (equal name "Calendar") (:small (length (section-notes view name))))))
+        (:h2 "Topics")
+        (loop for page in (topics (view-notes view)) for key = (topic-key page) do
+          (:button :class (when (equal key (view-section view)) "active")
+                   :data-on-click "/act" :data-param-op "section" :data-param-arg key
+           (:raw (icon :journal)) (title page) (:small (length (topic-members (view-notes view) page)))))
+        (:form :class "new-topic" :id "new-topic" :data-on-submit "/act" :data-form-only "true" :data-param-op "topic"
+         (:input :name "name" :aria-label "New topic" :placeholder "New topic" :required t :maxlength 120)
+         (:button :aria-label "Create topic" (:raw (icon :plus))))
         (when folders
           (:h2 "Collections")
           (loop for name in folders for key = (concatenate 'string "@" name) do
@@ -81,7 +89,8 @@
       (:section :class "directory" :aria-label "Notes"
        (:header
         (:div :class "directory-title"
-         (:h1 (string-left-trim "@" section))
+         (:h1 (let ((page (topic-for (view-notes view) section)))
+                (if page (title page) (string-left-trim "@" section))))
          (:raw (appearance)))
         (:label :class "search" (:raw (icon :search))
          (:input :type "search" :aria-label "Search notes" :placeholder "Search notes"
@@ -196,7 +205,7 @@
                     :data-param-id (id note) :data-param-rev (revision note)
              (:raw (icon :calendar)) (schedule-label note))))))))
 
-(defun reading-pane (note calendar)
+(defun reading-pane (note calendar all)
   (spinneret:with-html-string
     (:article :id (format nil "reading-~D" (id note))
      (:header :class "toolbar"
@@ -212,7 +221,19 @@
      (:div :class "paper"
       (:div :class "writing"
        (:raw (note-heading note))
+       (when (topics all)
+         (:div :class "topic-links"
+          (loop for page in (topics all) unless (= (id note) (id page)) do
+            (:button :data-on-click "/act" :data-param-op "membership" :data-param-id (id note)
+                     :data-param-rev (revision note) :data-param-arg (topic-key page)
+                     :aria-pressed (if (in-topic-p note page) "true" "false")
+             (:raw (icon (if (in-topic-p note page) :check :plus))) (title page)))))
        (dolist (block (blocks note)) (:raw (block-html block note)))
+       (when (topic-p note)
+         (:h3 "Linked documents")
+         (dolist (member (topic-members all note))
+           (:button :class "topic-member" :data-on-click "/act" :data-param-op "open"
+                    :data-param-arg (id member) (:raw (icon :notes)) (title member))))
        (:form :class "append" :data-on-submit "/act" :data-form-only "true" :data-param-op "append"
               :id (format nil "add-~D-~D" (id note) (revision note))
               :data-param-id (id note) :data-param-rev (revision note)
@@ -326,7 +347,7 @@
         (:div :role "status" :class (if (view-notice view) "notice" "silent") (or (view-notice view) ""))
         (cond (editing (:raw (form-html view)))
               ((and calendar (not reading)) (:raw (calendar-html view)))
-              (note (:raw (reading-pane note calendar)))
+              (note (:raw (reading-pane note calendar (view-notes view))))
               (t (:section :class "empty"
                   (:img :class "threads" :src "/threads.webp" :width 1200 :height 720 :alt "")
                   (:h1 (if (view-notes view) "Nothing here yet" "Your notebook"))

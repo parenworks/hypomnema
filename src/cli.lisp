@@ -27,6 +27,10 @@
   hypo links ID                  List numbered web links
   hypo open-link ID NUMBER       Open a web link in your browser
   hypo backlinks ID              Find notes linking here
+  hypo topic NAME                Create or reopen a topic page
+  hypo topics [TOPIC]            List pages or a topic's documents
+  hypo join ID TOPIC             Link a document to a topic ID
+  hypo leave ID TOPIC            Remove membership, keeping the document
   hypo journal [DATE]            Open or create a daily entry
   hypo collection ID PATH        Set nested notebook e.g. Work/Lisp
   hypo tags ID TAGS              Set space-separated tags e.g. dev/lisp
@@ -188,6 +192,9 @@ HYPO_KEY_FILE opens an encrypted book. HYPO_BACKUP_KEY_FILE selects an archive k
                  (write-line "Nothing scheduled for today."))))
           ((cmd "history" 1) (display-list (history book (number-arg a))))
           ((cmd "backlinks" 1) (display-list (backlinks book (note))))
+          ((cmd "topics" 0 1)
+           (let ((all (documents book)))
+             (display-list (if a (topic-members all (note)) (topics all)))))
           ((cmd "links" 1)
            (loop for link in (web-links (note)) for i from 1
                  do (format t "~D  ~A~@[  ~A~]~%" i (run-url link)
@@ -203,6 +210,9 @@ HYPO_KEY_FILE opens an encrypted book. HYPO_BACKUP_KEY_FILE selects an archive k
            (display-row
             (cond
               ((cmd "capture" 1) (create-note book a))
+              ((cmd "topic" 1) (ensure-topic book a))
+              ((or (cmd "join" 2) (cmd "leave" 2))
+               (set-topic book (note) (find-note book (number-arg b)) (equal op "join")))
               ((cmd "attach" 2) (attach-file book (note) b))
               ((cmd "detach" 2) (update-properties book (note) (list (concatenate 'string "attachment/" b) nil)))
               ((cmd "journal" 0 1) (daily-note book (or a (today))))

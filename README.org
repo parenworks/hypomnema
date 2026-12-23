@@ -23,6 +23,15 @@ background web service is needed.
 
 [[file:desktop/share/calendar.webp]]
 
+* Research by topic
+
+Create a topic from the sidebar and write an introduction on its page.
+Link an existing paper to as many topics as it needs. The same document
+can appear under Common Lisp and Language design while keeping one
+revision history. Renaming the topic does not break those links.
+
+[[file:desktop/share/topics.webp]]
+
 * What happens to my writing?
 
 The notebook stores Org source, not rendered HTML. Stable document

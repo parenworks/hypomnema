@@ -58,7 +58,18 @@ ApplicationWindow {
         all: qsTr("All notes"), today: qsTr("Today"), agenda: qsTr("Agenda"),
         lists: qsTr("Checklists"), favorites: qsTr("Favorites"), journal: qsTr("Journal")
     })
-    function heading(key: string): string { return headings[key] || key.slice(1) }
+    function heading(key: string): string {
+        return headings[key] || backend.state.sections?.find(item => item.key === key)?.label || key.slice(1)
+    }
+    function openNote(id: int): void {
+        search.clear()
+        backend.browse("all", "", id)
+    }
+    function pick(mode: string): void {
+        picker.mode = mode
+        filterField.clear()
+        picker.open()
+    }
     // StyledText sees only escaped text and tags we generate. Link targets
     // are indices, never user-supplied markup or resource URLs.
     function styled(runs): string {
@@ -182,6 +193,8 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+Q"; onActivated: win.close() }
     Shortcut { sequence: "Ctrl+W"; onActivated: win.close() }
     Shortcut { sequence: "Ctrl+N"; enabled: win.reading; onActivated: win.begin(true) }
+    Shortcut { sequence: "Ctrl+Shift+T"; enabled: win.reading; onActivated: win.pick("topic") }
+    Shortcut { sequence: "Ctrl+T"; enabled: win.reading && win.hasNote; onActivated: win.pick("membership") }
     Shortcut { sequence: "Ctrl+E"; enabled: win.reading; onActivated: win.begin(false) }
     Shortcut { sequence: "Ctrl+S"; enabled: win.canSave && !discard.visible && !linkDialog.visible; onActivated: win.save() }
     Shortcut { sequence: "Ctrl+P"; enabled: backend.editing && !backend.busy && !linkDialog.visible && !discard.visible
@@ -199,7 +212,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+?"; onActivated: help.open() }
     Shortcut {
         sequence: "Escape"
-        enabled: !help.visible && !discard.visible && !linkDialog.visible
+        enabled: !help.visible && !discard.visible && !linkDialog.visible && !picker.visible
         onActivated: {
             if (win.previewNote) win.togglePreview()
             else if (backend.editing) win.cancel()
@@ -281,22 +294,35 @@ ApplicationWindow {
                     clip: true; spacing: 3
                     enabled: win.reading
                     opacity: enabled ? 1 : 0.65
-                    model: backend.state.sections || []
+                    model: {
+                        const groups = (backend.state.sections || []).slice()
+                        groups.splice(6, 0, {key: "topics", count: 0})
+                        return groups
+                    }
                     delegate: Column {
                         id: nav
                         required property var modelData
                         readonly property string key: modelData.key
                         readonly property bool folder: key.startsWith("@")
+                        readonly property bool topic: key.startsWith("topic/")
                         readonly property bool active: win.section === key
                         width: ListView.view.width
                         Fine {
-                            visible: nav.key === "all" || nav.key === backend.state.sections[6]?.key
+                            visible: nav.key === "all" || (nav.folder && nav.key === backend.state.sections.find(g => g.key.startsWith("@"))?.key)
                             height: 52; leftPadding: 10; topPadding: 24
                             color: "#92acbe"; font.letterSpacing: 1.7; font.pixelSize: 11
                             text: nav.folder ? qsTr("COLLECTIONS") : qsTr("WORKSPACE")
                         }
+                        RowLayout {
+                            visible: nav.key === "topics"; width: parent.width; height: 48
+                            Fine { Layout.leftMargin: 10; Layout.fillWidth: true; text: qsTr("TOPICS")
+                                color: "#92acbe"; font.letterSpacing: 1.7; font.pixelSize: 11 }
+                            Tool { objectName: "addTopic"; glyph: "plus"; ink: "#68e7cc"
+                                hint: qsTr("New topic") + "   Ctrl+Shift+T"; onClicked: win.pick("topic") }
+                        }
                         Basic.AbstractButton {
                             id: link
+                            visible: nav.key !== "topics"
                             width: parent.width; height: 43
                             hoverEnabled: true
                             Accessible.name: win.heading(nav.key)
@@ -310,12 +336,12 @@ ApplicationWindow {
                                 spacing: 12
                                 Glyph {
                                     Layout.leftMargin: 11
-                                    name: nav.folder ? "folder" : nav.key
+                                    name: nav.topic ? "journal" : nav.folder ? "folder" : nav.key
                                     ink: nav.active ? "#63edcf" : "#9eb7cb"
                                 }
                                 Caption {
                                     Layout.fillWidth: true; font.pixelSize: 14
-                                    text: win.heading(nav.key); color: nav.active ? "#ffffff" : "#ccdae6"
+                                    text: nav.modelData.label || win.heading(nav.key); color: nav.active ? "#ffffff" : "#ccdae6"
                                 }
                                 Fine { Layout.rightMargin: 12; text: nav.modelData.count; color: nav.active ? "#63edcf" : "#9db5c6" }
                             }
@@ -417,7 +443,7 @@ ApplicationWindow {
                                     Glyph { visible: !!entry.modelData.pin; name: "pin"; size: 15; ink: win.mint }
                                 }
                                 Caption { Layout.fillWidth: true; color: win.muted; font.pixelSize: 14
-                                    text: entry.modelData.preview || entry.modelData.collection || qsTr("Empty note") }
+                                    text: entry.modelData.topic ? qsTr("Topic page") : entry.modelData.preview || entry.modelData.collection || qsTr("Empty note") }
                                 Fine {
                                     visible: !!text; Layout.fillWidth: true; Layout.topMargin: 4; color: win.mint
                                     text: entry.modelData.date ? entry.modelData.date + "  " + entry.modelData.time
@@ -452,6 +478,10 @@ ApplicationWindow {
                         text: backend.editing ? (win.previewNote ? qsTr("Preview") : qsTr("Source editor")) : win.note.collection || qsTr("Notebook")
                     }
                     Tool { visible: win.reading; glyph: "refresh"; hint: qsTr("Refresh") + "   Ctrl+R"; onClicked: backend.refresh() }
+                    Tool { visible: win.reading && win.hasNote; glyph: "folder"
+                        hint: (win.note.topic ? qsTr("Link documents") : qsTr("Topics")) + "   Ctrl+T"
+                        ink: win.note.topics?.length ? win.mint : win.muted
+                        onClicked: win.pick("membership") }
                     Tool { visible: win.reading && win.hasNote; glyph: "favorites"; hint: qsTr("Favorite")
                         ink: win.note.favorite ? win.gold : win.muted; onClicked: backend.action("favorite", 0) }
                     Tool { visible: win.reading && win.hasNote; glyph: "pin"; hint: qsTr("Pin")
@@ -506,7 +536,7 @@ ApplicationWindow {
                                     Layout.fillWidth: true; spacing: 12
                                     RowLayout {
                                         Rectangle { implicitWidth: 21; implicitHeight: 2; color: win.gold }
-                                        Fine { text: win.note.total ? qsTr("CHECKLIST") : win.note.date ? qsTr("EVENT") : qsTr("NOTE")
+                                        Fine { text: win.note.topic ? qsTr("Topic page") : win.note.total ? qsTr("CHECKLIST") : win.note.date ? qsTr("EVENT") : qsTr("NOTE")
                                             color: win.gold; font.letterSpacing: 1.6 }
                                     }
                                     Caption {
@@ -540,6 +570,30 @@ ApplicationWindow {
                             }
                             Rectangle { anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom
                                 color: win.edge; width: reader.measure; height: 1 }
+                        }
+                        footer: Column {
+                            width: reader.measure
+                            x: (reader.width - width) / 2
+                            spacing: 4
+                            visible: win.reading && (!!win.note.topic || !!win.note.topics?.length)
+                            topPadding: 24
+                            RowLayout {
+                                width: parent.width
+                                Caption { Layout.fillWidth: true; text: win.note.topic ? qsTr("Linked documents") : qsTr("Topics")
+                                    font.family: win.displayFace; font.pixelSize: 21 }
+                                Tool { glyph: "plus"; text: win.note.topic ? qsTr("Link documents") : qsTr("Topics")
+                                    ink: win.mint; onClicked: win.pick("membership") }
+                            }
+                            Repeater {
+                                model: win.note.topic ? win.note.members || [] :
+                                    (backend.state.topics || []).filter(t => win.note.topics?.includes(t.id))
+                                Tool {
+                                    required property var modelData
+                                    text: modelData.title; glyph: win.note.topic ? "all" : "journal"; ink: win.mint
+                                    onClicked: win.note.topic ? backend.browse("topic/" + win.note.id, "", modelData.id)
+                                                              : win.go("topic/" + modelData.id)
+                                }
+                            }
                         }
                         delegate: Item {
                             id: block
@@ -659,6 +713,80 @@ ApplicationWindow {
                     Fine { visible: win.hasNote && !win.previewNote && !(backend.editing && win.creating)
                         text: qsTr("Revision %1").arg(win.note.revision || 0) }
                 }
+            }
+        }
+    }
+    Popup {
+        id: picker
+        objectName: "picker"
+        property string mode: ""
+        readonly property bool creatingTopic: mode === "topic"
+        readonly property string prompt: creatingTopic ? qsTr("New topic")
+            : win.note.topic ? qsTr("Link documents") : qsTr("Topics")
+        readonly property var choices: (win.note.topic ? backend.state.library || [] : backend.state.topics || [])
+        function linked(id: int): bool {
+            return win.note.topic ? !!win.note.members?.some(m => m.id === id) : !!win.note.topics?.includes(id)
+        }
+        function choose(row): void {
+            if (!win.available) return
+            if (creatingTopic) {
+                if (!filterField.text.trim()) return
+                search.clear()
+                backend.command("topic", {name: filterField.text.trim()})
+            } else if (row) {
+                backend.command("membership", {target: row.id, targetRevision: row.revision})
+            } else return
+            close()
+        }
+        anchors.centerIn: Overlay.overlay; modal: true; focus: true; padding: 22
+        width: Math.min(490, win.width - 48)
+        onOpened: filterField.forceActiveFocus()
+        Overlay.modal: Rectangle { color: Qt.alpha("#020b16", 0.6) }
+        background: Rectangle { color: win.panel; border.color: win.edge; radius: win.rounding }
+        contentItem: ColumnLayout {
+            LayoutMirroring.enabled: win.rtl; LayoutMirroring.childrenInherit: true
+            spacing: 12
+            Caption { text: picker.prompt; font.family: win.displayFace; font.pixelSize: 23 }
+            Basic.TextField {
+                id: filterField
+                objectName: "pickerField"
+                Layout.fillWidth: true; color: win.ink; padding: 11; font: win.font
+                placeholderText: picker.creatingTopic ? qsTr("Topic name") : qsTr("Filter")
+                placeholderTextColor: win.muted
+                background: Rectangle { color: win.paper; border.color: win.mint; radius: win.rounding }
+                Keys.onDownPressed: options.incrementCurrentIndex()
+                Keys.onUpPressed: options.decrementCurrentIndex()
+                onAccepted: picker.choose(options.model[options.currentIndex])
+            }
+            ListView {
+                id: options
+                visible: !picker.creatingTopic
+                clip: true; Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(Math.max(44, count * 44), win.height * 0.45)
+                model: picker.choices.filter(row => row.id !== win.note.id &&
+                    row.title.toLowerCase().includes(filterField.text.toLowerCase()))
+                onModelChanged: currentIndex = count ? 0 : -1
+                ScrollBar.vertical: ScrollBar {}
+                Caption { visible: !options.count; anchors.centerIn: parent; color: win.muted; text: qsTr("No matches") }
+                delegate: Basic.AbstractButton {
+                    id: option
+                    required property var modelData
+                    width: options.width; height: 44; padding: 10; hoverEnabled: true
+                    background: Rectangle { radius: win.rounding; color: option.hovered || option.ListView.isCurrentItem ? win.chosen : "transparent" }
+                    contentItem: RowLayout {
+                        Glyph { name: picker.linked(option.modelData.id) ? "check" : "plus"; ink: win.mint }
+                        Caption { Layout.fillWidth: true; text: option.modelData.title }
+                    }
+                    onClicked: picker.choose(modelData)
+                }
+            }
+            RowLayout {
+                Tool { visible: !picker.creatingTopic; text: qsTr("New topic"); glyph: "plus"; ink: win.mint
+                    onClicked: { picker.mode = "topic"; filterField.forceActiveFocus() } }
+                Item { Layout.fillWidth: true }
+                Tool { text: qsTr("Cancel"); onClicked: picker.close() }
+                Primary { visible: picker.creatingTopic; text: qsTr("Create topic"); enabled: !!filterField.text.trim()
+                    onClicked: picker.choose(null) }
             }
         }
     }

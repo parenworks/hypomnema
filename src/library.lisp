@@ -3,6 +3,43 @@
 (defun toggle-flag (book note flag)
   (update-properties book note (list flag (unless (property note flag) "yes"))))
 
+;; A topic is a writable index page. Membership belongs to the document,
+;; so renaming the page never rewrites its members or their Org source.
+(defun topic-p (note) (and note (property note "topic")))
+
+(defun topics (all)
+  (sort (loop for note in all when (topic-p note) collect note) #'string-lessp :key #'title))
+
+(defun ensure-topic (book name)
+  (let ((name (string-trim '(#\Space #\Tab) (single-line name))))
+    (with-local-lock ((format nil "~A.topics.lock" (notebook-path book)))
+      (or (find name (topics (documents book)) :key #'title :test #'string-equal)
+          (create-note book name :fields '(("topic" "yes")))))))
+
+(defun topic-key (page)
+  (unless (topic-p page) (error "Choose a topic page."))
+  (format nil "topic/~D" (id page)))
+
+(defun topic-for (all key)
+  (when (and key (uiop:string-prefix-p "topic/" key))
+    (find key (topics all) :test #'equal :key #'topic-key)))
+
+(defun topic-fields (page)
+  (when page (list (list (topic-key page) "yes"))))
+
+(defun in-topic-p (note page)
+  (property note (topic-key page)))
+
+(defun topic-members (all page)
+  (loop for n in all when (in-topic-p n page) collect n))
+
+(defun set-topic (book note page member-p)
+  (when (= (id page) (id note)) (error "A topic cannot contain itself."))
+  (let ((key (topic-key page)))
+    (change-note book note
+      (lambda (current)
+        (property-changes (id current) (properties current) (list (list key (when member-p "yes"))))))))
+
 (defun daily-note (book &optional (day (today)))
   (valid-date day)
   (with-local-lock ((format nil "~A.journal.lock" (notebook-path book)))
@@ -36,7 +73,11 @@
                   (loop for n in all append (remove (id n) (targets n all))))))
     (remove-if-not
      (lambda (note)
-       (cond ((equal query ":orphans") (not (member (id note) linked)))
+       (cond ((equal query ":topics") (topic-p note))
+             ((uiop:string-prefix-p ":topic/" query)
+              (or (and (topic-p note) (equal (subseq query 1) (topic-key note)))
+                  (property note (subseq query 1))))
+             ((equal query ":orphans") (not (member (id note) linked)))
              ((equal query ":journal") (property note "journal"))
              ((equal query ":favorites") (property note "favorite"))
              ((equal query ":pinned") (property note "pin"))

@@ -228,6 +228,12 @@ private slots:
         backend.browse("lists", "tea", 0);
         QTRY_COMPARE(backend.state()["query"].toString(), "tea");
         QCOMPARE(backend.state()["notes"].toList().size(), 1);
+        backend.command("topic", {{"name", "Food"}});
+        QTRY_VERIFY(backend.state()["section"].toString().startsWith("topic/"));
+        const auto target = backend.state()["library"].toList().last().toMap();
+        backend.command("membership", {{"target", target["id"]}, {"targetRevision", target["revision"]}});
+        QTRY_COMPARE(backend.state()["note"].toMap()["members"].toList().size(), 1);
+        QCOMPARE(backend.state()["notes"].toList().size(), 2);
         QSignalSpy stopped(&backend, &Backend::stopped);
         backend.shutdown();
         QTRY_COMPARE(stopped.size(), 1);

@@ -44,6 +44,26 @@
       (is (equal '(3 1) (mapcar #'revision (history book (id a)))))
       (is (equal '("First") (mapcar #'title (documents book :query "VALID")))))))
 
+(test topic-pages
+  (with-notebook (book)
+    (let* ((a (ensure-topic book "Language design"))
+           (b (ensure-topic book "Compilers"))
+           (n (create-note book "A paper" :text "Intact" :fields '(("collection" "Library"))))
+           (first (set-topic book n a t))
+           (both (set-topic book first b t))
+           (renamed (rename-note book a "Languages")))
+      (is (= (id b) (id (ensure-topic book " compilers "))))
+      (is (equal (list (id n)) (mapcar #'id (topic-members (documents book) renamed))))
+      (is (equal (list (id n)) (mapcar #'id (backlinks book renamed))))
+      (is (equal "Library" (property both "collection")))
+      (signals stale-edit (set-topic book first a nil))
+      (signals error (set-topic book b b t))
+      (let ((remaining (set-topic book both renamed nil)))
+        (is (in-topic-p remaining b))
+        (is (not (in-topic-p remaining renamed)))
+        (is (equal "Intact" (source remaining)))
+        (is (in-topic-p (find-note book (id n) :basis (revision both)) renamed))))))
+
 (test research-links
   (with-notebook (book)
     (let* ((url "https://example.org/ref?a=1&b=2#part")

@@ -63,6 +63,8 @@
           ((equal section "Checklists") (remove-if-not #'checklist-p all))
           ((equal section "Favorites") (library-filter all ":favorites"))
           ((equal section "Journal") (library-filter all ":journal"))
+          ((topic-for all section)
+           (let ((page (topic-for all section))) (cons page (topic-members all page))))
           ((uiop:string-prefix-p "@" section) (library-filter all section))
           (t (stable-sort (copy-list all) (lambda (a b) (and (property a "pin") (not (property b "pin")))))))))
 
@@ -131,7 +133,8 @@
        (let ((title (field params "title" 300)) (body (field params "body")))
          (if (and note (not (view-conflict view)))
              (save-source book note title body)
-             (create-note book title :text body)))))))
+             (create-note book title :text body
+                          :fields (topic-fields (topic-for (view-notes view) (view-section view))))))))))
 
 (defun transition (old params book)
   (let* ((view (copy-view old)) (op (field params "op" 32))
@@ -150,6 +153,9 @@
                          (not (and (view-conflict old) (eq :schedule (view-editor old)))))
                     (setf saved (save-form old book params)
                           (view-editor view) nil (view-original view) nil (view-conflict view) nil)))))
+          ((equal op "topic")
+           (setf saved (ensure-topic book (field params "name" 120))
+                 (view-section view) (topic-key saved) (view-query view) ""))
           ((equal op "section")
            (setf (view-section view) (field params "arg") (view-query view) ""
                  (view-selected view) nil (view-reading view) nil))
@@ -192,6 +198,9 @@
                         (eql (revision note) (fx:action-field params "rev" :type :integer)))
              (error 'stale-edit))
            (cond ((equal op "edit") (begin-form view :edit note))
+                 ((equal op "membership")
+                  (let ((page (topic-for (view-notes old) arg)))
+                    (setf saved (set-topic book note page (not (in-topic-p note page))))))
                  ((equal op "schedule") (begin-form view :schedule note))
                  ((equal op "favorite") (setf saved (toggle-flag book note "favorite")))
                  ((equal op "pin") (setf saved (toggle-flag book note "pin")))

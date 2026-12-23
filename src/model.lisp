@@ -11,6 +11,8 @@
            #:schedule-note #:link-note #:save-document #:restore-revision #:block-rows #:save-source
            #:notebook-key #:write-private #:read-private #:json
            #:properties #:property #:update-properties #:toggle-flag #:daily-note
+           #:topics #:ensure-topic #:topic-key #:topic-members #:topic-p #:topic-for
+           #:in-topic-p #:set-topic #:topic-fields
            #:library-filter #:targets #:reference #:from-template #:save-search #:saved-searches
            #:set-plan #:plan-text #:occurs-p #:day-events #:shift-day #:weekday #:calendar-lines
            #:export-calendar #:import-calendar #:reminders #:plan-summary

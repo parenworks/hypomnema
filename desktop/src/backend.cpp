@@ -168,11 +168,16 @@ void Backend::refresh() {
 }
 
 void Backend::action(const QString &op, qint64 block) {
+    command(op, {{"block", block}});
+}
+
+void Backend::command(const QString &op, const QVariantMap &fields) {
     if (m_editing)
         return;
     auto message = selection();
+    for (auto it = fields.cbegin(); it != fields.cend(); ++it)
+        message.insert(it.key(), QJsonValue::fromVariant(it.value()));
     message.insert("op", op);
-    message.insert("block", block);
     send(message);
 }
 

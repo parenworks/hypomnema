@@ -106,6 +106,38 @@ Tab. Add a hash before Tab to choose a specific block. The picker inserts
 an Org link using stable document and block IDs. Plain wikilinks resolve
 only for a unique title. The =b= and =L= views use the live library.
 
+* Topics and research pages
+
+Use a collection for where a document lives, a tag for a search term
+and a topic for a subject with its own page. A paper can belong to
+both Compilers and Common Lisp without creating another copy.
+
+1. On desktop click the plus beside Topics or press Ctrl-Shift-T.
+   Name the page. Use Edit to write an introduction or research questions.
+2. Click Link documents on the topic page. Type part of a title and
+   press Return. The document appears under Linked documents. You can
+   also open a document and press Ctrl-T to choose a topic.
+3. Select a topic in the sidebar to see its page followed by its members.
+   New notes written in this section join the topic automatically.
+4. Select a checked entry in the picker to remove that membership only.
+   Edit the page title to rename the topic. Membership uses stable IDs.
+
+In the web sidebar enter a name in New topic and press Return. Use the
+topic buttons above a document to add or remove it. In the terminal
+press Ctrl-P and choose New topic, Browse topics or Link or unlink topic.
+
+#+begin_src sh
+hypo topic Compilers
+hypo topics
+hypo join 12 7
+hypo topics 7
+hypo leave 12 7
+#+end_src
+
+Here 12 is the document ID and 7 the topic ID. Substitute the numbers
+printed by your own notebook. Membership changes create revisions but
+do not insert text into the document.
+
 * Research links
 
 Paste an HTTP or HTTPS address into a note, or give it a name with an

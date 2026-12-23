@@ -88,10 +88,12 @@
                      ("Browse journals" . ":journal") ("Favorites" . ":favorites") ("Pinned" . ":pinned")
                      ("Recent documents" . ":recent") ("Orphans" . ":orphans") ("Templates" . ":templates")
                      ("Browse collections" . :collections) ("Browse tags" . :tags)
+                     ("New topic" . :new-topic) ("Browse topics" . :topics)
                      ("Save search" . :save) ("Saved searches" . :searches))
                    (when note
                      '(("Edit document" . #\E) ("Backlinks" . #\b) ("Follow link" . #\L)
                        ("Add web link" . #\W)
+                       ("Link or unlink topic" . :membership)
                        ("Attach file" . :attach) ("Extract attachment" . :extract)
                        ("Set collection" . :collection) ("Set tags" . :set-tags)
                        ("Toggle favorite" . :favorite) ("Toggle pin" . :pin) ("Toggle template" . :template)
@@ -102,6 +104,16 @@
     (cond ((characterp key) (perform desk key))
           ((stringp key) (filter-library desk key))
           (t (case key
+               (:new-topic (jump-to desk (ensure-topic book (prompt "Topic name: "))))
+               (:topics (let ((page (pick-note (topics (library desk)) "TOPIC")))
+                          (filter-library desk (fmt ":~A" (topic-key page)))
+                          (select-tab desk :search page)))
+               (:membership
+                (let ((page (choose "LINK OR UNLINK TOPIC"
+                              (loop for page in (topics (library desk)) unless (= (id page) (id note))
+                                    collect (cons (fmt "~A ~A" (if (in-topic-p note page) "[x]" "[ ]")
+                                                        (title page)) page)))))
+                  (jump-to desk (set-topic book note page (not (in-topic-p note page))))))
                (:new (jump-to desk (from-template book
                                      (pick-note (library-filter (library desk) ":templates") "TEMPLATE")
                                      (prompt "Title: ")) 0))

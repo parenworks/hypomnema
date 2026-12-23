@@ -78,6 +78,9 @@
 (defun targets (note all)
   (remove-duplicates
    (append (links note)
+           (loop for (key) in (properties note)
+                 when (cl-ppcre:scan "^topic/[0-9]+\\z" key)
+                   collect (parse-integer key :start 6))
            (loop for url in (link-urls note)
                  for match = (unless (web-url-p url)
                                (remove-if-not (lambda (n) (string-equal (title n) url)) all))
