@@ -1,5 +1,6 @@
 (defpackage #:hypomnema.desktop
   (:use #:cl #:hypomnema)
+  (:local-nicknames (#:ext #:hypomnema.extensions))
   (:export #:serve))
 
 (in-package #:hypomnema.desktop)
@@ -78,6 +79,8 @@
                 "backlinks" (coerce (loop for n in notes
                                           when (member (id note) (targets n notes)) collect (brief n)) 'vector)))))
 
+(defun view-key (view) (concatenate 'string "view/" (ext:identifier view)))
+
 (defun sections (notes)
   (let ((folders (remove-duplicates
                   (loop for n in notes for path = (property n "collection") when path collect path)
@@ -92,6 +95,8 @@
            (cons "journal" (library-filter notes ":journal")))
      (loop for page in (topics notes)
            collect (cons (topic-key page) (cons page (topic-members notes page))))
+     (loop for view in (ext:views)
+           collect (cons (view-key view) (ignore-errors (ext:invoke view notes))))
      (loop for path in (sort folders #'string-lessp) for key = (concatenate 'string "@" path)
            collect (cons key (library-filter notes key))))))
 
@@ -107,9 +112,11 @@
          (selected (or (find (gethash "id" request) matches :key #'id) (first matches))))
     (object "section" (car group) "query" query
             "sections" (map 'vector (lambda (g)
-                                      (let ((topic (uiop:string-prefix-p "topic/" (car g))))
-                                        (object "key" (car g) "label" (if topic (title (second g)) "")
+                                      (let ((topic (uiop:string-prefix-p "topic/" (car g)))
+                                            (view (find (car g) (ext:views) :key #'view-key :test #'equal)))
+                                        (object "key" (car g) "label" (cond (view (ext:label view)) (topic (title (second g))) (t ""))
                                                 "count" (- (length (cdr g)) (if topic 1 0))))) groups)
+            "commands" (map 'vector (lambda (cmd) (object "key" (ext:identifier cmd) "title" (ext:label cmd))) (ext:commands))
             "library" (map 'vector #'brief notes)
             "topics" (map 'vector #'brief (topics notes))
             "notes" (map 'vector #'summary matches)
@@ -159,6 +166,10 @@
                                             :fields (topic-fields (topic-for notes (arg "section")))))
           ((equal op "topic") (ensure-topic book (arg "name")))
           ((equal op "event") (schedule book notes request))
+          ((equal op "extension")
+           (let ((note (find (arg "id") notes :key #'id)))
+             (when (and note (/= (revision note) (arg "revision"))) (error 'stale-edit))
+             (ext:invoke (ext:find-command (arg "name")) book note)))
           ((equal op "journal") (daily-note book))
           (t
            (let ((note (find (arg "id") notes :key #'id)))
@@ -245,7 +256,8 @@
                       (let ((saved (mutate book notes request op)))
                         (setf notes (cons saved (remove (id saved) notes :key #'id)))
                         (unless (equal op "membership") (setf (gethash "id" request) (id saved)))
-                        (when (member op '("save" "create" "topic" "journal") :test #'equal)
+                        (when (equal op "extension") (setf (gethash "section" request) "all"))
+                        (when (member op '("save" "create" "topic" "journal" "extension") :test #'equal)
                           (setf (gethash "query" request) ""
                                 (gethash "section" request)
                                 (cond ((topic-p saved) (topic-key saved))
@@ -266,4 +278,5 @@
         (finish-output out)))))
 
 (defun serve (book)
+  (ext:load-extensions)
   (call-with-draft book (lambda (draft) (serve-window book draft))))

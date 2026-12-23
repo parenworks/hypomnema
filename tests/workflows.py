@@ -105,6 +105,15 @@ def exercise(root):
     run("export-all", root / "export")
     assert len(json.loads((root / "export" / "index.json").read_text())) == 3
     assert "Project notes" in run("list")
+    ext = root / "tools.lisp"
+    ext.write_text('''(in-package #:hypomnema.extensions)
+(define-command related "Related" (book note)
+  (create-note book "Related" :text (reference note)))
+(define-sidebar-view papers "Papers" (notes) (library-filter notes "#work"))''')
+    assert "Related" not in run("commands")
+    assert "related" in run("commands", HYPO_EXTENSIONS=str(ext))
+    run("run", "related", "1", HYPO_EXTENSIONS=str(ext))
+    assert "Related" in run("backlinks", "1")
     print("PASS: library, reminders, CalDAV fixture, NAS fallback, archive integrity, encrypted recovery, export")
 
 

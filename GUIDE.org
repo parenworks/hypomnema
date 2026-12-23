@@ -558,6 +558,39 @@ HYPO_DB="$(mktemp -d)/book.log" hypo web
   the title and source only. For a conflicting schedule, cancel and reopen.
   Browser drafts are in memory only; save before refreshing or leaving.
 
+* Programming the notebook
+
+Extensions are ordinary trusted Common Lisp code. They run with your
+account's permissions and access to the unlocked notebook. Review the
+entire file first. Hypomnema never searches an imported folder for code.
+Here is a complete extension file:
+
+#+begin_src lisp
+(in-package #:hypomnema.extensions)
+
+(define-command new-question "New research question" (book note)
+  (create-note book "Question"
+               :text (if note (reference note) "* Question")))
+
+(define-sidebar-view papers "Reading queue" (notes)
+  (library-filter notes "#reading"))
+#+end_src
+
+#+begin_src sh
+export HYPO_EXTENSIONS="$HOME/hypo-tools.lisp"
+hypo commands
+hypo run new-question
+hypo desktop
+#+end_src
+
+Use Ctrl-Shift-P to run the command. The current document or =nil= is
+passed with the notebook. Return one saved document to display it.
+A sidebar view receives a list of current CLOS documents and returns
+a list drawn from it. Keep views fast and free of writes. A failing
+view displays no results. Use unique names across both definitions.
+Extensions load once per desktop backend. Restart to reload, or unset
+=HYPO_EXTENSIONS= before launching to disable them.
+
 * Development
 
 Use SBCL with Quicklisp loaded by the user init, sibling checkouts of

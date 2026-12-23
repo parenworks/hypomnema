@@ -32,6 +32,8 @@
   hypo join ID TOPIC             Link a document to a topic ID
   hypo leave ID TOPIC            Remove membership, keeping the document
   hypo journal [DATE]            Open or create a daily entry
+  hypo commands                  List explicitly loaded Lisp commands
+  hypo run COMMAND [ID]          Run a Lisp command with an optional note
   hypo collection ID PATH        Set nested notebook e.g. Work/Lisp
   hypo tags ID TAGS              Set space-separated tags e.g. dev/lisp
   hypo pin|favorite|template ID   Toggle a flag
@@ -154,6 +156,15 @@ HYPO_KEY_FILE opens an encrypted book. HYPO_BACKUP_KEY_FILE selects an archive k
         (cond
           ((null args) (hypomnema.tui:run book))
           ((cmd "desktop-stdio" 0) (hypomnema.desktop:serve book))
+          ((cmd "commands" 0)
+           (hypomnema.extensions:load-extensions)
+           (dolist (entry (hypomnema.extensions:commands))
+             (format t "~A  ~A~%" (safe-text (hypomnema.extensions:identifier entry))
+                     (safe-text (hypomnema.extensions:label entry)))))
+          ((cmd "run" 1 2)
+           (hypomnema.extensions:load-extensions)
+           (display-row (hypomnema.extensions:invoke (hypomnema.extensions:find-command a)
+                                                      book (and b (find-note book (number-arg b))))))
           ((cmd "keygen" 1) (new-key a) (write-line "Private key created. Keep a separate secure copy."))
           ((cmd "backup" 0 1)
            (dolist (file (backup-notebook book (archive-key book) a (uiop:getenv "HYPO_NAS")))

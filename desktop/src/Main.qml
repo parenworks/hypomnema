@@ -108,7 +108,8 @@ ApplicationWindow {
         {title: qsTr("Toggle panes"), invoke: () => focused = !focused},
         {title: qsTr("Switch appearance"), invoke: () => appearance = light ? 2 : 1},
         {title: qsTr("Shortcuts"), invoke: () => help.open()}
-    ].concat(hasNote ? [
+    ].concat((backend.state.commands || []).map(c => ({title: c.title,
+        invoke: () => backend.command("extension", {name: c.key})}))).concat(hasNote ? [
         {title: qsTr("Export Org"), invoke: () => backend.chooseOrg(true)},
         {title: qsTr("Edit"), invoke: () => begin(false)},
         {title: qsTr("Keep in tab"), invoke: () => pinTab()},
@@ -433,7 +434,7 @@ ApplicationWindow {
                                 spacing: 12
                                 Glyph {
                                     Layout.leftMargin: 11
-                                    name: nav.topic ? "journal" : nav.folder ? "folder" : nav.key
+                                    name: nav.topic ? "journal" : nav.key.startsWith("view/") ? "lists" : nav.folder ? "folder" : nav.key
                                     ink: nav.active ? "#63edcf" : "#9eb7cb"
                                 }
                                 Caption {
