@@ -1,0 +1,15 @@
+*.fasl
+*.log
+*.ckpt
+*.kairos-lock
+*.kdb
+*.key
+__pycache__/
+/build/
+*.draft
+*.draft.lock
+*.recent
+*.reminders
+*.log.*
+*.tmp
+service.env

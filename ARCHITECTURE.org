@@ -1,0 +1,99 @@
+#+title: Hypomnema / One notebook, several interfaces
+
+* A document is not a project
+Capture must work without Git, an account, a network connection, or a
+Mnemosyne installation. Project references will be links, not ownership.
+Keep the personal notebook in a separate Kairos store. Never open the
+Mnemosyne register as a Hypomnema store.
+
+* Source, outline and rich views
+One document owns an ordered sequence of identified blocks. Start with
+one source line per block, including empty lines. Headings and checklist
+items are typed projections of the exact text. Literal Org regions stay
+literal. Never round-trip a document through a lossy renderer just to
+change one checkbox. A future rich editor must preserve unfamiliar source
+and use the same edit commands. No evaluation of document text.
+
+The document title and optional scheduled local date are metadata. Links
+use notebook-local entity IDs, not filenames or mutable titles. Organon
+interprets Org links. Backlinks are derived from the selected snapshot.
+Source export is portable text, not a complete database backup.
+
+* Phase 2 storage
+The original Kairos schema fingerprint stays unchanged. Each new property
+is a linked entity with kind "property", a name and a string value, not a
+numbered source line. A metadata edit advances the document revision.
+Small attachments are Base64 properties so the WAL, history and encrypted
+backup share a single transaction boundary. Global saved searches are
+separate from notes. Session state (drafts, recently opened IDs and alert
+receipts) is private and outside the register, using the notebook key when
+one is configured.
+
+The editor retains row identity across moves. Saving computes assertions
+and retractions against a fresh snapshot and commits one transaction.
+History restoration reintroduces historical IDs only from the same note.
+The separate draft lock does not prevent external edits. If the revision
+has changed, recovery is to a separate note, never a forced overwrite.
+
+* Transactions
+An editor holds a CLOS snapshot, not a database lock. Open the writer for
+a command, check the document revision, commit all changes at once, and
+release the lock. Revisions point to earlier Kairos bases for this document
+only. A write to an unrelated note must not invalidate a draft. Never retry
+an uncertain write automatically. No shared WAL on network filesystems.
+
+* Boundaries
+The core has no UI dependencies. The CLI and terminal use the same public
+operations that a Fluxion application or a native client can call. The
+writer is local for now. Remote clients will need an authenticated service,
+not a second copy of the storage protocol.
+
+* Native Qt Quick workspace
+The Qt client launches =hypo desktop-stdio= as an asynchronous child
+process with private pipes. The protocol is one UTF-8 JSON object per
+line in each direction, one outstanding interactive request per child.
+Draft checkpoints use separate acknowledgements so typing never waits
+for disk access. The child holds an exclusive lock on one recovery slot
+for the window lifetime. It uses the notebook's private file writer,
+including encryption when enabled. Recovery never mutates the original.
+The protocol accepts
+fixed operations, not Lisp expressions. No socket or HTTP listener.
+
+The Lisp adapter owns the CLOS snapshots, search, grouping, block
+projections and mutations. Only summaries and the selected document
+cross the pipe. The Qt adapter coalesces rapid browse requests and
+watches the notebook file. Refreshes pause during editing. A mutation
+must match both the cached document revision and the persisted revision
+checked by the core. A lost connection never replays a write.
+
+The web and native readers share Organon inline projections. Each run
+identifies its source range, display text, style and optional HTTP(S)
+destination. The terminal clips source ranges before adding OSC 8.
+The web client escapes link text and suppresses the referrer. Native
+styled text uses run indices, never raw user markup. The preview uses
+the same block classifier without creating a revision.
+
+Editing uses plain source,
+not reconstructed rich text. Use QTextDocument raw text to retain
+nonbreaking spaces and Unicode line separators. Preserve uniform CRLF;
+refuse to edit if the loaded text cannot round-trip. The Qt app owns no
+database, index or persistent copy of a draft.
+
+* Local Fluxion workspace
+The web and terminal systems depend on the core independently. A Fluxion
+session owns its selection, filters, edit snapshot and reactive cell. An
+in-process mutex serializes Kairos access for web requests. The watcher
+checks the local log once a second, rereading only after a file change.
+It releases storage and registry locks before entering each session graph.
+The client receives HTML patches over SSE, never a database handle.
+
+The browser's whole-source edit reserves IDs of matching lines before
+reusing unmatched same-position IDs. This is a best effort for repeated
+or simultaneously moved and rewritten lines. The title and body commit
+atomically against the editor's original revision.
+
+The local entry link uses a fresh random fragment per launch. The entry
+page removes the fragment and exchanges it for an HttpOnly SameSite cookie.
+Loopback host and origin checks, a fixed asset allowlist and Fluxion CSRF
+validation protect the workspace. This assumes trusted local processes.
+No reverse proxy, network listener beyond loopback or service is installed.

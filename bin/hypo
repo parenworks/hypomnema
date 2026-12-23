@@ -1,0 +1,32 @@
+#!/bin/sh
+set -eu
+umask 077
+launcher=$(readlink -f "$0")
+root=${launcher%/bin/hypo}
+image=$root/build/hypo
+
+if [ "$#" = 1 ] && [ "$1" = desktop ]; then
+    gui="${HOME}/.local/bin/hypomnema"
+    if [ ! -x "$gui" ]; then gui="$root/desktop/build/hypomnema"; fi
+    if [ ! -x "$gui" ]; then
+        echo "Build Hypomnema Desktop first: make -C \"$root\" desktop" >&2
+        exit 1
+    fi
+    exec "$gui"
+fi
+
+# Tests and development runs load source. Never retry a command after a
+# saved image has started: the command may already have committed a note.
+if [ "${1:-}" != test ] && [ "${1:-}" != web ] && [ "${HYPO_SOURCE:-0}" != 1 ] && [ -x "$image" ]; then
+    changed=$(find "$root/src" "$root/bin" "$root/hypomnema.asd" \
+        "$root/../kairos/src" "$root/../kairos/kairos.asd" \
+        "$root/../organon/src" "$root/../organon/organon.asd" \
+        "$root/../parsector/parsector.lisp" "$root/../parsector/parsector.asd" \
+        -newer "$image" -print -quit)
+    if [ -n "$changed" ]; then
+        "$root/bin/build-image" >&2
+    fi
+    exec "$image" "$@"
+fi
+exec sbcl --noinform --non-interactive --load "$root/bin/start.lisp" \
+    --eval '(hypo-start)' --end-toplevel-options "$@"

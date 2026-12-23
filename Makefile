@@ -1,0 +1,20 @@
+.PHONY: test test-web image desktop test-desktop install-desktop
+test:
+	bin/hypo test
+	python3 tests/terminal.py
+	python3 tests/workflows.py
+
+test-web:
+	python3 tests/web.py
+
+image:
+	bin/build-image
+
+desktop: image
+	desktop/bin/build
+
+test-desktop: image
+	desktop/bin/test
+
+install-desktop: desktop
+	cmake --install desktop/build --prefix "$(HOME)/.local"

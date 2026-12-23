@@ -1,0 +1,231 @@
+(defpackage #:hypomnema.cli
+  (:use #:cl #:hypomnema)
+  (:import-from #:hypomnema.tui #:safe-text)
+  (:export #:main))
+
+(in-package #:hypomnema.cli)
+
+(defparameter *usage*
+  "Hypomnema  /  A personal notebook
+  hypo desktop                   Open the native Qt Quick workspace
+  hypo web                       Start private loopback web workspace
+
+  hypo                           Open the terminal notebook
+  hypo capture TEXT              Save a quick thought
+  hypo note TITLE [TEXT|-]       New note; - reads source from stdin
+  hypo list | search WORDS       Recent notes or full-text matches
+  hypo show ID [BASIS]           Read numbered source lines
+  hypo export ID [BASIS]         Write an Org document to stdout
+  hypo outline ID                List headings
+  hypo append ID TEXT|-          Append source
+  hypo check ID ITEM             Add a checkbox
+  hypo toggle ID LINE            Check or uncheck a numbered line
+  hypo edit ID LINE TEXT         Replace one line
+  hypo rename ID TITLE           Rename without breaking links
+  hypo link ID TARGET            Add an Org link to another note
+  hypo link ID URL [LABEL]       Append an HTTP(S) reference
+  hypo links ID                  List numbered web links
+  hypo open-link ID NUMBER       Open a web link in your browser
+  hypo backlinks ID              Find notes linking here
+  hypo journal [DATE]            Open or create a daily entry
+  hypo collection ID PATH        Set nested notebook e.g. Work/Lisp
+  hypo tags ID TAGS              Set space-separated tags e.g. dev/lisp
+  hypo pin|favorite|template ID   Toggle a flag
+  hypo from ID TITLE             Make a copy expanding {{date}}
+  hypo orphans                   Notes with no incoming references
+  hypo save-search NAME QUERY    Save a search or #tag or @path
+  hypo saved NAME                Run a saved search
+  hypo schedule ID DATE [HH:MM] [weekly] [!YYYY-MM-DD] [~MINUTES]
+  hypo week|month [DATE]         Calendar and scheduled occurrences
+  hypo done ID [DATE]            Complete or reopen just this occurrence
+  hypo ics                        Write iCalendar to stdout
+  hypo import-ics FILE [apply]    Preview first; apply skips known UIDs
+  hypo caldav URL [apply]         Read-only HTTPS calendar import
+  hypo reminders [notify]         Preview or send due desktop alerts
+  hypo agenda | today            List scheduled notes
+  hypo history ID                See previous revisions
+  hypo recover ID                Save a stranded draft as a new note
+  hypo restore ID BASIS          Restore an old revision as a new change
+  hypo attach ID FILE            Store an attachment up to 4 MiB
+  hypo attachments ID            List attachment names
+  hypo extract ID NAME NEWFILE   Extract without overwriting
+  hypo detach ID NAME            Remove from current revision only
+  hypo export-all NEWDIR         Plain Org, JSON and binary attachments
+  hypo keygen NEWFILE            Create a private key, never print it
+  hypo backup [DIR]              Encrypted local backup; optional HYPO_NAS
+  hypo verify ARCHIVE            Verify a complete archive in memory
+  hypo restore-copy ARCHIVE DIR  Restore into a new encrypted directory
+  hypo copy-without ID NEWDIR    Fresh current state excluding one note
+
+Use HYPO_DB=/absolute/path/book.log for a separate notebook.
+HYPO_KEY_FILE opens an encrypted book. HYPO_BACKUP_KEY_FILE selects an archive key.")
+
+(defun archive-key (book)
+  (or (when (uiop:getenv "HYPO_BACKUP_KEY_FILE") (load-key (uiop:getenv "HYPO_BACKUP_KEY_FILE")))
+      (notebook-key book)
+      (error "Set HYPO_BACKUP_KEY_FILE to a private key made with hypo keygen.")))
+
+(defun number-arg (arg)
+  (let ((text (string-left-trim '(#\# #\b) arg)))
+    (unless (and (plusp (length text)) (every #'digit-char-p text) (plusp (parse-integer text)))
+      (error "Expected a positive number."))
+    (parse-integer text)))
+
+(defun input (text)
+  (if (equal text "-") (uiop:slurp-stream-string *standard-input*) text))
+
+(defun input-file (name)
+  (if (equal name "-") (input "-") (uiop:read-file-string name :external-format :utf-8)))
+
+(defun caldav-data (url)
+  (unless (uiop:string-prefix-p "https://" url) (error "CalDAV requires HTTPS."))
+  (let* ((query "<c:calendar-query xmlns:d='DAV:' xmlns:c='urn:ietf:params:xml:ns:caldav'>
+<d:prop><c:calendar-data/></d:prop>
+<c:filter><c:comp-filter name='VCALENDAR'><c:comp-filter name='VEVENT'/>
+</c:comp-filter></c:filter></c:calendar-query>")
+         (xml (uiop:run-program
+               (list "curl" "-q" "-fsS" "--max-time" "30" "--netrc-optional" "-X" "REPORT"
+                     "-H" "Depth: 1" "-H" "Content-Type: application/xml" "--data-binary" query "--" url)
+               :output :string)))
+    (with-output-to-string (out)
+      (plump:traverse (plump:parse xml)
+                      (lambda (node)
+                        (when (and (plump:element-p node)
+                                   (string-equal "calendar-data"
+                                                 (car (last (uiop:split-string (plump:tag-name node)
+                                                                               :separator '(#\:))))))
+                          (write-line (plump:text node) out)))))))
+
+(defun display-row (note)
+  (multiple-value-bind (done total) (progress note)
+    (format t "#~D  b~D  ~@[~A  ~]~A~A~%" (id note) (revision note)
+            (and (scheduled note) (plan-text note)) (safe-text (title note))
+            (if (plusp total) (format nil "  [~D/~D]" done total) ""))))
+
+(defun display-list (notes)
+  (if notes (mapc #'display-row notes) (write-line "No matching notes.")))
+
+(defun display-source (note &key outline)
+  (display-row note)
+  (loop for block in (blocks note) for i from 1
+        when (or (not outline) (typep block 'heading))
+          do (format t "~4D  ~A~%" i
+                     (if (and (interactive-stream-p *standard-output*) (not (uiop:getenv "NO_COLOR")))
+                         (hypomnema.tui:linked-source block)
+                         (safe-text (source block))))))
+
+(defun export-org (note)
+  (format t "#+title: ~A~%#+hypo_id: ~D~%" (title note) (id note))
+  (when (scheduled note) (format t "#+hypo_scheduled: ~A~%" (scheduled note)))
+  (write-string (if (interactive-stream-p *standard-output*)
+                    (format nil "~{~A~^~%~}" (mapcar (lambda (b) (safe-text (source b))) (blocks note)))
+                    (source note))))
+
+(defun notify-reminder (text)
+  (let ((body (safe-text text)))
+    (unless (ignore-errors
+              (zerop (nth-value 2 (uiop:run-program (list "notify-send" "--" "Hypomnema" body)
+                                                    :ignore-error-status t))))
+      ;; Some Wayland sessions have no org.freedesktop.Notifications owner.
+      ;; Zenity returns 5 when a displayed dialog expires without a click.
+      (unless (member (ignore-errors
+                        (nth-value 2 (uiop:run-program
+                                      (list "zenity" "--info" "--no-markup" "--timeout=30"
+                                            "--title=Hypomnema reminder" "--text" body)
+                                      :ignore-error-status t)))
+                      '(0 5))
+        (error "Could not display reminder. It will be retried.")))))
+
+(defun main (args)
+  (let ((op (first args)) (a (second args)) (b (third args)) (c (fourth args)))
+    (when (member op '("help" "--help" "-h") :test #'equal)
+      (return-from main (write-line *usage*)))
+    (let ((book (open-notebook)))
+      (labels ((cmd (name n &optional (max n))
+                 (and (equal name op) (<= n (1- (length args)) max)))
+               (note () (find-note book (number-arg a)))
+               (version () (find-note book (number-arg a) :basis (and b (number-arg b))))
+               (line (doc)
+                 (or (nth (1- (number-arg b)) (blocks doc)) (error "No such line."))))
+        (cond
+          ((null args) (hypomnema.tui:run book))
+          ((cmd "desktop-stdio" 0) (hypomnema.desktop:serve book))
+          ((cmd "keygen" 1) (new-key a) (write-line "Private key created. Keep a separate secure copy."))
+          ((cmd "backup" 0 1)
+           (dolist (file (backup-notebook book (archive-key book) a (uiop:getenv "HYPO_NAS")))
+             (when file (format t "Verified ~A~%" file))))
+          ((cmd "verify" 1) (format t "Verified b~D~%" (verify-archive a (archive-key book))))
+          ((cmd "restore-copy" 2) (format t "Restored ~A~%" (restore-copy a (archive-key book) b)))
+          ((cmd "copy-without" 2) (format t "Created ~A~%" (copy-without book (number-arg a) b)))
+          ((cmd "export-all" 1) (format t "Exported ~D documents.~%" (export-library book a)))
+          ((cmd "attachments" 1) (dolist (name (attachments (note))) (write-line (safe-text name))))
+          ((cmd "extract" 3) (extract-file (note) b c))
+          ((cmd "list" 0) (display-list (documents book)))
+          ((cmd "search" 1) (display-list (library-filter (documents book) a)))
+          ((cmd "orphans" 0) (display-list (library-filter (documents book) ":orphans")))
+          ((cmd "save-search" 2) (save-search book a b))
+          ((cmd "saved" 1) (display-list (library-filter (documents book)
+                                           (or (second (assoc a (saved-searches book) :test #'equal))
+                                               (error "No such search.")))))
+          ((cmd "agenda" 0) (display-list (agenda book)))
+          ((or (cmd "month" 0 1) (cmd "week" 0 1))
+           (mapc (lambda (line) (write-line (safe-text line)))
+                 (calendar-lines (documents book) (or a (today)) (equal op "week"))))
+          ((cmd "ics" 0) (export-calendar book *standard-output*))
+          ((or (cmd "import-ics" 1 2) (cmd "caldav" 1 2))
+           (unless (member b '(nil "apply") :test #'equal) (error "Expected apply."))
+           (let ((result (import-calendar book (if (equal op "caldav") (caldav-data a) (input-file a))
+                                          :preview (not b))))
+             (if b (display-list result) (dolist (name result) (write-line (safe-text name))))))
+          ((cmd "reminders" 0 1)
+           (unless (member a '(nil "notify") :test #'equal) (error "Expected notify."))
+           (dolist (text (reminders book :notify (and a #'notify-reminder)))
+             (unless a (write-line (safe-text text)))))
+          ((cmd "today" 0)
+           (let* ((day (today)) (notes (agenda book :day day)))
+             (if notes (dolist (item notes)
+                         (format t "#~D  ~A~%" (id item) (safe-text (plan-summary item day))))
+                 (write-line "Nothing scheduled for today."))))
+          ((cmd "history" 1) (display-list (history book (number-arg a))))
+          ((cmd "backlinks" 1) (display-list (backlinks book (note))))
+          ((cmd "links" 1)
+           (loop for link in (web-links (note)) for i from 1
+                 do (format t "~D  ~A~@[  ~A~]~%" i (run-url link)
+                            (unless (equal (run-url link) (run-text link)) (safe-text (run-text link))))))
+          ((cmd "open-link" 2)
+           (let ((link (nth (1- (number-arg b)) (web-links (note)))))
+             (unless link (error "No such web link. Try hypo links ~A." a))
+             (hypomnema.tui:open-web-url (run-url link))))
+          ((cmd "show" 1 2) (display-source (version)))
+          ((cmd "outline" 1) (display-source (note) :outline t))
+          ((cmd "export" 1 2) (export-org (version)))
+          (t
+           (display-row
+            (cond
+              ((cmd "capture" 1) (create-note book a))
+              ((cmd "attach" 2) (attach-file book (note) b))
+              ((cmd "detach" 2) (update-properties book (note) (list (concatenate 'string "attachment/" b) nil)))
+              ((cmd "journal" 0 1) (daily-note book (or a (today))))
+              ((cmd "done" 1 2) (hypomnema::toggle-occurrence book (note) (or b (today))))
+              ((cmd "from" 2) (from-template book (note) b))
+              ((or (cmd "tags" 2) (cmd "collection" 2))
+               (update-properties book (note) (list op (unless (equal "-" b) b))))
+              ((or (cmd "favorite" 1) (cmd "pin" 1) (cmd "template" 1))
+               (toggle-flag book (note) op))
+              ((cmd "recover" 1) (hypomnema::recover-copy book (note)))
+              ((cmd "restore" 2) (restore-revision book (note) (number-arg b)))
+              ((cmd "note" 1 2) (create-note book a :text (input (or b ""))))
+              ((cmd "append" 2) (append-text book (note) (input b)))
+              ((cmd "check" 2) (add-item book (note) b))
+              ((cmd "rename" 2) (rename-note book (note) b))
+              ((cmd "schedule" 2 6)
+               (set-plan book (note) (if (equal b "-") "" (format nil "~{~A~^ ~}" (cddr args)))))
+              ((and (cmd "link" 2 3) (or c (find #\: b)))
+               (append-text book (note) (web-reference b c)))
+              ((cmd "link" 2) (link-note book (note) (find-note book (number-arg b))))
+              ((cmd "edit" 3) (let ((doc (note))) (edit-block book doc (line doc) c)))
+              ((cmd "toggle" 2)
+               (let* ((doc (note)) (item (line doc)))
+                 (unless (typep item 'check-item) (error "Choose a checklist line."))
+                 (toggle-item book doc item)))
+              (t (error "Unknown command or wrong arguments. Try hypo help."))))))))))

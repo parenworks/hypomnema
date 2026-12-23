@@ -1,0 +1,769 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Controls.Material
+import QtQuick.Controls.Basic as Basic
+import QtQuick.Layouts
+
+ApplicationWindow {
+    id: win
+    width: 1360; height: 850
+    minimumWidth: 740; minimumHeight: 480
+    visible: true
+    title: "Hypomnema"
+    color: paper
+    font.family: "Manrope ExtraLight"
+    font.weight: Font.Medium
+    font.pixelSize: 15
+
+    property int appearance: 0
+    readonly property bool light: appearance === 0 ? theme.light : appearance === 1
+    readonly property color paper: light ? "#fbfdfe" : Qt.tint(theme.light ? "#08111e" : theme.background, "#ab09192a")
+    readonly property color rail: light ? "#102439" : "#071321"
+    readonly property color panel: light ? "#f1f5f9" : "#0f1d2d"
+    readonly property color ink: light ? "#102338" : "#eff6fc"
+    readonly property color muted: light ? "#50677a" : "#a1b6c9"
+    readonly property color edge: light ? "#d6e2eb" : "#26394b"
+    readonly property color mint: light ? "#007667" : "#66e6cc"
+    readonly property color gold: light ? "#a44d11" : "#ffc383"
+    readonly property color chosen: light ? "#dcf2ee" : "#11333d"
+    readonly property int rounding: Math.min(10, theme.radius || 7)
+    readonly property string displayFace: "Space Grotesk Light"
+    readonly property string mono: "IBM Plex Mono"
+    readonly property bool rtl: Qt.locale(translator.language).textDirection === Qt.RightToLeft
+    Material.theme: light ? Material.Light : Material.Dark
+    Material.accent: theme.accent
+    Material.background: paper
+    Material.foreground: ink
+
+    property var previewNote: null
+    property bool recoveredDraft: false
+    property bool draftSaved: false
+    readonly property var note: previewNote || backend.state.note || ({})
+    readonly property var notes: backend.state.notes || []
+    readonly property string section: backend.state.section || "all"
+    readonly property bool available: !backend.busy && !!backend.state.section
+    readonly property bool hasNote: !!note.id
+    readonly property bool reading: !backend.editing
+    readonly property bool compact: width < 1020
+    property bool focused: false
+    property bool showRail: !compact
+    property bool closeAfterDiscard: false
+    property bool creating: false
+    property string originalTitle: ""
+    property string originalBody: ""
+    readonly property bool dirty: backend.editing && (recoveredDraft || titleField.text !== originalTitle || bodyField.rawText !== originalBody)
+    readonly property bool canSave: backend.editing && available && !!titleField.text.trim() && (dirty || backend.conflict)
+    readonly property var headings: ({
+        all: qsTr("All notes"), today: qsTr("Today"), agenda: qsTr("Agenda"),
+        lists: qsTr("Checklists"), favorites: qsTr("Favorites"), journal: qsTr("Journal")
+    })
+    function heading(key: string): string { return headings[key] || key.slice(1) }
+    // StyledText sees only escaped text and tags we generate. Link targets
+    // are indices, never user-supplied markup or resource URLs.
+    function styled(runs): string {
+        const tags = {bold: "b", italic: "i", strike: "s", code: "tt"}
+        return runs.map((run, index) => {
+            const text = run.text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+            if (run.kind === "link") return `<a href="u${index}">${text}</a>`
+            const tag = tags[run.kind]
+            return tag ? `<${tag}>${text}</${tag}>` : text
+        }).join("")
+    }
+    property var folded: ({})
+    onNoteChanged: if (reader.noteId !== note.id) {
+        folded = ({})
+        reader.noteId = note.id || 0
+        reader.positionViewAtBeginning()
+    }
+    function visibleBlocks(blocks, collapsed) {
+        let depth = 0
+        return blocks.filter(block => {
+            if (depth && (!block.depth || block.depth > depth)) return false
+            depth = collapsed[block.id] ? block.depth : 0
+            return true
+        })
+    }
+    function formatSelection(marker: string): void {
+        const a = bodyField.selectionStart, b = bodyField.selectionEnd
+        const text = bodyField.rawText.slice(a, b)
+        if (marker === "link") {
+            const url = backend.webAddress(text)
+            address.text = url ? text : ""
+            caption.text = url ? "" : text
+            linkDialog.start = a
+            linkDialog.end = b
+            linkDialog.open()
+            return
+        }
+        const wrapped = a > 0 && bodyField.rawText[a-1] === marker && bodyField.rawText[b] === marker
+        backend.replaceSelection(bodyField.textDocument, wrapped ? a-1 : a, wrapped ? b+1 : b,
+                                 wrapped ? text : marker + text + marker)
+        bodyField.forceActiveFocus()
+        bodyField.select(wrapped ? a-1 : a+1, wrapped ? b-1 : b+1)
+    }
+    readonly property bool formatting: backend.editing && !previewNote && !backend.busy && !linkDialog.visible && !discard.visible
+    function togglePreview(): void {
+        if (previewNote) {
+            previewNote = null
+            bodyField.forceActiveFocus()
+        } else backend.preview(titleField.text || qsTr("Untitled note"), bodyField.rawText)
+    }
+    function scheduleDraft(): void {
+        if (!backend.editing) return
+        draftSaved = false
+        // Keep taking snapshots during sustained typing, not just pauses.
+        if (!draftTimer.running) draftTimer.start()
+    }
+    Timer {
+        id: draftTimer
+        interval: 500
+        onTriggered: backend.checkpoint(titleField.text, bodyField.rawText, win.dirty)
+    }
+    Connections {
+        target: backend
+        function onPreviewReady(document) { win.previewNote = document }
+        function onCheckpointed() { if (!draftTimer.running && win.dirty) win.draftSaved = true }
+        function onRecovered(title, source) {
+            win.creating = true
+            win.recoveredDraft = true
+            titleField.text = title
+            bodyField.text = source
+            bodyField.forceActiveFocus()
+        }
+    }
+    function go(key: string): void {
+        search.clear()
+        backend.browse(key, "", 0)
+        if (compact) showRail = false
+    }
+    function begin(create: bool): void {
+        if (!available || backend.editing || (!create && !hasNote)) return
+        creating = create
+        titleField.text = create ? "" : note.title
+        bodyField.text = create ? "" : note.source
+        originalTitle = titleField.text
+        originalBody = bodyField.rawText
+        backend.edit(create, bodyField.textDocument)
+        if (create) titleField.forceActiveFocus()
+        else bodyField.forceActiveFocus()
+    }
+    function save(): void {
+        if (!canSave) return
+        search.clear()
+        backend.save(titleField.text, bodyField.textDocument)
+    }
+    function cancel(): void {
+        if (backend.busy) return
+        if (!dirty) backend.cancel()
+        else { closeAfterDiscard = false; discard.open() }
+    }
+    function seek(delta: int): void {
+        const i = notes.findIndex(entry => entry.id === note.id) + delta
+        if (i >= 0 && i < notes.length) backend.browse(section, search.text, notes[i].id)
+    }
+    onClosing: event => {
+        if (backend.busy || dirty) {
+            event.accepted = false
+            if (!backend.busy) { closeAfterDiscard = true; discard.open() }
+        } else if (backend.editing) backend.checkpoint("", "", false)
+    }
+    onReadingChanged: if (reading) {
+        draftTimer.stop()
+        previewNote = null
+        recoveredDraft = false
+        draftSaved = false
+        titleField.clear()
+        bodyField.clear()
+        originalBody = ""
+        originalTitle = ""
+    }
+    onCompactChanged: showRail = !compact
+    Shortcut { sequence: "Ctrl+Q"; onActivated: win.close() }
+    Shortcut { sequence: "Ctrl+W"; onActivated: win.close() }
+    Shortcut { sequence: "Ctrl+N"; enabled: win.reading; onActivated: win.begin(true) }
+    Shortcut { sequence: "Ctrl+E"; enabled: win.reading; onActivated: win.begin(false) }
+    Shortcut { sequence: "Ctrl+S"; enabled: win.canSave && !discard.visible && !linkDialog.visible; onActivated: win.save() }
+    Shortcut { sequence: "Ctrl+P"; enabled: backend.editing && !backend.busy && !linkDialog.visible && !discard.visible
+        onActivated: win.togglePreview() }
+    Shortcut { sequence: "Ctrl+K"; enabled: win.formatting; onActivated: win.formatSelection("link") }
+    Shortcut { sequence: "Ctrl+B"; enabled: win.formatting; onActivated: win.formatSelection("*") }
+    Shortcut { sequence: "Ctrl+I"; enabled: win.formatting; onActivated: win.formatSelection("/") }
+    Shortcut { sequence: "Ctrl+K"; enabled: win.reading; onActivated: { win.focused = false; search.forceActiveFocus(); search.selectAll() } }
+    Shortcut { sequence: "Ctrl+Down"; enabled: win.reading; onActivated: win.seek(1) }
+    Shortcut { sequence: "Ctrl+Up"; enabled: win.reading; onActivated: win.seek(-1) }
+    Shortcut { sequence: "Ctrl+R"; enabled: win.reading; onActivated: backend.refresh() }
+    Shortcut { sequence: "F6"; onActivated: win.appearance = win.light ? 2 : 1 }
+    Shortcut { sequence: "F5"; onActivated: win.focused = !win.focused }
+    Shortcut { sequence: "F1"; onActivated: help.opened ? help.close() : help.open() }
+    Shortcut { sequence: "Ctrl+?"; onActivated: help.open() }
+    Shortcut {
+        sequence: "Escape"
+        enabled: !help.visible && !discard.visible && !linkDialog.visible
+        onActivated: {
+            if (win.previewNote) win.togglePreview()
+            else if (backend.editing) win.cancel()
+            else if (search.text) win.go(win.section)
+            else win.focused = false
+        }
+    }
+    component Caption: Text {
+        color: win.ink
+        font.family: win.font.family
+        font.weight: Font.Medium
+        font.pixelSize: 15
+        textFormat: Text.PlainText
+        elide: Text.ElideRight
+    }
+    component Fine: Caption {
+        color: win.muted
+        font.family: win.mono
+        font.pixelSize: 12
+    }
+    component Tool: ActionButton {
+        ink: win.muted
+        rounding: win.rounding
+        font.family: win.font.family
+        font.pixelSize: 14
+        font.weight: Font.DemiBold
+    }
+    component Primary: Tool {
+        ink: win.light ? "white" : "#052b27"
+        fill: win.mint
+        font.weight: Font.Bold
+    }
+    component Rule: Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: win.edge }
+
+    SplitView {
+        id: panes
+        anchors.fill: parent
+        LayoutMirroring.enabled: win.rtl
+        LayoutMirroring.childrenInherit: true
+        handle: Rectangle {
+            implicitWidth: 1
+            color: SplitHandle.pressed || SplitHandle.hovered ? win.mint : win.edge
+            containmentMask: Item { x: -4; width: 9; height: panes.height }
+        }
+        Rectangle {
+            visible: win.showRail && !win.focused
+            SplitView.minimumWidth: 196
+            SplitView.preferredWidth: 230
+            SplitView.maximumWidth: 310
+            gradient: Gradient {
+                GradientStop { position: 0; color: "#102b38" }
+                GradientStop { position: 0.58; color: win.rail }
+            }
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: 15
+                spacing: 10
+                RowLayout {
+                    Layout.preferredHeight: 48
+                    spacing: 8
+                    Image { source: "qrc:/mark.svg"; sourceSize: Qt.size(76, 62); Layout.preferredWidth: 34; Layout.preferredHeight: 28 }
+                    Caption {
+                        Layout.fillWidth: true
+                        text: "Hypomnema"; color: "#f4f8fc"
+                        font.family: win.displayFace; font.pixelSize: 22; font.weight: Font.DemiBold
+                        font.letterSpacing: -0.8
+                    }
+                }
+                Tool {
+                    Layout.fillWidth: true; Layout.preferredHeight: 43; Layout.topMargin: 8
+                    objectName: "newNote"
+                    glyph: "plus"; text: qsTr("New note"); hint: text + "   Ctrl+N"
+                    fill: "#68e7cc"; ink: "#072a27"; font.weight: Font.Bold
+                    enabled: win.available && win.reading
+                    onClicked: win.begin(true)
+                }
+                ListView {
+                    Layout.fillWidth: true; Layout.fillHeight: true
+                    clip: true; spacing: 3
+                    enabled: win.reading
+                    opacity: enabled ? 1 : 0.65
+                    model: backend.state.sections || []
+                    delegate: Column {
+                        id: nav
+                        required property var modelData
+                        readonly property string key: modelData.key
+                        readonly property bool folder: key.startsWith("@")
+                        readonly property bool active: win.section === key
+                        width: ListView.view.width
+                        Fine {
+                            visible: nav.key === "all" || nav.key === backend.state.sections[6]?.key
+                            height: 52; leftPadding: 10; topPadding: 24
+                            color: "#92acbe"; font.letterSpacing: 1.7; font.pixelSize: 11
+                            text: nav.folder ? qsTr("COLLECTIONS") : qsTr("WORKSPACE")
+                        }
+                        Basic.AbstractButton {
+                            id: link
+                            width: parent.width; height: 43
+                            hoverEnabled: true
+                            Accessible.name: win.heading(nav.key)
+                            onClicked: win.go(nav.key)
+                            background: Rectangle {
+                                color: nav.active ? "#244650" : link.hovered ? "#182f40" : "transparent"
+                                radius: win.rounding
+                                border.color: link.visualFocus ? win.mint : "transparent"
+                            }
+                            contentItem: RowLayout {
+                                spacing: 12
+                                Glyph {
+                                    Layout.leftMargin: 11
+                                    name: nav.folder ? "folder" : nav.key
+                                    ink: nav.active ? "#63edcf" : "#9eb7cb"
+                                }
+                                Caption {
+                                    Layout.fillWidth: true; font.pixelSize: 14
+                                    text: win.heading(nav.key); color: nav.active ? "#ffffff" : "#ccdae6"
+                                }
+                                Fine { Layout.rightMargin: 12; text: nav.modelData.count; color: nav.active ? "#63edcf" : "#9db5c6" }
+                            }
+                        }
+                    }
+                }
+                Rule { color: "#243848" }
+                RowLayout {
+                    Glyph { name: "lock"; ink: "#93adbf"; size: 16 }
+                    Caption { Layout.fillWidth: true; font.pixelSize: 13; color: "#9eb4c7"; text: qsTr("Local notebook") }
+                    Tool { glyph: "help"; hint: qsTr("Shortcuts") + "   F1"; ink: "#9eb4c7"; onClicked: help.open() }
+                }
+            }
+        }
+        Rectangle {
+            visible: !win.focused && !(win.compact && win.showRail)
+            SplitView.minimumWidth: 225
+            SplitView.preferredWidth: win.compact ? 250 : 314
+            SplitView.maximumWidth: Math.min(430, win.width * 0.37)
+            color: win.panel
+            ColumnLayout {
+                anchors.fill: parent; anchors.margins: 13
+                spacing: 11
+                RowLayout {
+                    Layout.fillWidth: true; Layout.preferredHeight: 50
+                    Caption {
+                        Layout.leftMargin: 6; Layout.fillWidth: true
+                        text: win.heading(win.section); font.family: win.displayFace
+                        font.pixelSize: win.compact ? 21 : 25; font.weight: Font.DemiBold; font.letterSpacing: -0.75
+                    }
+                    Tool {
+                        glyph: "plus"; hint: qsTr("New note"); visible: !win.showRail
+                        enabled: win.reading; onClicked: win.begin(true)
+                    }
+                    Tool { glyph: win.light ? "moon" : "today"; hint: qsTr("Switch appearance") + "   F6"
+                        onClicked: win.appearance = win.light ? 2 : 1 }
+                }
+                Basic.TextField {
+                    id: search
+                    objectName: "search"
+                    enabled: win.reading
+                    Layout.fillWidth: true; Layout.preferredHeight: 42
+                    leftPadding: win.rtl ? 55 : 39; rightPadding: win.rtl ? 39 : 55
+                    verticalAlignment: TextInput.AlignVCenter
+                    placeholderText: qsTr("Search notes"); color: win.ink; placeholderTextColor: win.muted
+                    font: win.font
+                    onTextEdited: backend.browse(win.section, text, 0)
+                    onAccepted: if (win.hasNote) win.begin(false)
+                    background: Rectangle {
+                        color: win.paper; border.color: search.activeFocus ? win.mint : win.edge; radius: win.rounding
+                        Glyph { anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 12
+                            name: "search"; ink: win.muted }
+                        Fine { visible: !search.text; anchors.right: parent.right; anchors.rightMargin: 10
+                            anchors.verticalCenter: parent.verticalCenter; text: "Ctrl K"; font.pixelSize: 10 }
+                        Tool {
+                            visible: !!search.text; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                            glyph: "close"; hint: qsTr("Clear search"); onClicked: win.go(win.section)
+                        }
+                    }
+                }
+                Tool {
+                    Layout.fillWidth: true; visible: win.section === "journal"
+                    glyph: "journal"; ink: win.mint; text: qsTr("Today's journal"); enabled: win.reading && win.available
+                    onClicked: { search.clear(); backend.action("journal", 0) }
+                }
+                ListView {
+                    id: directory
+                    objectName: "directory"
+                    Layout.fillHeight: true; Layout.fillWidth: true
+                    clip: true; spacing: 5; model: win.notes
+                    enabled: win.reading
+                    opacity: enabled ? 1 : 0.65
+                    currentIndex: win.notes.findIndex(entry => entry.id === win.note.id)
+                    ScrollBar.vertical: ScrollBar {}
+                    delegate: Basic.AbstractButton {
+                        id: entry
+                        required property var modelData
+                        readonly property bool active: ListView.isCurrentItem
+                        width: ListView.view.width
+                        height: row.implicitHeight + 30
+                        hoverEnabled: true
+                        Accessible.name: modelData.title
+                        onClicked: backend.browse(win.section, search.text, modelData.id)
+                        background: Rectangle {
+                            color: entry.active ? win.chosen : entry.hovered ? Qt.alpha(win.muted, 0.09) : "transparent"
+                            radius: win.rounding
+                            border.color: entry.visualFocus ? win.mint : entry.active ? Qt.alpha(win.mint, 0.21) : "transparent"
+                            Rectangle { visible: entry.active; width: 3; height: parent.height - 30; y: 15; color: win.mint }
+                        }
+                        contentItem: Item {
+                            ColumnLayout {
+                                id: row
+                                anchors.verticalCenter: parent.verticalCenter; x: 15; width: parent.width - 30
+                                spacing: 5
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Caption { Layout.fillWidth: true; text: entry.modelData.title; font.weight: Font.Bold; font.pixelSize: 16 }
+                                    Glyph { visible: !!entry.modelData.favorite; name: "favorites"; size: 15; ink: win.gold }
+                                    Glyph { visible: !!entry.modelData.pin; name: "pin"; size: 15; ink: win.mint }
+                                }
+                                Caption { Layout.fillWidth: true; color: win.muted; font.pixelSize: 14
+                                    text: entry.modelData.preview || entry.modelData.collection || qsTr("Empty note") }
+                                Fine {
+                                    visible: !!text; Layout.fillWidth: true; Layout.topMargin: 4; color: win.mint
+                                    text: entry.modelData.date ? entry.modelData.date + "  " + entry.modelData.time
+                                        : entry.modelData.total ? qsTr("%1 of %2 complete").arg(entry.modelData.done).arg(entry.modelData.total) : ""
+                                }
+                            }
+                        }
+                    }
+                    Caption { anchors.centerIn: parent; visible: !directory.count && win.available; color: win.muted; text: qsTr("No matching notes") }
+                }
+            }
+        }
+        Rectangle {
+            SplitView.fillWidth: true
+            SplitView.minimumWidth: 380
+            color: win.paper
+            ColumnLayout {
+                anchors.fill: parent; spacing: 0
+                RowLayout {
+                    Layout.fillWidth: true; Layout.preferredHeight: 68
+                    Layout.leftMargin: 16; Layout.rightMargin: 18; spacing: 5
+                    Tool {
+                        glyph: "panel"; hint: win.compact && !win.showRail ? qsTr("Show library") : qsTr("Toggle panes") + "   F5"
+                        onClicked: {
+                            if (win.focused) win.focused = false
+                            else if (win.compact) win.showRail = !win.showRail
+                            else win.focused = true
+                        }
+                    }
+                    Caption {
+                        Layout.fillWidth: true; color: win.muted; font.pixelSize: 14
+                        text: backend.editing ? (win.previewNote ? qsTr("Preview") : qsTr("Source editor")) : win.note.collection || qsTr("Notebook")
+                    }
+                    Tool { visible: win.reading; glyph: "refresh"; hint: qsTr("Refresh") + "   Ctrl+R"; onClicked: backend.refresh() }
+                    Tool { visible: win.reading && win.hasNote; glyph: "favorites"; hint: qsTr("Favorite")
+                        ink: win.note.favorite ? win.gold : win.muted; onClicked: backend.action("favorite", 0) }
+                    Tool { visible: win.reading && win.hasNote; glyph: "pin"; hint: qsTr("Pin")
+                        ink: win.note.pin ? win.mint : win.muted; onClicked: backend.action("pin", 0) }
+                    Tool { visible: win.reading && win.hasNote; text: qsTr("Edit"); glyph: "edit"
+                        edge: win.edge; ink: win.ink; hint: text + "   Ctrl+E"; onClicked: win.begin(false) }
+                    Tool { visible: backend.editing; glyph: win.previewNote ? "edit" : "journal"
+                        hint: (win.previewNote ? qsTr("Edit") : qsTr("Preview")) + "   Ctrl+P"
+                        ink: win.mint; enabled: !backend.busy; onClicked: win.togglePreview() }
+                    Tool { visible: backend.editing; text: qsTr("Cancel"); onClicked: win.cancel() }
+                    Primary {
+                        objectName: "save"
+                        visible: backend.editing; text: backend.conflict || win.recoveredDraft ? qsTr("Save as copy") : qsTr("Save")
+                        enabled: win.canSave; hint: text + "   Ctrl+S"; onClicked: win.save()
+                    }
+                }
+                Rule {}
+                Caption {
+                    Layout.fillWidth: true; visible: !!backend.error || win.recoveredDraft
+                    text: backend.error || qsTr("Recovered an unsaved draft. Save a copy to keep it.")
+                    padding: 16; color: win.gold; wrapMode: Text.Wrap; elide: Text.ElideNone
+                }
+                Item {
+                    Layout.fillHeight: true; Layout.fillWidth: true
+                    ColumnLayout {
+                        visible: win.reading && !win.hasNote
+                        anchors.centerIn: parent; width: Math.min(parent.width - 50, 420); spacing: 15
+                        Image { Layout.fillWidth: true; Layout.preferredHeight: Math.min(188, parent.parent.height * 0.35)
+                            source: "qrc:/threads.webp"; fillMode: Image.PreserveAspectFit }
+                        Caption { Layout.alignment: Qt.AlignHCenter; font.family: win.displayFace; font.pixelSize: 29
+                            text: !backend.state.section ? qsTr("Opening notebook") : win.section === "all" && !search.text
+                                ? qsTr("Your notebook") : qsTr("No matching notes") }
+                        Primary { Layout.alignment: Qt.AlignHCenter; Layout.topMargin: 8; enabled: win.available
+                            text: qsTr("New note"); glyph: "plus"; onClicked: win.begin(true) }
+                    }
+                    ListView {
+                        id: reader
+                        visible: (win.reading && win.hasNote) || !!win.previewNote
+                        anchors.fill: parent; clip: true
+                        readonly property real measure: Math.min(830, width * 0.87)
+                        property int noteId: 0
+                        model: win.visibleBlocks(win.note.blocks || [], win.folded)
+                        ScrollBar.vertical: ScrollBar {}
+                        bottomMargin: 44
+                        header: Item {
+                            width: reader.width; height: hero.height + 60
+                            RowLayout {
+                                id: hero
+                                y: 32; anchors.horizontalCenter: parent.horizontalCenter
+                                width: reader.measure; spacing: 5
+                                ColumnLayout {
+                                    Layout.fillWidth: true; spacing: 12
+                                    RowLayout {
+                                        Rectangle { implicitWidth: 21; implicitHeight: 2; color: win.gold }
+                                        Fine { text: win.note.total ? qsTr("CHECKLIST") : win.note.date ? qsTr("EVENT") : qsTr("NOTE")
+                                            color: win.gold; font.letterSpacing: 1.6 }
+                                    }
+                                    Caption {
+                                        objectName: "readingTitle"
+                                        Layout.fillWidth: true; text: win.note.title || ""
+                                        wrapMode: Text.Wrap; elide: Text.ElideNone
+                                        font.family: win.displayFace; font.pixelSize: Math.min(45, Math.max(30, reader.width / 20))
+                                        font.weight: Font.DemiBold; font.letterSpacing: -1.3
+                                    }
+                                    Fine {
+                                        Layout.fillWidth: true
+                                        text: win.previewNote ? qsTr("Preview") : win.note.date ? win.note.date + "  " + win.note.time
+                                            : win.note.tags || qsTr("Revision %1").arg(win.note.revision || 0)
+                                    }
+                                    RowLayout {
+                                        visible: !!win.note.total; spacing: 10
+                                        Rectangle {
+                                            implicitHeight: 5; implicitWidth: Math.min(110, reader.width / 6)
+                                            color: win.edge; radius: 2
+                                            Rectangle { height: parent.height; radius: 2; color: win.mint
+                                                width: win.note.total ? parent.width * win.note.done / win.note.total : 0 }
+                                        }
+                                        Fine { color: win.mint; text: qsTr("%1 of %2 complete").arg(win.note.done || 0).arg(win.note.total || 0) }
+                                    }
+                                }
+                                Image {
+                                    visible: reader.width > 515
+                                    source: "qrc:/threads.webp"; fillMode: Image.PreserveAspectFit
+                                    Layout.preferredWidth: reader.measure * 0.4; Layout.preferredHeight: reader.measure * 0.24
+                                }
+                            }
+                            Rectangle { anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom
+                                color: win.edge; width: reader.measure; height: 1 }
+                        }
+                        delegate: Item {
+                            id: block
+                            required property var modelData
+                            readonly property bool check: modelData.kind === "check"
+                            readonly property bool heading: modelData.kind === "heading"
+                            readonly property var runs: modelData.runs || []
+                            readonly property string hoveredUrl: blockText.hoveredLink
+                                ? runs[Number(blockText.hoveredLink.slice(1))]?.url || "" : ""
+                            width: reader.width
+                            height: Math.max(check ? 43 : 25, blockText.implicitHeight + (heading ? 36 : 6))
+                            Basic.AbstractButton {
+                                visible: block.check; anchors.fill: parent; enabled: win.available && win.reading
+                                Accessible.name: block.modelData.text
+                                onClicked: backend.action("check", block.modelData.id)
+                            }
+                            Tool {
+                                visible: block.heading
+                                width: 26; height: 32
+                                x: Math.max(0, (reader.width - reader.measure) / 2 - width)
+                                anchors.verticalCenter: parent.verticalCenter; anchors.verticalCenterOffset: 7
+                                glyph: win.folded[block.modelData.id] ? "right" : "down"
+                                hint: qsTr("Fold or expand section")
+                                objectName: block.heading ? "foldHeading" : ""
+                                onClicked: {
+                                    const key = block.modelData.id
+                                    const next = Object.assign({}, win.folded)
+                                    next[key] = !next[key]
+                                    win.folded = next
+                                }
+                            }
+                            RowLayout {
+                                width: reader.measure; anchors.horizontalCenter: parent.horizontalCenter
+                                anchors.verticalCenter: parent.verticalCenter; anchors.verticalCenterOffset: block.heading ? 7 : 0
+                                spacing: 13
+                                Rectangle {
+                                    visible: block.check; implicitWidth: 19; implicitHeight: 19; radius: 4
+                                    color: block.modelData.checked ? win.mint : "transparent"
+                                    border.color: block.modelData.checked ? win.mint : win.muted
+                                    Glyph { anchors.centerIn: parent; name: "check"; visible: !!block.modelData.checked; ink: win.paper; size: 16 }
+                                }
+                                Caption {
+                                    id: blockText
+                                    objectName: block.runs.length ? "formattedBlock" : ""
+                                    Layout.fillWidth: true; wrapMode: Text.Wrap; elide: Text.ElideNone
+                                    textFormat: block.runs.length ? Text.StyledText : Text.PlainText
+                                    text: block.runs.length ? win.styled(block.runs) : block.modelData.text
+                                    linkColor: win.mint
+                                    onLinkActivated: link => backend.openLink(block.runs[Number(link.slice(1))].url)
+                                    ToolTip.text: block.hoveredUrl
+                                    ToolTip.visible: !!block.hoveredUrl
+                                    ToolTip.delay: 350
+                                    HoverHandler { cursorShape: block.hoveredUrl ? Qt.PointingHandCursor : Qt.ArrowCursor }
+                                    font.family: block.heading ? win.displayFace : win.font.family
+                                    font.pixelSize: block.heading ? (block.modelData.depth === 1 ? 24 : 20) : 17
+                                    font.weight: block.heading ? Font.DemiBold : Font.Medium
+                                    font.strikeout: !!block.modelData.checked
+                                    color: block.modelData.checked ? win.muted : win.ink
+                                    lineHeight: 1.3
+                                }
+                            }
+                        }
+                    }
+                    ColumnLayout {
+                        visible: backend.editing && !win.previewNote
+                        anchors.centerIn: parent; width: reader.measure; height: parent.height - 48; spacing: 18
+                        Basic.TextField {
+                            id: titleField
+                            onTextChanged: win.scheduleDraft()
+                            objectName: "titleField"
+                            Layout.fillWidth: true; placeholderText: qsTr("Untitled note")
+                            readOnly: backend.busy; color: win.ink; placeholderTextColor: win.muted
+                            font.family: win.displayFace; font.pixelSize: 32; font.weight: Font.DemiBold
+                            background: Item {}
+                            padding: 0
+                            onAccepted: bodyField.forceActiveFocus()
+                        }
+                        Rule {}
+                        RowLayout {
+                            spacing: 2
+                            enabled: win.formatting
+                            Tool { text: "B"; font.bold: true; hint: qsTr("Bold") + "   Ctrl+B"; onClicked: win.formatSelection("*") }
+                            Tool { text: "I"; font.italic: true; hint: qsTr("Italic") + "   Ctrl+I"; onClicked: win.formatSelection("/") }
+                            Tool { text: "S"; font.strikeout: true; hint: qsTr("Strike through"); onClicked: win.formatSelection("+") }
+                            Tool { text: "</>"; hint: qsTr("Code"); onClicked: win.formatSelection("=") }
+                            Tool { glyph: "link"; ink: win.mint; text: qsTr("Insert link"); hint: text + "   Ctrl+K"
+                                onClicked: win.formatSelection("link") }
+                        }
+                        ScrollView {
+                            Layout.fillWidth: true; Layout.fillHeight: true; clip: true
+                            Basic.TextArea {
+                                id: bodyField
+                                objectName: "bodyField"
+                                property string rawText: ""
+                                onTextChanged: {
+                                    rawText = backend.raw(textDocument)
+                                    win.scheduleDraft()
+                                }
+                                readOnly: backend.busy; textFormat: TextEdit.PlainText
+                                wrapMode: TextEdit.Wrap; selectByMouse: true; color: win.ink
+                                placeholderText: qsTr("Start writing. Use * for a heading or - [ ] for a task.")
+                                placeholderTextColor: win.muted
+                                font.family: win.font.family; font.pixelSize: 18; font.weight: Font.Medium
+                                background: Item {}
+                                padding: 0
+                            }
+                        }
+                    }
+                }
+                Rule {}
+                RowLayout {
+                    Layout.fillWidth: true; Layout.preferredHeight: 39; Layout.leftMargin: 20; Layout.rightMargin: 20
+                    Rectangle { implicitWidth: 7; implicitHeight: 7; radius: 4; color: win.dirty || backend.error ? win.gold : win.mint }
+                    Fine { Layout.fillWidth: true; text: backend.error ? qsTr("Attention") : backend.busy ? qsTr("Working")
+                            : win.dirty ? (win.draftSaved ? qsTr("Draft saved") : qsTr("Modified"))
+                            : backend.editing && win.creating ? qsTr("New note") : qsTr("Local notebook") }
+                    Fine { visible: win.hasNote && !win.previewNote && !(backend.editing && win.creating)
+                        text: qsTr("Revision %1").arg(win.note.revision || 0) }
+                }
+            }
+        }
+    }
+    Popup {
+        id: linkDialog
+        objectName: "linkDialog"
+        property int start: 0
+        property int end: 0
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(460, win.width - 48)
+        modal: true; focus: true; padding: 24
+        Overlay.modal: Rectangle { color: Qt.alpha("#020b16", 0.6) }
+        onOpened: (address.text ? caption : address).forceActiveFocus()
+        onClosed: bodyField.forceActiveFocus()
+        background: Rectangle { color: win.panel; border.color: win.edge; radius: win.rounding }
+        function insert(): void {
+            if (!addLink.enabled) return
+            const url = address.text.trim(), label = caption.text.trim()
+            const ref = label ? `[[${url}][${label}]]` : `[[${url}]]`
+            backend.replaceSelection(bodyField.textDocument, start, end, ref)
+            bodyField.cursorPosition = start + ref.length
+            close()
+        }
+        contentItem: ColumnLayout {
+            LayoutMirroring.enabled: win.rtl; LayoutMirroring.childrenInherit: true
+            spacing: 12
+            Caption { text: qsTr("Insert link"); font.family: win.displayFace; font.pixelSize: 23 }
+            Caption { text: qsTr("Web address"); color: win.muted }
+            Basic.TextField {
+                id: address
+                objectName: "address"
+                Layout.fillWidth: true; padding: 11; color: win.ink; placeholderText: "https://"
+                placeholderTextColor: win.muted
+                background: Rectangle { color: win.paper; radius: win.rounding; border.color: address.activeFocus ? win.mint : win.edge }
+                onAccepted: linkDialog.insert()
+            }
+            Caption { text: qsTr("Label (optional)"); color: win.muted }
+            Basic.TextField {
+                id: caption
+                Layout.fillWidth: true; padding: 11; color: win.ink
+                background: Rectangle { color: win.paper; radius: win.rounding; border.color: caption.activeFocus ? win.mint : win.edge }
+                onAccepted: linkDialog.insert()
+            }
+            RowLayout {
+                Layout.topMargin: 6
+                Item { Layout.fillWidth: true }
+                Tool { text: qsTr("Cancel"); onClicked: linkDialog.close() }
+                Primary {
+                    id: addLink
+                    text: qsTr("Insert link")
+                    enabled: backend.webAddress(address.text.trim()) && !/[[\]]/.test(caption.text)
+                    onClicked: linkDialog.insert()
+                }
+            }
+        }
+    }
+    Popup {
+        id: discard
+        objectName: "discard"
+        anchors.centerIn: Overlay.overlay
+        modal: true; focus: true; padding: 25
+        background: Rectangle { color: win.panel; border.color: win.edge; radius: win.rounding }
+        ColumnLayout {
+            LayoutMirroring.enabled: win.rtl; LayoutMirroring.childrenInherit: true
+            spacing: 22
+            Caption { text: qsTr("Discard unsaved changes?"); font.pixelSize: 20; font.weight: Font.Bold }
+            RowLayout {
+                Tool { text: qsTr("Discard"); ink: win.gold
+                    onClicked: {
+                        discard.close()
+                        if (win.closeAfterDiscard) {
+                            win.recoveredDraft = false
+                            win.originalBody = bodyField.rawText
+                            win.originalTitle = titleField.text
+                            win.close()
+                        }
+                        else backend.cancel()
+                    }
+                }
+                Primary { text: qsTr("Keep editing"); onClicked: discard.close() }
+            }
+        }
+    }
+    Popup {
+        id: help
+        objectName: "help"
+        anchors.centerIn: Overlay.overlay; modal: true; focus: true; padding: 24
+        background: Rectangle { color: win.panel; border.color: win.edge; radius: win.rounding }
+        ColumnLayout {
+            LayoutMirroring.enabled: win.rtl; LayoutMirroring.childrenInherit: true
+            spacing: 12
+            Caption { text: qsTr("Shortcuts"); font.pixelSize: 24; font.family: win.displayFace }
+            Repeater {
+                model: [["Ctrl+N", qsTr("New note")], ["Ctrl+K", backend.editing ? qsTr("Insert link") : qsTr("Search notes")], ["Ctrl+E", qsTr("Edit")],
+                    ["Ctrl+B / I", qsTr("Bold") + " / " + qsTr("Italic")],
+                    ["Ctrl+P", qsTr("Preview")],
+                    ["Ctrl+S", qsTr("Save")], ["Esc", qsTr("Cancel")], ["Ctrl+R", qsTr("Refresh")],
+                    ["Ctrl+Up / Down", qsTr("Previous / next note")], ["F5", qsTr("Toggle panes")],
+                    ["F6", qsTr("Switch appearance")], ["Ctrl+Q", qsTr("Quit")]]
+                delegate: RowLayout {
+                    required property var modelData
+                    Fine { Layout.preferredWidth: 140; color: win.mint; text: parent.modelData[0] }
+                    Caption { text: parent.modelData[1] }
+                }
+            }
+        }
+    }
+}

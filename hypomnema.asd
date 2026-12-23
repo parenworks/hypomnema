@@ -1,0 +1,38 @@
+(asdf:defsystem "hypomnema"
+  :description "Hypomnema personal notebook"
+  :version "0.2.0"
+  :depends-on ("hypomnema/core")
+  :in-order-to ((test-op (test-op "hypomnema/tests"))))
+
+(asdf:defsystem "hypomnema/core"
+  :depends-on ("kairos" "organon" "cl-ppcre" "yason" "babel" "cl-base64" "sb-posix")
+  :serial t
+  :components ((:file "src/model") (:file "src/inline") (:file "src/store") (:file "src/revisions")
+               (:file "src/library") (:file "src/calendar") (:file "src/ical")
+               (:file "src/protection")))
+
+(asdf:defsystem "hypomnema/tui"
+  :depends-on ("hypomnema/core" "sb-posix")
+  :serial t
+  :components ((:file "src/screen") (:file "src/terminal") (:file "src/editor")
+               (:file "src/planner") (:file "src/palette")))
+
+(asdf:defsystem "hypomnema/cli"
+  :depends-on ("hypomnema/tui" "plump")
+  :serial t
+  :components ((:file "src/desktop") (:file "src/cli")))
+
+(asdf:defsystem "hypomnema/web"
+  :depends-on ("hypomnema/core" "fluxion/hunchentoot" "fluxion/client"
+               "spinneret" "ironclad" "bordeaux-threads")
+  :serial t
+  :components ((:file "src/web/workspace") (:file "src/web/render")
+               (:file "src/web/planner") (:file "src/web/server")))
+
+(asdf:defsystem "hypomnema/tests"
+  :depends-on ("hypomnema/tui" "fiveam")
+  :serial t
+  :components ((:file "tests/core") (:file "tests/screen"))
+  :perform (test-op (op system)
+             (unless (uiop:symbol-call :fiveam :run! :hypomnema)
+               (error "Hypomnema tests failed."))))

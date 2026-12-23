@@ -1,0 +1,152 @@
+(defpackage #:hypomnema.desktop
+  (:use #:cl #:hypomnema)
+  (:export #:serve))
+
+(in-package #:hypomnema.desktop)
+
+(defun object (&rest fields)
+  (let ((result (make-hash-table :test #'equal)))
+    (loop for (key value) on fields by #'cddr do (setf (gethash key result) value))
+    result))
+
+(defun run-data (run)
+  (object "kind" (string-downcase (run-kind run)) "text" (run-text run)
+          "url" (or (run-url run) "")))
+
+(defun block-data (block)
+  (let* ((text (block-content block)) (runs (inline-runs block text))
+         (data (object "id" (id block) "kind" "plain" "text" text)))
+    (when (some (lambda (run) (not (eq (run-kind run) :plain))) runs)
+      (setf (gethash "runs" data) (map 'vector #'run-data runs)))
+    (typecase block
+      (heading (setf (gethash "kind" data) "heading" (gethash "depth" data) (depth block)))
+      (check-item (setf (gethash "kind" data) "check"
+                        (gethash "checked" data) (if (checked-p block) 1 0))))
+    data))
+
+(defun summary (note)
+  (multiple-value-bind (done total) (progress note)
+    (let* ((line (find-if (lambda (block) (plusp (length (source block)))) (blocks note)))
+           (preview (if line (block-content line) "")))
+      (object "id" (id note) "revision" (revision note) "title" (title note)
+              "preview" (subseq preview 0 (min 160 (length preview)))
+              "done" done "total" total "date" (or (scheduled note) "")
+              "time" (or (hypomnema::event-range note) "")
+              "collection" (or (property note "collection") "")
+              "favorite" (if (property note "favorite") 1 0)
+              "pin" (if (property note "pin") 1 0)))))
+
+(defun detail (note)
+  (let ((data (summary note)))
+    (setf (gethash "source" data) (source note)
+          (gethash "tags" data) (or (property note "tags") "")
+          (gethash "blocks" data) (map 'vector #'block-data (blocks note)))
+    data))
+
+(defun sections (notes)
+  (let ((folders (remove-duplicates
+                  (loop for n in notes for path = (property n "collection") when path collect path)
+                  :test #'string-equal)))
+    (append
+     (list (cons "all" (stable-sort (copy-list notes)
+                                    (lambda (a b) (and (property a "pin") (not (property b "pin"))))))
+           (cons "today" (day-events notes (today)))
+           (cons "agenda" (hypomnema::scheduled-events notes))
+           (cons "lists" (loop for n in notes when (plusp (nth-value 1 (progress n))) collect n))
+           (cons "favorites" (library-filter notes ":favorites"))
+           (cons "journal" (library-filter notes ":journal")))
+     (loop for path in (sort folders #'string-lessp) for key = (concatenate 'string "@" path)
+           collect (cons key (library-filter notes key))))))
+
+(defun workspace (notes request)
+  (let* ((groups (sections notes))
+         (group (or (assoc (gethash "section" request) groups :test #'equal) (first groups)))
+         (query (gethash "query" request ""))
+         (matches (if (equal query "") (cdr group)
+                      (loop for n in (cdr group)
+                            when (some (lambda (s) (and s (search query s :test #'char-equal)))
+                                       (list (title n) (source n) (property n "tags") (property n "collection")))
+                              collect n)))
+         (selected (or (find (gethash "id" request) matches :key #'id) (first matches))))
+    (object "section" (car group) "query" query
+            "sections" (map 'vector (lambda (g) (object "key" (car g) "count" (length (cdr g)))) groups)
+            "notes" (map 'vector #'summary matches)
+            "note" (if selected (detail selected) (object)))))
+
+(defun mutate (book notes request op)
+  (flet ((arg (name) (gethash name request)))
+    (cond ((equal op "create") (create-note book (arg "title") :text (arg "source")))
+          ((equal op "journal") (daily-note book))
+          (t
+           (let ((note (find (arg "id") notes :key #'id)))
+             ;; The UI's snapshot may predate our cache. The writer separately
+             ;; checks the persisted revision inside the transaction.
+             (unless (and note (eql (revision note) (arg "revision"))) (error 'stale-edit))
+             (cond ((equal op "save") (save-source book note (arg "title") (arg "source")))
+                   ((equal op "check")
+                    (toggle-item book note (find (arg "block") (blocks note) :key #'id)))
+                   ((member op '("favorite" "pin") :test #'equal) (toggle-flag book note op))
+                   (t (error "Unknown operation."))))))))
+
+(defun preview (request)
+  (let* ((rows (loop for text in (hypomnema::lines (gethash "source" request)) for i from 1
+                     collect (list (- i) text)))
+         (blocks (hypomnema::classify-lines rows))
+         (items (remove-if-not (lambda (b) (typep b 'check-item)) blocks)))
+    (object "title" (gethash "title" request) "id" -1
+            "done" (count-if #'checked-p items) "total" (length items)
+            "blocks" (map 'vector #'block-data blocks))))
+
+(defun call-with-draft (book function)
+  ;; A lock belongs to a window, not a document. Prefer an abandoned
+  ;; draft over an empty slot, even if its window was not the first one.
+  (flet ((path (n) (format nil "~A.desktop-~D.draft" (notebook-path book) n))
+         (lock (path) (concatenate 'string path ".lock")))
+    (loop for recover in '(t nil) do
+      (loop for n from 0 for file = (path n) for guard = (lock file)
+            until (and recover (not (probe-file guard)))
+            when (or (not recover) (probe-file file)) do
+              (with-open-file (stream guard :direction :output :if-exists :append :if-does-not-exist :create)
+                (when (zerop (hypomnema::file-lock (sb-sys:fd-stream-fd stream) 6))
+                  (return-from call-with-draft (funcall function file))))))))
+
+(defun checkpoint (book draft request)
+  (handler-case
+      (progn
+        (if (gethash "source" request)
+            (write-private book draft (json request))
+            (uiop:delete-file-if-exists draft))
+        (object "checkpoint" "ok"))
+    (error () (object "checkpoint" "failed"))))
+
+(defun serve-window (book draft)
+  ;; One private child per window. Only JSON records go to the parent pipe.
+  (let ((out *standard-output*) (*standard-output* *error-output*) notes (initial t))
+    (flet ((dispatch (request)
+             (let ((op (gethash "op" request)))
+               (cond ((equal op "checkpoint") (return-from dispatch (checkpoint book draft request)))
+                     ((equal op "preview") (return-from dispatch (object "preview" (preview request))))
+                     ((equal op "refresh") (setf notes (documents book)))
+                     ((equal op "browse"))
+                     (t
+                      (let ((saved (mutate book notes request op)))
+                        (setf notes (cons saved (remove (id saved) notes :key #'id))
+                              (gethash "id" request) (id saved))
+                        (when (member op '("save" "create" "journal") :test #'equal)
+                          (setf (gethash "section" request) "all" (gethash "query" request) "")))))
+               (let ((data (workspace notes request)))
+                 (setf (gethash "path" data) (namestring (notebook-path book)))
+                 (when initial
+                   (when (probe-file draft)
+                     (setf (gethash "recovery" data) (yason:parse (read-private book draft))))
+                   (setf initial nil))
+                 data))))
+      (loop for line = (read-line *standard-input* nil) while line do
+        (write-line (handler-case (json (dispatch (yason:parse line)))
+                      (stale-edit () (json (object "error" "stale")))
+                      (error () (json (object "error" "notebook"))))
+                    out)
+        (finish-output out)))))
+
+(defun serve (book)
+  (call-with-draft book (lambda (draft) (serve-window book draft))))

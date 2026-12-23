@@ -1,0 +1,48 @@
+import QtQuick
+import QtQuick.Shapes
+
+Item {
+    id: glyph
+    required property string name
+    property color ink: "white"
+    property int size: 19
+    implicitWidth: size
+    implicitHeight: size
+    readonly property var paths: ({
+        link: "M10 14L14 10 M8 10L5 13A4.3 4.3 0 0 0 11 19L14 16 M10 8L13 5A4.3 4.3 0 0 1 19 11L16 14",
+        down: "M6 9L12 15L18 9",
+        right: "M9 6L15 12L9 18",
+        all: "M5 3H19V21H5Z M9 3V21 M12 8H16 M12 12H15",
+        today: "M16 12A4 4 0 1 1 8 12A4 4 0 1 1 16 12 M12 2V4 M12 20V22 M2 12H4 M20 12H22 M5 5L6 6 M18 18L19 19 M5 19L6 18 M18 6L19 5",
+        moon: "M20 15A9 9 0 0 1 9 4A9 9 0 1 0 20 15Z",
+        agenda: "M3 5H21V21H3Z M3 10H21 M7 3V7 M17 3V7 M7 14H9 M12 14H14 M7 17H9",
+        lists: "M3 6L5 8L8 4 M11 6H21 M3 13L5 15L8 11 M11 13H21 M4 20H6 M11 20H21",
+        favorites: "M12 2L15 8.5L22 9.5L17 14.5L18 22L12 18L6 22L7 14.5L2 9.5L9 8.5Z",
+        journal: "M12 6Q7 3 2 5V19Q7 17 12 20Q17 17 22 19V5Q17 3 12 6V20",
+        folder: "M3 5H10L13 8H21V20H3Z",
+        pin: "M9 3H18L16 11L20 15H5L9 11Z M12 15V22",
+        plus: "M5 12H19 M12 5V19",
+        search: "M17 10A7 7 0 1 1 3 10A7 7 0 1 1 17 10 M15 15L21 21",
+        edit: "M4 16L17 3L21 7L8 20L4 21Z M14 6L18 10",
+        check: "M4 12L10 18L20 6",
+        panel: "M3 4H21V20H3Z M10 4V20",
+        lock: "M5 10H19V21H5Z M8 10V7A4 4 0 0 1 16 7V10",
+        help: "M22 12A10 10 0 1 1 2 12A10 10 0 1 1 22 12 M9 9A3 3 0 1 1 14 11L12 13V14 M12 17V17.5",
+        refresh: "M20 10A8 8 0 1 0 19 16 M20 4V10H14",
+        close: "M6 6L18 18 M6 18L18 6"
+    })
+    Shape {
+        width: 24; height: 24
+        scale: glyph.size / 24
+        transformOrigin: Item.TopLeft
+        preferredRendererType: Shape.CurveRenderer
+        ShapePath {
+            strokeColor: glyph.ink
+            fillColor: "transparent"
+            strokeWidth: 1.7
+            capStyle: ShapePath.RoundCap
+            joinStyle: ShapePath.RoundJoin
+            PathSvg { path: glyph.paths[glyph.name] || "" }
+        }
+    }
+}

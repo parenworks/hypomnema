@@ -1,0 +1,32 @@
+#+title: Hypomnema / Delivery order
+
+1. Delivered: offline notebook, CLI, stable blocks, Kairos history and
+   conflict detection.
+2. Terminal workspace, version 0.2:
+   - A: full source editor, line editing, folding, undo and draft recovery.
+   - B: command palette, collections, tags, journal, templates and links.
+   - C: monthly and weekly planning, reminders and calendar import/export.
+   - D: optional encryption, attachments, verified backup and fresh restores.
+   - Follow-up: exercise real NAS, notification and CalDAV integrations with
+     user-selected destinations. Extend calendar timezone and recurrence
+     support. Keep the original notebook until an encrypted copy is verified.
+3. Fluxion. First local client: responsive lists, notes, scheduling and
+   live updates with a per-run private link. Still to come: remote access
+   with identity-based authorization, mobile device testing and browser
+   draft recovery. No automatic remote access to personal notes.
+4. Native desktop foundation: Qt Quick presentation, private Common Lisp
+   process, launcher, library, search, reader, checklists, source editor
+   and revision conflict recovery. First local build available.
+   - 4B: inline formatting tools, unsaved preview, foldable sections and
+     crash recovery available. HTTP(S) links work across all clients.
+     Remaining: direct rich and outline editing, accessibility and input
+     method testing.
+   - 4C: tabs, split views, backlinks, wikilinks, palette and history.
+   - 4D: native calendar, scheduling, reminders and drag rescheduling.
+   - 4E: quick capture, desktop integration and workspace persistence.
+   - 4F: Common Lisp commands, views and extensions.
+5. Migration. Dry-run Obsidian and Notion imports on copies. Account for every
+   file, unresolved link, attachment and unsupported property. Verify encrypted
+   backup, restore and re-export before retiring either service.
+6. Optional adapters. Link Mnemosyne projects and decisions, reviewed
+   Caline excerpts and Sextant locations without copying private data by default.

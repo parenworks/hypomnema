@@ -1,0 +1,17 @@
+#!/bin/sh
+set -eu
+umask 077
+cd "$(dirname "$(readlink -f "$0")")/.."
+mkdir -p build
+tmp=$(mktemp -d build/.image.XXXXXXXX)
+trap 'rm -f "$tmp/hypo"; rmdir "$tmp"' EXIT
+
+# Build in a fresh process, without the user's REPL, notebook or CLI input.
+unset HYPO_DB
+sbcl --noinform --no-sysinit --no-userinit --non-interactive \
+    --eval '(require :asdf)' --load "${QUICKLISP_SETUP:-$HOME/quicklisp/setup.lisp}" \
+    --load bin/start.lisp --eval '(build-hypo (first (uiop:command-line-arguments)))' \
+    --end-toplevel-options "$tmp/hypo" </dev/null
+chmod 700 "$tmp/hypo"
+"$tmp/hypo" help >/dev/null
+mv -f "$tmp/hypo" build/hypo

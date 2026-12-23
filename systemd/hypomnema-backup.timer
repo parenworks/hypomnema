@@ -1,0 +1,9 @@
+[Unit]
+Description=Daily encrypted Hypomnema backup
+
+[Timer]
+OnCalendar=*-*-* 19:15:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

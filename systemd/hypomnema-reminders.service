@@ -1,0 +1,9 @@
+[Unit]
+Description=Deliver due Hypomnema reminders
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/hypo reminders notify
+EnvironmentFile=-%h/.config/hypomnema/service.env
+UMask=0077
+NoNewPrivileges=yes

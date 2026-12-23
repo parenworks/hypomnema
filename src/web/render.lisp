@@ -1,0 +1,339 @@
+(in-package #:hypomnema.web)
+
+(defparameter *sections*
+  '(("All notes" :notes) ("Today" :sun) ("Calendar" :calendar) ("Agenda" :agenda)
+    ("Checklists" :list) ("Favorites" :star) ("Journal" :journal)))
+
+(defun icon (name)
+  (let ((path (ecase name
+                (:notes "M5 3h14v18H5z M8 3v18 M11 8h5 M11 12h4")
+                (:sun "M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1")
+                (:moon "M20.8 14A9 9 0 0 1 10 3.2 9 9 0 1 0 20.8 14Z")
+                (:calendar "M3 6h18v15H3zM3 10h18M7 3v5m10-5v5M7 14h2m3 0h2m-7 3h2")
+                (:agenda "M4 4h16v16H4zM8 8h1m3 0h5M8 12h1m3 0h5M8 16h1m3 0h5")
+                (:prev "M15 5l-7 7 7 7")
+                (:next "M9 5l7 7-7 7")
+                (:event "M3 5h18v16H3zM3 9h18M7 3v4m10-4v4M12 12v6M9 15h6")
+                (:list "M3 6l2 2 3-4m3 2h10M3 13l2 2 3-4m3 2h10M4 20h2m5 0h10")
+                (:star "M12 2l3 6.5 7 1-5 5 1 7-6-3.5-6 3.5 1-7-5-5 7-1z")
+                (:journal "M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14")
+                (:folder "M2 5h8l2 3h10v12H2z")
+                (:pin "M9 3h9l-1 7 3 4H6l3-4zM13 14v7")
+                (:plus "M12 5v14M5 12h14")
+                (:search "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6")
+                (:edit "M4 16L17 3l4 4L8 20l-5 1zM14 6l4 4")
+                (:back "M10 5l-7 7 7 7M3 12h18")
+                (:check "M5 12l5 5L20 6")
+                (:lock "M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3"))))
+    (format nil "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='~A'/></svg>" path)))
+
+(defun appearance ()
+  (spinneret:with-html-string
+    (:div :class "appearance" :role "group" :aria-label "Appearance"
+     (:button :type "button" :data-theme-choice "light" :aria-label "Light mode" :title "Light mode"
+       (:raw (icon :sun)))
+     (:button :type "button" :data-theme-choice "dark" :aria-label "Dark mode" :title "Dark mode"
+       (:raw (icon :moon))))))
+
+(defun sidebar (view)
+  (let ((folders (sort (remove-duplicates
+                        (loop for n in (view-notes view) for path = (property n "collection")
+                              when path collect path) :test #'equal) #'string-lessp)))
+    (spinneret:with-html-string
+      (:aside
+       (:div :class "brand" (:img :src "/mark.svg" :alt "" :width 34 :height 30) "Hypomnema")
+       (:div :class "create-actions"
+        (:button :class "primary create" :data-on-click "/act" :data-param-op "new"
+          (:raw (icon :plus)) "New note")
+        (:button :class "new-event" :data-on-click "/act" :data-param-op "event"
+          (:raw (icon :event)) "New event"))
+       (:nav :aria-label "Library"
+        (:h2 "Workspace")
+        (loop for (name glyph) in *sections* do
+          (:button :class (when (equal name (view-section view)) "active")
+                   :data-on-click "/act" :data-param-op "section" :data-param-arg name
+            (:raw (icon glyph)) name
+            (unless (equal name "Calendar") (:small (length (section-notes view name))))))
+        (when folders
+          (:h2 "Collections")
+          (loop for name in folders for key = (concatenate 'string "@" name) do
+            (:button :class (when (equal key (view-section view)) "active")
+                     :data-on-click "/act" :data-param-op "section" :data-param-arg key
+              (:raw (icon :folder)) name))))
+       (:footer (:raw (icon :lock)) "Private notebook")))))
+
+(defun note-preview (note)
+  (let* ((first (find-if (lambda (s) (plusp (length s))) (blocks note) :key #'source))
+         (text (typecase first
+                 (heading (subseq (source first) (1+ (depth first))))
+                 (check-item (subseq (source first) (+ 2 (hypomnema::marker first))))
+                 (text-block (source first))
+                 (t "Empty note"))))
+    (subseq text 0 (min 100 (length text)))))
+
+(defun reminder-label (lead)
+  (if (zerop (parse-integer lead)) "Reminder at start"
+      (format nil "Reminder ~A min before" lead)))
+
+(defun directory-html (view notes selected)
+  (let ((section (view-section view)))
+    (spinneret:with-html-string
+      (:section :class "directory" :aria-label "Notes"
+       (:header
+        (:div :class "directory-title"
+         (:h1 (string-left-trim "@" section))
+         (:raw (appearance)))
+        (:label :class "search" (:raw (icon :search))
+         (:input :type "search" :aria-label "Search notes" :placeholder "Search notes"
+                 :maxlength 120 :value (view-query view) :data-on-input "/act" :data-debounce 150
+                 :data-param-op "search" :data-param-arg section)
+         (:kbd "/"))
+        (when (equal section "Journal")
+          (:button :class "plain" :data-on-click "/act" :data-param-op "daily" "Open today's journal")))
+       (:div :class "entries"
+        (unless notes (:p :class "muted" "No matching notes."))
+        (dolist (note notes)
+          (:button :class (if (eq selected note) "entry current" "entry")
+                   :data-on-click "/act" :data-param-op "open" :data-param-arg (id note)
+            (:strong (when (property note "pin") (:raw (icon :pin))) (title note))
+            (:span
+             (if (scheduled note)
+                 (let ((lead (property note "reminder")))
+                   (format nil "~A~@[ / ~A~]" (or (hypomnema::event-range note) "All day")
+                           (when lead (reminder-label lead))))
+                 (note-preview note)))
+            (when (or (checklist-p note) (scheduled note) (property note "favorite"))
+              (:small
+               (multiple-value-bind (done total) (progress note)
+                 (when (plusp total) (:raw (icon :list)) (format nil "~D/~D" done total)))
+               (when (scheduled note) (:raw (icon :calendar)) (scheduled note))
+               (when (property note "favorite") (:raw (icon :star))))))))))))
+
+(defun tool (note op label glyph &optional active)
+  (spinneret:with-html-string
+    (:button :type "button" :class (if active "tool marked" "tool") :aria-label label :title label
+             :data-on-click "/act" :data-param-op op :data-param-id (id note) :data-param-rev (revision note)
+      (:raw (icon glyph)) (when (equal op "edit") "Edit"))))
+
+(defgeneric block-html (block note))
+
+(defmethod block-html :around ((block text-block) note)
+  (let ((*print-pretty* nil)) (call-next-method)))
+
+(defun inline-html (block)
+  (let ((spinneret:*suppress-inserted-spaces* t) (*print-pretty* nil))
+    (with-output-to-string (out)
+      (loop for run in (inline-runs block) for text = (run-text run) do
+        (write-string
+         (ecase (run-kind run)
+           (:link (spinneret:with-html-string
+                    (:a :href (run-url run) :title (run-url run) :target "_blank"
+                        :rel "noopener noreferrer" :referrerpolicy "no-referrer" text)))
+           (:bold (spinneret:with-html-string (:strong text)))
+           (:italic (spinneret:with-html-string (:em text)))
+           (:strike (spinneret:with-html-string (:s text)))
+           (:code (spinneret:with-html-string (:code text)))
+           (:plain (spinneret:with-html-string (:span text))))
+         out)))))
+
+(defmethod block-html ((block text-block) note)
+  (declare (ignore note))
+  (spinneret:with-html-string (:div :class "line" (:raw (inline-html block)))))
+
+(defmethod block-html ((block heading) note)
+  (declare (ignore note))
+  (spinneret:with-html-string
+    (:h3 :class (when (> (depth block) 1) "sub") (:raw (inline-html block)))))
+
+(defmethod block-html ((block check-item) note)
+  (let ((done (checked-p block)))
+    (spinneret:with-html-string
+      (:div :class (if done "task checked" "task")
+       (:button :class "item" :role "checkbox" :aria-label (block-content block)
+               :aria-checked (if done "true" "false")
+               :data-on-click "/act" :data-param-op "toggle" :data-param-arg (id block)
+               :data-param-id (id note) :data-param-rev (revision note)
+        (:span (when done (:raw (icon :check)))))
+       (:div :class "task-label" (:raw (inline-html block)))))))
+
+(defun schedule-label (note)
+  (let ((lead (property note "reminder")))
+    (format nil "~A~@[ at ~A~]~@[ / ~A~]~@[ / due ~A~]~@[ / ~A~]~@[ / ~A~]"
+            (scheduled note) (hypomnema::event-range note) (property note "repeat") (property note "deadline")
+            (when lead (reminder-label lead)) (property note "calendar"))))
+
+(defun word-count (note)
+  (loop for b in (blocks note)
+        for start = (typecase b
+                      (heading (1+ (depth b)))
+                      (check-item (+ 2 (hypomnema::marker b)))
+                      (t 0))
+        sum (cl-ppcre:count-matches "\\S+" (source b) :start start)))
+
+(defun note-heading (note)
+  (multiple-value-bind (done total) (progress note)
+    (let ((kind (cond ((property note "journal") "Journal entry")
+                      ((plusp total) "Checklist")
+                      ((scheduled note) "Event")
+                      (t "Note"))))
+      (spinneret:with-html-string
+        (:header :class "note-heading"
+         (:div :class "heading-copy"
+          (:div :class "eyebrow" kind)
+          (:h1 (title note))
+          (:div :class "metadata"
+           (:span (format nil "Revision ~D" (revision note)))
+           (unless (plusp total)
+             (:span (format nil "~D word~:P" (word-count note))))
+           (when (property note "tags") (:span (property note "tags"))))
+          (when (plusp total)
+            (:div :class "progress"
+             (:progress :value done :max total :aria-label "Checklist progress")
+             (format nil "~D of ~D complete" done total))))
+         (:img :class "threads" :src "/threads.webp" :width 1200 :height 720 :alt "")
+         (when (scheduled note)
+           (:button :class "schedule-link" :data-on-click "/act" :data-param-op "schedule"
+                    :data-param-id (id note) :data-param-rev (revision note)
+             (:raw (icon :calendar)) (schedule-label note))))))))
+
+(defun reading-pane (note calendar)
+  (spinneret:with-html-string
+    (:article :id (format nil "reading-~D" (id note))
+     (:header :class "toolbar"
+      (:button :class "back" :aria-label (if calendar "Back to calendar" "Back to notes")
+               :data-on-click "/act" :data-param-op "back"
+        (:raw (icon :back)) (when calendar (:span "Calendar")))
+      (:span :class "category" (or (property note "collection") "Notebook"))
+      (:raw (appearance))
+      (:raw (tool note "favorite" "Favorite" :star (property note "favorite")))
+      (:raw (tool note "pin" "Pin" :pin (property note "pin")))
+      (:raw (tool note "schedule" "Schedule" :calendar (scheduled note)))
+      (:raw (tool note "edit" "Edit" :edit)))
+     (:div :class "paper"
+      (:div :class "writing"
+       (:raw (note-heading note))
+       (dolist (block (blocks note)) (:raw (block-html block note)))
+       (:form :class "append" :data-on-submit "/act" :data-form-only "true" :data-param-op "append"
+              :id (format nil "add-~D-~D" (id note) (revision note))
+              :data-param-id (id note) :data-param-rev (revision note)
+        (:input :name "item" :type "text" :required t :maxlength 1000 :aria-label "Checklist item"
+                :placeholder "Add a checklist item")
+        (:button :aria-label "Add item" (:raw (icon :plus)))))))))
+
+(defun calendar-fields (view note)
+  (let* ((options (calendar-options view))
+         (name (if note (property note "calendar") (and (calendar-p view) (view-calendar-filter view))))
+         (colour (or (cdr (assoc name options :test #'equal)) "mint")))
+    (spinneret:with-html-string
+      (:label "Calendar"
+       (:input :name "calendar" :type "text" :list "calendars" :maxlength 80 :autocomplete "off"
+               :placeholder "Choose or type a name" :value (or name ""))
+       (:datalist :id "calendars"
+        (loop for (title . shade) in options do
+          (:option :value title :data-colour shade (string-capitalize shade)))))
+      (:label "Calendar colour"
+       (:span :class "colour-picker" :data-colour colour
+        (:select :name "colour"
+         (dolist (shade *colours*)
+           (:option :value shade :selected (equal shade colour) (string-capitalize shade))))))
+      (:p :class "full calendar-hint" "Name a new calendar to choose its colour, or reuse an existing one."))))
+
+(defun schedule-fields (note view)
+  (flet ((value (name) (or (and note (property note name)) "")))
+    (spinneret:with-html-string
+      (:div :class "schedule-form"
+       (:div :class "eyebrow" "Calendar")
+       (:h1 (if note "Schedule" "New event"))
+       (when note (:p (title note)))
+       (:div :class "fields"
+        (unless note
+          (:label :class "full" "Event title"
+           (:input :type "text" :name "title" :placeholder "What's happening?"
+                   :required t :maxlength 300 :pattern ".*\\S.*" :data-fluxion-draft "event-title")))
+        (:label "Date"
+         (:input :name "date" :type "date" :required (null note) :min "1900-01-01" :max "9999-12-31"
+                 :value (cond (note (or (scheduled note) ""))
+                              ((calendar-p view) (calendar-date view)) (t (today)))))
+        (:label "Time (optional)"
+         (:input :name "time" :type "time" :value (or (view-event-time view) (value "time"))))
+        (:label "Duration (minutes)"
+         (:input :name "duration" :type "number" :min 1 :inputmode "numeric" :placeholder "No end time"
+                 :value (or (and note (property note "time") (hypomnema::event-duration note)) "")))
+        (:output :class "end-preview" :aria-live "polite")
+        (:raw (calendar-fields view note))
+        (:div :class "full reminder"
+         (:label "Reminder (minutes before)"
+          (:input :name "lead" :type "number" :min 0 :max 10080 :inputmode "numeric"
+                  :placeholder "None" :value (value "reminder")))
+         (:div :class "presets" :role "group" :aria-label "Reminder presets"
+          (loop for (minutes label) in '(("" "None") ("0" "At start") ("15" "15 min")
+                                          ("30" "30 min") ("60" "1 hour") ("1440" "1 day"))
+                do (:button :type "button" :data-minutes minutes label)))
+         (:output :class "alarm-preview" :aria-live "polite"))
+        (:label "Repeat"
+         (:select :name "repeat"
+          (dolist (choice '("" "daily" "weekly" "monthly" "yearly"))
+            (:option :value choice :selected (equal choice (value "repeat"))
+              (if (equal choice "") "Never" (string-capitalize choice))))))
+        (:label "Deadline (optional)"
+         (:input :name "deadline" :type "date" :min "1900-01-01" :max "9999-12-31"
+                 :value (value "deadline"))))
+       (:p :class "muted" "Leave the time blank for an all-day event. All-day reminders count back from 09:00 local time."
+        (when note " Clear all fields to remove the schedule."))))))
+
+(defun form-html (view)
+  (let* ((note (view-original view)) (serial (view-form-id view)) (copy (view-conflict view))
+         (schedule (member (view-editor view) '(:schedule :event))))
+    (spinneret:with-html-string
+      (:form :class "editor" :id (format nil "editor-~D" serial)
+             :data-on-submit "/act" :data-form-only "true" :data-param-arg serial
+             :data-param-op (if copy "copy" "save")
+       (:header :class "toolbar"
+        (:button :type "button" :data-on-click "/act" :data-param-op "cancel"
+                 :data-param-arg serial (:raw (icon :back)) "Cancel")
+        (:span :class "category")
+        (:raw (appearance))
+        (unless (and schedule copy)
+          (:button :class "primary" :type "submit"
+            (cond (copy "Save as copy") ((eq (view-editor view) :event) "Create event") (t "Save")))))
+       (:div :class "writing"
+        (if schedule (:raw (schedule-fields note view))
+            (progn
+              (:input :class "title" :type "text" :name "title" :required t :maxlength 300
+                      :value (if note (title note) "") :placeholder "Untitled note" :aria-label "Title"
+                      :data-fluxion-draft (format nil "title-~D" serial))
+              (:div :class "inline-tools" :role "group" :aria-label "Inline formatting"
+               (:button :type "button" :data-mark "*" :title "Bold" (:strong "B"))
+               (:button :type "button" :data-mark "/" :title "Italic" (:em "I"))
+               (:button :type "button" :data-mark "=" :title "Code" "Code")
+               (:button :type "button" :data-mark "link" :title "Insert web link (Ctrl+K)" "Insert link"))
+              (:textarea :name "body" :aria-label "Note source" :maxlength 200000
+                         :placeholder "Start writing. Use * for a heading and - [ ] for a task."
+                         :data-fluxion-draft (format nil "source-~D" serial)
+                ;; HTML drops the first newline immediately after <textarea>.
+                (if note (format nil "~%~A" (source note)) "")))))))))
+
+(defmethod fx:render ((component workspace))
+  (let* ((view (fx:cell-value (state component))) (notes (matching-notes view))
+         (note (selected-note view notes)) (editing (view-editor view))
+         (calendar (calendar-p view)) (reading (and note (view-reading view))))
+    (spinneret:with-html-string
+      (:div :id "workspace" :data-calendar (when calendar "true")
+            :class (cond (editing "editing") (reading "reading"))
+       (:raw (sidebar view))
+       (unless calendar (:raw (directory-html view notes note)))
+       (:main
+        (:div :role "status" :class (if (view-notice view) "notice" "silent") (or (view-notice view) ""))
+        (cond (editing (:raw (form-html view)))
+              ((and calendar (not reading)) (:raw (calendar-html view)))
+              (note (:raw (reading-pane note calendar)))
+              (t (:section :class "empty"
+                  (:img :class "threads" :src "/threads.webp" :width 1200 :height 720 :alt "")
+                  (:h1 (if (view-notes view) "Nothing here yet" "Your notebook"))
+                  (:p (if (view-notes view) "Choose another view or start a new note."
+                          "A place for your writing, lists and plans."))
+                  (if (member (view-section view) '("Today" "Agenda") :test #'equal)
+                      (:button :class "primary" :data-on-click "/act" :data-param-op "event"
+                        (:raw (icon :event)) "New event")
+                      (:button :class "primary" :data-on-click "/act" :data-param-op "new"
+                        (:raw (icon :plus)) "New note"))))))))))

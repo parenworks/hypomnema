@@ -1,0 +1,60 @@
+#pragma once
+
+#include <QFileSystemWatcher>
+#include <QJsonObject>
+#include <QProcess>
+#include <QQuickTextDocument>
+#include <QTimer>
+#include <QVariantMap>
+
+class Backend : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(QVariantMap state READ state NOTIFY changed)
+    Q_PROPERTY(bool busy READ busy NOTIFY changed)
+    Q_PROPERTY(bool editing READ editing NOTIFY changed)
+    Q_PROPERTY(bool conflict READ conflict NOTIFY changed)
+    Q_PROPERTY(QString error READ error NOTIFY changed)
+
+public:
+    explicit Backend(const QString &database = {});
+    QVariantMap state() const { return m_state; }
+    bool busy() const { return !m_pending.isEmpty(); }
+    bool editing() const { return m_editing; }
+    bool conflict() const { return m_conflict; }
+    QString error() const { return m_error; }
+    Q_INVOKABLE void browse(const QString &section, const QString &query, qint64 id = 0);
+    Q_INVOKABLE void refresh();
+    Q_INVOKABLE void action(const QString &op, qint64 block = 0);
+    Q_INVOKABLE void edit(bool create, QQuickTextDocument *document);
+    Q_INVOKABLE void cancel();
+    Q_INVOKABLE void checkpoint(const QString &title, const QString &text, bool dirty);
+    Q_INVOKABLE void preview(const QString &title, const QString &text);
+    Q_INVOKABLE void save(const QString &title, QQuickTextDocument *document);
+    Q_INVOKABLE QString raw(QQuickTextDocument *document) const;
+    Q_INVOKABLE bool webAddress(const QString &address) const;
+    Q_INVOKABLE void openLink(const QString &address);
+    Q_INVOKABLE void replaceSelection(QQuickTextDocument *document, int start, int end, const QString &text);
+    void shutdown();
+
+signals:
+    void changed();
+    void recovered(const QString &title, const QString &source);
+    void previewReady(const QVariantMap &document);
+    void checkpointed();
+    void stopped();
+
+private:
+    void send(QJsonObject message);
+    void clearDraft();
+    void receive();
+    void disconnected();
+    QJsonObject selection() const;
+    QProcess m_process;
+    QFileSystemWatcher m_watcher;
+    QTimer m_reload;
+    QVariantMap m_state;
+    QString m_pending, m_error;
+    QJsonObject m_nextBrowse;
+    bool m_editing = false, m_new = false, m_conflict = false, m_stopping = false;
+    bool m_crlf = false;
+};

@@ -1,0 +1,247 @@
+#include "backend.h"
+
+#include <QCoreApplication>
+#include <QDesktopServices>
+#include <QFileInfo>
+#include <QJsonDocument>
+#include <QTextCursor>
+#include <QTextDocument>
+#include <QUrl>
+
+bool Backend::webAddress(const QString &address) const {
+    const QUrl url(address, QUrl::StrictMode);
+    return url.isValid() && !url.host().isEmpty() && url.userInfo().isEmpty() && url.port(-1) != 0
+        && !address.contains('[') && !address.contains(']')
+        && (url.scheme() == "https" || url.scheme() == "http");
+}
+
+void Backend::openLink(const QString &address) {
+    if (!webAddress(address) || !QDesktopServices::openUrl(QUrl(address, QUrl::StrictMode))) {
+        m_error = tr("Could not open this web address.");
+        emit changed();
+    }
+}
+
+void Backend::replaceSelection(QQuickTextDocument *document, int start, int end, const QString &text) {
+    if (!document || !m_editing || busy())
+        return;
+    QTextCursor cursor(document->textDocument());
+    cursor.setPosition(start);
+    cursor.setPosition(end, QTextCursor::KeepAnchor);
+    cursor.insertText(text);
+}
+
+Backend::Backend(const QString &database) {
+    const QString dir = QCoreApplication::applicationDirPath();
+    QString launcher = dir + "/hypo";
+    if (!QFileInfo::exists(launcher))
+        launcher = dir + "/../../bin/hypo";
+    if (!database.isEmpty()) {
+        auto env = QProcessEnvironment::systemEnvironment();
+        env.insert("HYPO_DB", database);
+        env.remove("HYPO_KEY_FILE");
+        m_process.setProcessEnvironment(env);
+    }
+    m_reload.setSingleShot(true);
+    m_reload.setInterval(180);
+    connect(&m_watcher, &QFileSystemWatcher::fileChanged, this, [this] { m_reload.start(); });
+    connect(&m_reload, &QTimer::timeout, this, &Backend::refresh);
+    connect(&m_process, &QProcess::readyReadStandardOutput, this, &Backend::receive);
+    connect(&m_process, &QProcess::readyReadStandardError, this, [this] { m_process.readAllStandardError(); });
+    connect(&m_process, &QProcess::finished, this, &Backend::disconnected);
+    connect(&m_process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart)
+            disconnected();
+    });
+    m_process.start(launcher, {"desktop-stdio"});
+    refresh();
+}
+
+void Backend::shutdown() {
+    m_stopping = true;
+    m_reload.stop();
+    if (m_process.state() == QProcess::NotRunning)
+        emit stopped();
+    else
+        m_process.closeWriteChannel();
+}
+
+void Backend::disconnected() {
+    if (m_stopping) {
+        emit stopped();
+        return;
+    }
+    m_error = tr("Notebook process stopped. Check the installation and notebook key, then reopen Hypomnema.");
+    m_pending.clear();
+    emit changed();
+}
+
+QJsonObject Backend::selection() const {
+    const auto note = m_state.value("note").toMap();
+    return {{"section", m_state.value("section", "all").toString()},
+            {"query", m_state.value("query").toString()},
+            {"id", note.value("id").toLongLong()}, {"revision", note.value("revision").toLongLong()}};
+}
+
+void Backend::send(QJsonObject message) {
+    if (m_stopping || busy() || m_process.state() == QProcess::NotRunning)
+        return;
+    m_pending = message.value("op").toString();
+    m_error.clear();
+    m_process.write(QJsonDocument(message).toJson(QJsonDocument::Compact) + '\n');
+    emit changed();
+}
+
+void Backend::receive() {
+    while (m_process.canReadLine()) {
+        const auto data = QJsonDocument::fromJson(m_process.readLine()).object();
+        // Draft acknowledgements are ordered with saves but do not lock
+        // the editor or consume the reply to an interactive command.
+        if (data.contains("checkpoint")) {
+            if (data.value("checkpoint") == "ok")
+                emit checkpointed();
+            else {
+                m_error = tr("Cannot update the recovery file. Save your work before closing.");
+                emit changed();
+            }
+            continue;
+        }
+        const auto op = m_pending;
+        m_pending.clear();
+        if (data.contains("preview")) {
+            emit previewReady(data.value("preview").toObject().toVariantMap());
+        } else if (data.value("error") == "stale") {
+            m_conflict = m_editing;
+            m_error = m_editing ? tr("Changed elsewhere. Your draft is intact. Save a copy or cancel to reload.")
+                                : tr("Changed elsewhere. Refresh before trying again.");
+        } else if (!data.contains("notes")) {
+            m_error = tr("Could not complete the request. Check the notebook and refresh before retrying.");
+        } else {
+            m_state = data.toVariantMap();
+            const QString path = data.value("path").toString();
+            if (!m_watcher.files().contains(path))
+                m_watcher.addPath(path);
+            if (op == "save" || op == "create") {
+                clearDraft();
+                m_editing = m_conflict = false;
+            }
+            if (data.contains("recovery")) {
+                const auto draft = m_state.take("recovery").toMap();
+                m_editing = m_new = true;
+                m_crlf = draft.value("crlf").toBool();
+                m_nextBrowse = {};
+                emit changed();
+                emit recovered(draft.value("title").toString(), draft.value("source").toString());
+                continue;
+            }
+        }
+        if (!m_nextBrowse.isEmpty()) {
+            const auto next = m_nextBrowse;
+            m_nextBrowse = {};
+            send(next);
+        } else {
+            emit changed();
+        }
+    }
+}
+
+void Backend::browse(const QString &section, const QString &query, qint64 id) {
+    if (m_editing)
+        return;
+    QJsonObject message{{"op", "browse"}, {"section", section}, {"query", query}, {"id", id}};
+    if (busy())
+        m_nextBrowse = message;
+    else
+        send(message);
+}
+
+void Backend::refresh() {
+    if (m_editing || m_stopping)
+        return;
+    if (busy()) {
+        m_reload.start();
+        return;
+    }
+    auto message = selection();
+    message.insert("op", "refresh");
+    send(message);
+}
+
+void Backend::action(const QString &op, qint64 block) {
+    if (m_editing)
+        return;
+    auto message = selection();
+    message.insert("op", op);
+    message.insert("block", block);
+    send(message);
+}
+
+void Backend::edit(bool create, QQuickTextDocument *document) {
+    if (m_editing || busy() || m_state.isEmpty())
+        return;
+    // Qt normalises paragraph boundaries on load. Never silently rewrite a
+    // document with mixed line endings or unsupported separators.
+    const QString saved = create ? QString() : m_state.value("note").toMap().value("source").toString();
+    auto loaded = raw(document);
+    m_crlf = saved.contains("\r\n");
+    if (m_crlf)
+        loaded.replace("\n", "\r\n");
+    if (loaded != saved) {
+        m_error = tr("These line endings cannot be edited losslessly. Use the terminal editor.");
+        emit changed();
+        return;
+    }
+    m_new = create;
+    m_editing = true;
+    m_error.clear();
+    emit changed();
+}
+
+void Backend::cancel() {
+    if (busy() || !m_editing)
+        return;
+    clearDraft();
+    m_editing = m_conflict = false;
+    emit changed();
+    refresh();
+}
+
+void Backend::clearDraft() {
+    if (m_process.state() == QProcess::Running)
+        m_process.write("{\"op\":\"checkpoint\"}\n");
+}
+
+void Backend::checkpoint(const QString &title, const QString &text, bool dirty) {
+    if (!m_editing || m_stopping || m_process.state() != QProcess::Running)
+        return;
+    if (!dirty) {
+        clearDraft();
+        return;
+    }
+    const QJsonObject data{{"op", "checkpoint"}, {"title", title}, {"source", text}, {"crlf", int(m_crlf)}};
+    m_process.write(QJsonDocument(data).toJson(QJsonDocument::Compact) + '\n');
+}
+
+void Backend::preview(const QString &title, const QString &text) {
+    if (m_editing)
+        send({{"op", "preview"}, {"title", title}, {"source", text}});
+}
+
+QString Backend::raw(QQuickTextDocument *document) const {
+    if (!document || !document->textDocument())
+        return {};
+    return document->textDocument()->toRawText().replace(QChar::ParagraphSeparator, '\n');
+}
+
+void Backend::save(const QString &title, QQuickTextDocument *document) {
+    if (!m_editing || busy() || !document || title.trimmed().isEmpty())
+        return;
+    auto message = selection();
+    message.insert("op", m_new || m_conflict ? "create" : "save");
+    message.insert("title", title);
+    auto source = raw(document);
+    if (m_crlf)
+        source.replace("\n", "\r\n");
+    message.insert("source", source);
+    send(message);
+}

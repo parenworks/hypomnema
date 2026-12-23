@@ -1,0 +1,170 @@
+(in-package #:hypomnema)
+
+(defun schema ()
+  (kairos:defschema
+    (:note/title :db.type/string)
+    (:note/kind :db.type/string)
+    (:note/revision :db.type/integer)
+    (:note/previous :db.type/integer)
+    (:note/day :db.type/string)
+    (:line/note :db.type/ref)
+    (:line/ordinal :db.type/integer)
+    (:line/text :db.type/string)))
+
+(defmacro with-store ((writer view book) &body body)
+  `(let* ((,writer (kairos/checkpoint:make-transactor-with-checkpoint
+                    (notebook-path ,book) :schema (schema) :encryption-key (notebook-key ,book)))
+          (,view (tx:transactor-db ,writer)))
+     (unwind-protect (progn ,@body)
+       (kairos/storage/wal:wal-close (tx:transactor-wal ,writer)))))
+
+(defun at-basis (view basis)
+  (cond ((null basis) view)
+        ((<= 0 basis (tx:basis-tx-id view)) (tx:db-as-of view basis))
+        (t (error "No such notebook version: b~D." basis))))
+
+;; Linked properties have no line ordinal. Global settings use owner 0.
+(defun global-properties (view)
+  (loop for ref in (tx:view-lookup-value view :note/kind "properties/0")
+        for record = (tx:view-pull view (d:datom-e ref))
+        collect (list (getf record :note/title) (getf record :line/text) (d:datom-e ref))))
+
+(defun property (note name)
+  (second (assoc name (properties note) :test #'equal)))
+
+(defun property-changes (key old changes)
+  (loop for (name value) in changes for entry = (assoc name old :test #'equal)
+        unless (equal (second entry) value)
+          append (cond ((not value) (list (d:make-datom (third entry) :note/kind "retired")))
+                       (entry (list (d:make-datom (third entry) :line/text value)))
+                       (t (let ((target (gensym "PROPERTY")))
+                            (append (list (d:make-datom target :note/kind (if (eql key 0) "properties/0" "property"))
+                                          (d:make-datom target :note/title name)
+                                          (d:make-datom target :line/text value))
+                                    (unless (eql key 0) (list (d:make-datom target :line/note key)))))))))
+
+(defun materialize (view key)
+  (let* ((data (tx:view-pull view key))
+         (day (getf data :note/day)))
+    (unless (equal "document" (getf data :note/kind))
+      (error "No note #~D at this version." key))
+    (let ((rows nil) (props nil))
+      (loop for ref in (tx:view-lookup-value view :line/note key)
+            for eid = (d:datom-e ref) for line = (tx:view-pull view eid)
+            do (cond ((getf line :line/ordinal)
+                      (push (list eid (getf line :line/text) (getf line :line/ordinal)) rows))
+                     ((equal (getf line :note/kind) "property")
+                      (push (list (getf line :note/title) (getf line :line/text) eid) props))))
+      (make-instance 'document :id key :title (getf data :note/title)
+                     :properties props
+                     :revision (getf data :note/revision) :previous (getf data :note/previous)
+                     :scheduled (unless (equal day "") day)
+                     :blocks (classify-lines (sort rows #'< :key #'third))))))
+
+(defmethod find-note ((book notebook) key &key basis)
+  (with-store (writer view book)
+    (materialize (at-basis view basis) key)))
+
+(defmethod documents ((book notebook) &key query basis)
+  (with-store (writer current book)
+    (let ((view (at-basis current basis)))
+      (sort (loop for ref in (tx:view-lookup-value view :note/kind "document")
+                  for note = (materialize view (d:datom-e ref))
+                  when (or (null query) (search query (title note) :test #'char-equal)
+                           (search query (source note) :test #'char-equal))
+                    collect note)
+            #'> :key #'revision))))
+
+(defun targets (note all)
+  (remove-duplicates
+   (append (links note)
+           (loop for url in (link-urls note)
+                 for match = (unless (web-url-p url)
+                               (remove-if-not (lambda (n) (string-equal (title n) url)) all))
+                 when (= 1 (length match)) collect (id (first match))))))
+
+(defmethod backlinks ((book notebook) (target document) &key basis)
+  (let ((all (documents book :basis basis)))
+    (remove-if-not (lambda (note) (member (id target) (targets note all))) all)))
+
+(defmethod history ((book notebook) key)
+  (with-store (writer view book)
+    (loop for note = (materialize view key)
+            then (materialize (at-basis view (previous note)) key)
+          collect note until (zerop (previous note)))))
+
+(defun line-facts (key start texts)
+  (loop for text in texts for n from start for line = (gensym "LINE")
+        append (list (d:make-datom line :line/note key)
+                     (d:make-datom line :line/ordinal n)
+                     (d:make-datom line :line/text text))))
+
+(defmethod create-note ((book notebook) title &key (text "") scheduled fields)
+  (single-line title)
+  (valid-date scheduled)
+  (with-store (writer view book)
+    (multiple-value-bind (next ids)
+        (tx:transact writer
+          (append (list (d:make-datom :note :note/kind "document")
+                        (d:make-datom :note :note/title title)
+                        (d:make-datom :note :note/day (or scheduled ""))
+                        (d:make-datom :note :note/previous 0)
+                        (d:make-datom :note :note/revision (1+ (tx:basis-tx-id view))))
+                  (when (plusp (length text)) (line-facts :note 0 (lines text)))
+                  (property-changes :note nil fields)))
+      (materialize next (cdr (assoc :note ids))))))
+
+(define-condition stale-edit (error) ()
+  (:report "This note changed elsewhere. Reload it before editing."))
+
+(defun change-note (book note changes)
+  ;; Compute changes against the persisted note, not caller-supplied block IDs.
+  (with-store (writer view book)
+    (let* ((key (id note)) (current (materialize view key)))
+      (unless (= (revision current) (revision note)) (error 'stale-edit))
+      (let ((facts (funcall changes current)))
+        (if facts
+            (materialize
+             (tx:transact writer
+               (list* (d:make-datom key :note/previous (revision current))
+                      (d:make-datom key :note/revision (1+ (tx:basis-tx-id view)))
+                      facts))
+             key)
+            current)))))
+
+(defun update-properties (book note &rest changes)
+  (change-note book note
+    (lambda (current) (property-changes (id current) (properties current) changes))))
+
+(defmethod rename-note ((book notebook) (note document) title)
+  (single-line title)
+  (change-note book note
+               (lambda (current)
+                 (unless (equal title (title current))
+                   (list (d:make-datom (id current) :note/title title))))))
+
+(defmethod append-text ((book notebook) (note document) text)
+  (change-note book note
+               (lambda (current)
+                 (line-facts (id current) (length (blocks current)) (lines text)))))
+
+(defmethod add-item ((book notebook) (note document) text)
+  (append-text book note (format nil "- [ ] ~A" (single-line text))))
+
+(defmethod link-note ((book notebook) (note document) (target document))
+  (find-note book (id target))
+  (append-text book note (format nil "[[hypo:~D]]" (id target))))
+
+(defmethod edit-block ((book notebook) (note document) (block text-block) text)
+  (single-line text :empty t)
+  (change-note book note
+               (lambda (current)
+                 (let ((line (find (id block) (blocks current) :key #'id)))
+                   (unless line (error "That block does not belong to the note."))
+                   (unless (equal (source line) text)
+                     (list (d:make-datom (id line) :line/text text)))))))
+
+(defmethod toggle-item ((book notebook) (note document) (item check-item))
+  (let ((text (copy-seq (source item))))
+    (setf (char text (marker item)) (if (checked-p item) #\Space #\X))
+    (edit-block book note item text)))
