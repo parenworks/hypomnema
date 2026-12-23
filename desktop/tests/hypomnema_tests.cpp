@@ -1,6 +1,7 @@
 #include <QDesktopServices>
 #include <QDir>
 #include <QFile>
+#include <QInputMethodEvent>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLocalServer>
@@ -464,7 +465,9 @@ private slots:
         QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
     }
 
-    void windowLoadsAndAnswersTheKeyboard() {
+private:
+    template<typename Exercise>
+    void withWindow(Exercise exercise) {
         // A temp language and theme, so the test never depends on the desktop's.
         QTemporaryDir dir;
         Translator translator(dir.path() + "/language");
@@ -493,6 +496,137 @@ private slots:
 
         QTRY_VERIFY(!backend.busy());
         QVERIFY2(backend.error().isEmpty(), qPrintable(backend.error()));
+        exercise(window, backend, db);
+        QSignalSpy stopped(&backend, &Backend::stopped);
+        backend.shutdown();
+        QTRY_COMPARE(stopped.size(), 1);
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
+        QCoreApplication::removeTranslator(&translator);
+    }
+
+private slots:
+    void richWriting() {
+        withWindow([](QQuickWindow *window, Backend &backend, const QString &) {
+            const auto ctrl = Qt::ControlModifier;
+            const QString source = "* Plan\n  + [x]  *Read paper* [[https://example.org/][site]]\n"
+                                   "#+begin_example\n- [ ] literal\n#+end_example\nReview";
+            backend.command("create", {{"title", "Study"}, {"source", "Background"}});
+            QTRY_VERIFY(!backend.busy());
+            backend.command("create", {{"title", "Plan"}, {"source", source}});
+            QTRY_VERIFY(!backend.busy());
+            QTest::keyClick(window, Qt::Key_E, ctrl);
+            QTest::keyClick(window, Qt::Key_2, ctrl);
+            auto *rich = item(window->contentItem(), "richField");
+            auto *body = item(window->contentItem(), "bodyField");
+            QVERIFY(rich && body);
+            QTRY_VERIFY(rich->hasActiveFocus());
+            auto draft = [body] { return body->property("rawText").toString(); };
+            auto visible = [rich] { return rich->property("text").toString(); };
+            auto select = [&](const QString &word) {
+                rich->setProperty("cursorPosition", visible().indexOf(word));
+                for (int i = 0; i < word.size(); ++i) QTest::keyClick(window, Qt::Key_Right, Qt::ShiftModifier);
+            };
+            QCOMPARE(draft(), source);
+            QVERIFY(visible().startsWith("Plan\nRead paper site\n"));
+            QVERIFY(!item(window->contentItem(), "draftCheck1"));
+            auto *box = item(window->contentItem(), "draftCheck0");
+            QVERIFY(box);
+            QTest::mouseClick(window, Qt::LeftButton, {}, box->mapToScene(box->boundingRect().center()).toPoint());
+            QCOMPARE(draft(), QString(source).replace("[x]", "[ ]"));
+            QCOMPARE(backend.state()["note"].toMap()["source"].toString(), source);
+            rich->setProperty("cursorPosition", visible().indexOf("Read"));
+            QTest::keyClick(window, Qt::Key_Return, ctrl);
+            QCOMPARE(draft(), source);
+            QVERIFY(!window->property("dirty").toBool());
+            QTest::keyClick(window, Qt::Key_Z, ctrl);
+            QCOMPARE(draft(), QString(source).replace("[x]", "[ ]"));
+            QTest::keyClick(window, Qt::Key_Z, ctrl);
+            QCOMPARE(draft(), source);
+            rich->setProperty("cursorPosition", 4);
+            QTest::keyClick(window, Qt::Key_Return);
+            QTest::keyClick(window, Qt::Key_A);
+            QCOMPARE(draft(), QString(source).replace("Plan", "Plan\na"));
+            QTest::keyClick(window, Qt::Key_Z, ctrl);
+            QTest::keyClick(window, Qt::Key_Z, ctrl);
+            QCOMPARE(draft(), source);
+            select("site");
+            QTest::keyClick(window, Qt::Key_B, ctrl);
+            QCOMPARE(draft(), source);
+            select("paper");
+            QTest::keyClick(window, Qt::Key_I, ctrl);
+            const auto styled = QString(source).replace("paper", "/paper/");
+            QCOMPARE(draft(), styled);
+            select("Read paper");
+            QTest::keyClick(window, Qt::Key_B, ctrl);
+            QCOMPARE(draft(), QString(source).replace("*Read paper*", "Read /paper/"));
+            select("Read paper");
+            QTest::keyClick(window, Qt::Key_B, ctrl);
+            QCOMPARE(draft(), styled);
+            rich->setProperty("cursorPosition", visible().indexOf("\n#+begin"));
+            QTest::keyClick(window, Qt::Key_Return);
+            QCOMPARE(draft(), QString(styled).replace("\n#+begin", "\n  + [ ]  \n#+begin"));
+            QTest::keyClick(window, Qt::Key_Return);
+            QCOMPARE(draft(), QString(styled).replace("\n#+begin", "\n\n#+begin"));
+            rich->setProperty("cursorPosition", visible().indexOf("literal"));
+            const auto beforeToggle = draft();
+            QTest::keyClick(window, Qt::Key_Return, ctrl);
+            QCOMPARE(draft(), beforeToggle);
+            QTest::keyClick(window, Qt::Key_End, ctrl);
+            QTest::keyClick(window, Qt::Key_Return, ctrl);
+            QVERIFY(draft().endsWith("\n- [ ] Review"));
+            QTest::keyClick(window, Qt::Key_Return, ctrl);
+            QVERIFY(draft().endsWith("\n- [X] Review"));
+            QTest::keyClick(window, Qt::Key_Return);
+            QTest::keyClick(window, Qt::Key_K, ctrl | Qt::ShiftModifier);
+            auto *picker = window->findChild<QObject *>("picker");
+            QTRY_VERIFY(picker->property("opened").toBool());
+            QTest::keyClick(window, Qt::Key_Return);
+            QTRY_VERIFY(!picker->property("visible").toBool());
+            QVERIFY(draft().endsWith("\n- [ ] [[hypo:1][Study]]"));
+            QTRY_VERIFY(rich->hasActiveFocus());
+            QTest::keyClick(window, Qt::Key_Space);
+            QTest::keyClick(window, Qt::Key_B);
+            QVERIFY(draft().endsWith("[[hypo:1][Study]] b"));
+            QTest::keyClick(window, Qt::Key_Home);
+            QTest::keyClick(window, Qt::Key_Backspace);
+            QVERIFY(draft().endsWith("\n[[hypo:1][Study]] b"));
+            QTest::keyClick(window, Qt::Key_Z, ctrl);
+            QVERIFY(draft().endsWith("\n- [ ] [[hypo:1][Study]] b"));
+            const auto expected = draft();
+            QTest::keyClick(window, Qt::Key_S, ctrl);
+            QTRY_VERIFY(!backend.editing());
+            QCOMPARE(backend.state()["note"].toMap()["source"].toString(), expected);
+            QTest::keyClick(window, Qt::Key_E, ctrl);
+            QTest::keyClick(window, Qt::Key_2, ctrl);
+            QTRY_VERIFY(rich->hasActiveFocus());
+            QCOMPARE(draft(), expected);
+            QVERIFY(visible().contains("Read paper site") && visible().endsWith("\nStudy b"));
+            QVERIFY(!window->property("dirty").toBool());
+            rich->setProperty("cursorPosition", visible().indexOf("Study") + 2);
+            QTest::keyClick(window, Qt::Key_X);
+            QVERIFY(draft().endsWith("[[hypo:1][Stxudy]] b"));
+            QTest::keyClick(window, Qt::Key_Z, ctrl);
+            QCOMPARE(draft(), expected);
+            rich->setProperty("cursorPosition", visible().indexOf("paper") + 2);
+            QInputMethodEvent composing("ka", {});
+            QCoreApplication::sendEvent(rich, &composing);
+            QVERIFY(rich->property("inputMethodComposing").toBool());
+            QCOMPARE(draft(), expected);
+            QInputMethodEvent commit;
+            commit.setCommitString(QStringLiteral("\u304b"));
+            QCoreApplication::sendEvent(rich, &commit);
+            QCOMPARE(draft(), QString(expected).replace("paper", QStringLiteral("pa\u304bper")));
+        });
+    }
+
+    void windowLoadsAndAnswersTheKeyboard() {
+        withWindow([this](QQuickWindow *window, Backend &backend, const QString &db) {
+            exerciseWindow(window, backend, db);
+        });
+    }
+
+private:
+    void exerciseWindow(QQuickWindow *window, Backend &backend, const QString &db) {
         auto *title = item(window->contentItem(), "titleField");
         auto *body = item(window->contentItem(), "bodyField");
         QVERIFY(title && body);
@@ -640,11 +774,6 @@ private slots:
         auto *calendar = window->findChild<QObject *>("calendarBoard");
         QTRY_VERIFY(calendar->property("weekly").toBool());
         QTRY_VERIFY(!backend.busy());
-        QSignalSpy stopped(&backend, &Backend::stopped);
-        backend.shutdown();
-        QTRY_COMPARE(stopped.size(), 1);
-        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
-        QCoreApplication::removeTranslator(&translator);
     }
 };
 

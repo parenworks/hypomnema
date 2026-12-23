@@ -40,6 +40,8 @@ public:
     Q_INVOKABLE bool project(QQuickTextDocument *document, const QVariantList &blocks,
                              const QString &source, const QColor &accent);
     Q_INVOKABLE QString orgText(QQuickTextDocument *document) const;
+    Q_INVOKABLE QVariantList draftChecks(QQuickTextDocument *document) const;
+    Q_INVOKABLE bool editParagraph(QQuickTextDocument *document, int position, const QString &action);
     Q_INVOKABLE void mark(QQuickTextDocument *document, int start, int end, const QString &marker,
                           const QString &url, const QString &label, const QColor &accent);
     void shutdown();
@@ -74,4 +76,5 @@ private:
     QJsonObject m_nextBrowse;
     bool m_editing = false, m_new = false, m_conflict = false, m_stopping = false;
     bool m_crlf = false;
+    int m_linkSerial = 0;
 };

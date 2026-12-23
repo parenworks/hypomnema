@@ -374,7 +374,8 @@ use in the terminal. Do not put key material in the desktop entry.
 | Ctrl-Shift-G         | Explore the local graph                       |
 | Ctrl-Alt-C           | Open Calendar                                 |
 | Ctrl-Shift-S         | Keep a reference copy in the split pane       |
-| Ctrl-Shift-K         | Insert a notebook link in Source              |
+| Ctrl-Shift-K         | Insert a notebook link in Source or Rich text |
+| Ctrl-Return          | Add or toggle a task in Rich text             |
 | Ctrl-S / Esc         | Save / cancel (asks before discarding edits)  |
 | Ctrl-K               | Search while reading / insert link in editor  |
 | Ctrl-B / Ctrl-I      | Bold / italicise the selection                |
@@ -466,7 +467,7 @@ This is a read-only comparison. It does not restore the old revision.
 Use Ctrl-Shift-O or hold a note in the list to keep a tab. The close
 button removes only the shortcut, never the document. A window edits
 one draft at a time. Save or cancel before navigating to another tab.
-Ctrl-Shift-K inserts a stable notebook reference in Source. In the
+Ctrl-Shift-K inserts a stable notebook reference in Source or Rich text. In the
 reader a plain wikilink such as =[[Compilers]]= opens only when its title
 is unambiguous. Prefer stable IDs for notes you may rename.
 
@@ -479,16 +480,39 @@ and Esc to cancel. Undo history is local to the editing surface.
 - *Source* shows the complete Org text. Use this for complex markup,
   explicit link targets, literal blocks and unusual syntax.
 - *Rich text* lets you type directly into styled paragraphs and headings.
-  Select a phrase to apply a style, or Ctrl-K to insert a labelled link.
-  Styles are single spans, not arbitrary nested HTML. Applying another
-  style replaces the selected span's formatting. Checklists keep their
-  source markers. If the initial projection cannot reproduce the exact
-  document, the editor keeps it in Source.
+  Press Return at the end of a heading to start a normal paragraph.
+  If the editor cannot reproduce the exact source when entering this
+  mode, it leaves the draft in Source.
 - *Outline* shows only headings. Change a title in place or type a new
   top level heading and press Return. The up and down controls exchange
   whole sibling sections, including their paragraphs and children.
   Left promotes a section and right nests it under a previous sibling.
   A heading inside an Org literal block is never a section.
+
+*** Combining styles and links
+
+In Rich text, select a phrase and press Ctrl-B. Select a word within
+it and press Ctrl-I. The word is now both bold and italic. Use the same
+shortcut again to remove just that style. You can also combine these
+styles with strike through. Use Source for overlapping markup or
+repeated nesting of the same style.
+
+Press Ctrl-K for a web link or Ctrl-Shift-K to choose another note.
+You can edit the label of a named link without changing its destination.
+Type a space at the end of the link to continue in ordinary text.
+Formatting a passage skips links and literal blocks. To edit a link
+target directly, switch to Source.
+
+*** Writing a checklist
+
+In Rich text, put the cursor in a normal paragraph and press Ctrl-Return
+to turn it into a task. Click the box or press Ctrl-Return again to
+toggle completion. Return at the end of a task continues the list with
+an unchecked item. Return on an empty item ends the list. Backspace at
+the beginning of an item removes the checkbox but keeps the words.
+
+Unlike clicking a box in the reader, these edits only affect the draft.
+Use Ctrl-Z to undo, Ctrl-P to preview or Ctrl-S to save the note.
 
 * Browser workspace
 

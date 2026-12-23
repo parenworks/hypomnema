@@ -24,9 +24,10 @@ The notebook should remain useful without any project or business modules.
 4. Native desktop foundation: Qt Quick presentation, private Common Lisp
    process, launcher, library, search, reader, checklists, source editor
    and revision conflict recovery. First local build available.
-   - 4B: Source, Rich text and Outline share a draft. Formatting, links,
-     folding, preview, subtree moves and crash recovery work. Further
-     work: nested styles, input methods and accessibility testing.
+   - 4B: Source, Rich text and Outline share a draft. Nested emphasis,
+     notebook links, editable checklists, folding, preview, subtree moves
+     and crash recovery work. Further work: input methods, accessibility
+     testing and more complex Org markup.
    - 4C: topic pages, tabs, links, backlinks, command palette, timeline,
      local graph and a read-only split pane. Future work: independent
      editable panes and a graph spanning multiple hops.

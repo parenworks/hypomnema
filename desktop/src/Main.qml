@@ -45,6 +45,7 @@ ApplicationWindow {
     property bool movingRows: false
     property string requestedMode: "preview"
     readonly property bool rich: writingMode === "rich"
+    onRichChanged: if (!rich) richField.checks = []
     readonly property var activeField: rich ? richField : bodyField
     function changeMode(mode: string): void {
         if (!backend.editing || backend.busy || (rich && mode === "rich")) return
@@ -132,12 +133,16 @@ ApplicationWindow {
     // StyledText sees only escaped text and tags we generate. Link targets
     // are indices, never user-supplied markup or resource URLs.
     function styled(runs): string {
-        const tags = {bold: "b", italic: "i", strike: "s", code: "tt"}
+        const tags = {"*": "b", "/": "i", "+": "s"}
         return runs.map((run, index) => {
             const text = run.text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
             if (run.kind === "link" || run.kind === "wiki") return `<a href="u${index}">${text}</a>`
-            const tag = tags[run.kind]
-            return tag ? `<${tag}>${text}</${tag}>` : text
+            let result = run.kind === "code" ? `<tt>${text}</tt>` : text
+            for (const marker of run.marks || "") {
+                const tag = tags[marker]
+                result = `<${tag}>${result}</${tag}>`
+            }
+            return result
         }).join("")
     }
     property var folded: ({})
@@ -178,7 +183,7 @@ ApplicationWindow {
         bodyField.forceActiveFocus()
         bodyField.select(wrapped ? a-1 : a+1, wrapped ? b-1 : b+1)
     }
-    readonly property bool formatting: backend.editing && writingMode !== "outline" && !previewNote && !backend.busy && !linkDialog.visible && !discard.visible
+    readonly property bool formatting: backend.editing && writingMode !== "outline" && !previewNote && !backend.busy && !linkDialog.visible && !discard.visible && !picker.visible && !help.visible
     function togglePreview(): void {
         if (previewNote) {
             previewNote = null
@@ -220,6 +225,7 @@ ApplicationWindow {
             else if (win.requestedMode === "rich") {
                 if (backend.project(richField.textDocument, document.blocks, bodyField.rawText, win.mint)) {
                     win.writingMode = "rich"
+                    richField.refreshChecks()
                     richField.forceActiveFocus()
                 }
             } else {
@@ -299,7 +305,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+Shift+S"; enabled: win.reading && win.hasNote; onActivated: win.togglePanel("split") }
     Shortcut { sequence: "Ctrl+Shift+H"; enabled: win.reading && win.hasNote; onActivated: win.togglePanel("timeline") }
     Shortcut { sequence: "Ctrl+Shift+G"; enabled: win.reading && win.hasNote; onActivated: backend.command("graph", {}) }
-    Shortcut { sequence: "Ctrl+Shift+K"; enabled: win.formatting && !win.rich; onActivated: win.pick("wiki") }
+    Shortcut { sequence: "Ctrl+Shift+K"; enabled: win.formatting; onActivated: win.pick("wiki") }
     Shortcut { sequence: "Ctrl+Shift+O"; enabled: win.reading && win.hasNote; onActivated: win.pinTab() }
     Shortcut { sequence: "Ctrl+Tab"; enabled: win.reading && win.tabs.length > 0
         onActivated: win.openNote(win.tabs[(win.tabs.indexOf(win.note.id) + 1) % win.tabs.length]) }
@@ -825,9 +831,12 @@ ApplicationWindow {
                             Tool { text: "I"; font.italic: true; hint: qsTr("Italic") + "   Ctrl+I"; onClicked: win.formatSelection("/") }
                             Tool { text: "S"; font.strikeout: true; hint: qsTr("Strike through"); onClicked: win.formatSelection("+") }
                             Tool { text: "</>"; hint: qsTr("Code"); onClicked: win.formatSelection("=") }
-                            Tool { glyph: "link"; ink: win.mint; text: qsTr("Insert link"); hint: text + "   Ctrl+K"
+                            Tool { visible: win.rich; glyph: "lists"; hint: qsTr("Add or toggle task") + "   Ctrl+Return"
+                                onClicked: richField.toggleTask(richField.cursorPosition) }
+                            Tool { glyph: "link"; ink: win.mint; text: reader.measure > 400 ? qsTr("Insert link") : ""
+                                hint: qsTr("Insert link") + "   Ctrl+K"
                                 onClicked: win.formatSelection("link") }
-                            Tool { visible: !win.rich; glyph: "all"; hint: qsTr("Link note") + "   Ctrl+Shift+K"
+                            Tool { glyph: "all"; hint: qsTr("Link note") + "   Ctrl+Shift+K"
                                 onClicked: win.pick("wiki") }
                         }
                         ScrollView {
@@ -859,12 +868,75 @@ ApplicationWindow {
                             Basic.TextArea {
                                 id: richField
                                 objectName: "richField"
+                                Accessible.name: qsTr("Rich text")
                                 textFormat: TextEdit.PlainText; wrapMode: TextEdit.Wrap
                                 font.family: win.font.family; font.pixelSize: 18; font.weight: Font.Medium
                                 selectByMouse: true; color: win.ink; padding: 0
                                 background: Item {}
                                 readOnly: backend.busy
-                                onTextChanged: if (win.rich) bodyField.text = backend.orgText(textDocument)
+                                property var checks: []
+                                leftPadding: !win.rtl && checks.length ? 32 : 0
+                                rightPadding: win.rtl && checks.length ? 32 : 0
+                                function refreshChecks(): void {
+                                    const rows = backend.draftChecks(textDocument)
+                                    if (rows.length !== checks.length || rows.some((r, i) =>
+                                        r.position !== checks[i].position || r.done !== checks[i].done || r.label !== checks[i].label))
+                                        checks = rows
+                                }
+                                function toggleTask(position: int): void {
+                                    backend.editParagraph(textDocument, position, "toggle")
+                                    forceActiveFocus()
+                                }
+                                onTextChanged: if (win.rich) {
+                                    bodyField.text = backend.orgText(textDocument)
+                                    refreshChecks()
+                                }
+                                Keys.onPressed: event => {
+                                    if (inputMethodComposing || readOnly || selectedText.length) return
+                                    const modifiers = event.modifiers & ~Qt.KeypadModifier
+                                    if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                                        if (modifiers === Qt.ControlModifier) {
+                                            toggleTask(cursorPosition)
+                                            event.accepted = true
+                                        } else if (!modifiers) {
+                                            event.accepted = backend.editParagraph(textDocument, cursorPosition, "return")
+                                        }
+                                    } else if (!modifiers && (event.key === Qt.Key_Space || event.key === Qt.Key_Backspace)) {
+                                        event.accepted = backend.editParagraph(textDocument, cursorPosition,
+                                            event.key === Qt.Key_Space ? "space" : "backspace")
+                                    }
+                                }
+                                Repeater {
+                                    model: richField.checks
+                                    Basic.AbstractButton {
+                                        id: taskBox
+                                        required property var modelData
+                                        required property int index
+                                        objectName: "draftCheck" + index
+                                        readonly property rect line: {
+                                            // A wrap above the task can move its first line without moving the cursor.
+                                            if (!richField.width || !richField.contentHeight) return Qt.rect(0, 0, 0, 0)
+                                            return richField.positionToRectangle(Math.min(modelData.position, richField.length))
+                                        }
+                                        x: win.rtl ? richField.width - width : 0
+                                        y: line.y + (line.height - height) / 2
+                                        width: 23; height: 23
+                                        enabled: win.formatting
+                                        Accessible.role: Accessible.CheckBox
+                                        Accessible.name: modelData.label || qsTr("Add or toggle task")
+                                        Accessible.checked: modelData.done
+                                        hoverEnabled: true
+                                        onClicked: richField.toggleTask(modelData.position)
+                                        background: Item {
+                                            Rectangle {
+                                                anchors.centerIn: parent; width: 18; height: 18; radius: 4
+                                                color: taskBox.modelData.done ? win.mint : "transparent"
+                                                border.color: taskBox.modelData.done || taskBox.hovered || taskBox.visualFocus ? win.mint : win.muted
+                                                Glyph { anchors.centerIn: parent; name: "check"; visible: taskBox.modelData.done; ink: win.paper; size: 15 }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                         OutlineEditor {
@@ -1020,11 +1092,16 @@ ApplicationWindow {
                 else win.openNote(row.id)
                 return
             } else if (mode === "wiki" && row) {
-                const ref = "[[hypo:" + row.id + "][" + row.title.replace(/\[/g, "(").replace(/\]/g, ")") + "]]"
-                const start = bodyField.selectionStart
-                backend.replaceSelection(bodyField.textDocument, start, bodyField.selectionEnd, ref)
-                bodyField.cursorPosition = start + ref.length
-                bodyField.forceActiveFocus()
+                const label = row.title.replace(/\[/g, "(").replace(/\]/g, ")")
+                const start = win.activeField.selectionStart
+                if (win.rich) {
+                    backend.mark(richField.textDocument, start, richField.selectionEnd, "wiki", "hypo:" + row.id, label, win.mint)
+                } else {
+                    const ref = "[[hypo:" + row.id + "][" + label + "]]"
+                    backend.replaceSelection(bodyField.textDocument, start, bodyField.selectionEnd, ref)
+                    bodyField.cursorPosition = start + ref.length
+                }
+                win.activeField.forceActiveFocus()
             } else if (creatingTopic) {
                 if (!filterField.text.trim()) return
                 search.clear()
@@ -1059,7 +1136,7 @@ ApplicationWindow {
                 visible: !picker.creatingTopic
                 clip: true; Layout.fillWidth: true
                 Layout.preferredHeight: Math.min(Math.max(44, count * 44), win.height * 0.45)
-                model: picker.choices.filter(row => (row.invoke || row.id !== win.note.id) &&
+                model: picker.choices.filter(row => (row.invoke || (picker.mode === "wiki" && win.creating) || row.id !== win.note.id) &&
                     row.title.toLowerCase().includes(filterField.text.toLowerCase()))
                 onModelChanged: currentIndex = count ? 0 : -1
                 ScrollBar.vertical: ScrollBar {}
@@ -1192,6 +1269,7 @@ ApplicationWindow {
                     ["Ctrl+Shift+K", qsTr("Link note")], ["Ctrl+Shift+L", qsTr("References and backlinks")],
                     ["Ctrl+Shift+S", qsTr("Split view")], ["Ctrl+Shift+H", qsTr("Document history")],
                     ["Ctrl+Shift+G", qsTr("Local graph")],
+                    ["Ctrl+Return", qsTr("Add or toggle task")],
                     ["Ctrl+B / I", qsTr("Bold") + " / " + qsTr("Italic")],
                     ["Ctrl+P", qsTr("Preview")],
                     ["Ctrl+S", qsTr("Save")], ["Esc", qsTr("Cancel")], ["Ctrl+R", qsTr("Refresh")],

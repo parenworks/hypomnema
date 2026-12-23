@@ -25,10 +25,32 @@
          (target (and url (wiki-target url notes))))
     (if target
         (object "kind" "wiki" "target" (id target) "url" (title target)
+                "destination" url "spelling" raw
                 "text" (if (equal url (organon:inline-link-description link))
                            (title target) (organon:inline-link-description link)))
         (object "kind" (string-downcase (run-kind run)) "text" (run-text run)
                 "spelling" raw "url" (or (run-url run) "")))))
+
+(defun styled-runs (block runs text notes &optional (marks ""))
+  ;; Organon returns the contents of an emphasis span as text. Reuse its
+  ;; parser inside distinct emphasis markers, never inside links or code.
+  (loop for run in runs
+        for kind = (run-kind run)
+        for inside = (run-text run)
+        for marker = (case kind (:bold #\*) (:italic #\/) (:strike #\+))
+        if (and marker (not (find marker marks)) (plusp (length inside)))
+          append (styled-runs block (inline-runs block inside) inside nil
+                              (concatenate 'string marks (string marker)))
+        else collect
+          (let ((data (run-data run text notes)))
+            (when (plusp (length marks))
+              (setf (gethash "marks" data) marks)
+              ;; Avoid introducing links or duplicate delimiters merely
+              ;; because text inside a styled span looks like another run.
+              (unless (eq kind :code)
+                (setf (gethash "kind" data) "plain"
+                      (gethash "text" data) (gethash "spelling" data))))
+            data)))
 
 (defun block-data (block &optional notes)
   (let* ((text (block-content block)) (runs (inline-runs block text))
@@ -36,8 +58,9 @@
                        "prefix" (subseq (source block) 0 (- (length (source block)) (length text))))))
     (when (or (and notes (not (typep block 'hypomnema::literal-block)) (search "[[" text))
               (some (lambda (run) (not (eq (run-kind run) :plain))) runs))
-      (setf (gethash "runs" data) (map 'vector (lambda (run) (run-data run text notes)) runs)))
+      (setf (gethash "runs" data) (coerce (styled-runs block runs text notes) 'vector)))
     (typecase block
+      (hypomnema::literal-block (setf (gethash "literal" data) 1))
       (heading (setf (gethash "kind" data) "heading" (gethash "depth" data) (depth block)))
       (check-item (setf (gethash "kind" data) "check"
                         (gethash "checked" data) (if (checked-p block) 1 0))))
@@ -203,14 +226,14 @@
                    ((member op '("favorite" "pin") :test #'equal) (toggle-flag book note op))
                    (t (error "Unknown operation."))))))))
 
-(defun preview (request)
+(defun preview (request notes)
   (let* ((rows (loop for text in (hypomnema::lines (gethash "source" request)) for i from 1
                      collect (list (- i) text)))
          (blocks (hypomnema::classify-lines rows))
          (items (remove-if-not (lambda (b) (typep b 'check-item)) blocks)))
     (object "title" (gethash "title" request) "id" -1
             "done" (count-if #'checked-p items) "total" (length items)
-            "blocks" (map 'vector #'block-data blocks))))
+            "blocks" (map 'vector (lambda (b) (block-data b notes)) blocks))))
 
 (defun call-with-draft (book function)
   ;; A lock belongs to a window, not a document. Prefer an abandoned
@@ -271,7 +294,7 @@
                      ((equal op "calendar") (return-from dispatch (object "calendar" (calendar-data notes request))))
                      ((member op '("split" "connections" "graph" "timeline" "past") :test #'equal)
                       (return-from dispatch (object "panel" (inspector book notes request))))
-                     ((equal op "preview") (return-from dispatch (object "preview" (preview request))))
+                     ((equal op "preview") (return-from dispatch (object "preview" (preview request notes))))
                      ((equal op "refresh") (setf notes (refresh-snapshot book)))
                      ((equal op "browse"))
                      (t

@@ -74,8 +74,12 @@ The web client escapes link text and suppresses the referrer. Native
 styled text uses run indices, never raw user markup. The preview uses
 the same block classifier without creating a revision.
 
-The source buffer owns the draft. The rich surface stores Org spelling
-on Qt text fragments and heading prefixes on paragraphs. It checks the
+The source buffer owns the draft. The desktop adapter uses Organon
+inside emphasis spans to identify nested styles. The rich surface keeps
+the ordered markers and link destinations on Qt text fragments. Adjacent
+fragments share their common outer markers when serialised. Heading and
+checklist prefixes belong to paragraphs. Toggling a draft checkbox edits
+that prefix through the same undo stack as typing. The editor checks the
 projection against the source before allowing edits. The outline uses
 the same block classification as the reader and moves whole subtrees.
 Use QTextDocument raw text to retain
