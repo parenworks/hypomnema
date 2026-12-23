@@ -66,21 +66,113 @@ QString spelling(const QTextFragment &fragment) {
 int checkIndex(const QTextBlockFormat &format) {
     return format.stringProperty(Prefix).indexOf('[') + 1;
 }
-}
 
-QString Backend::orgText(QQuickTextDocument *document) const {
+// Qt cursor positions and QString indices both count UTF-16 units. Collect
+// spans only on a mode switch, not on each keystroke.
+struct Span { int rich, source, visibleLength, sourceLength; };
+
+QString serialize(QTextDocument *document, QList<Span> *spans = nullptr) {
     QString result;
-    for (auto block = document->textDocument()->begin(); block.isValid(); block = block.next()) {
+    for (auto block = document->begin(); block.isValid(); block = block.next()) {
         if (block.blockNumber()) result += '\n';
         result += block.blockFormat().stringProperty(Prefix);
+        if (spans && block.begin().atEnd())
+            spans->append({block.position(), int(result.size()), 0, 0});
         QString open;
         for (auto it = block.begin(); !it.atEnd(); ++it) {
-            transition(result, open, it.fragment().charFormat().stringProperty(Marks));
-            result += spelling(it.fragment());
+            const auto fragment = it.fragment();
+            const auto format = fragment.charFormat();
+            transition(result, open, format.stringProperty(Marks));
+            const auto raw = spelling(fragment);
+            if (spans) {
+                int first = 0, last = raw.size();
+                if (format.stringProperty(Marker) == "link" && raw.startsWith("[[")) {
+                    const int label = raw.indexOf("][");
+                    first = label < 0 ? 2 : label + 2;
+                    last -= 2;
+                } else if (raw.size() == fragment.length() + 2) {
+                    ++first;
+                    --last;
+                }
+                spans->append({fragment.position(), int(result.size()) + first, fragment.length(), last - first});
+            }
+            result += raw;
         }
         transition(result, open, {});
     }
     return result;
+}
+}
+
+QString Backend::orgText(QQuickTextDocument *document) const {
+    return serialize(document->textDocument());
+}
+
+QVariantList Backend::mapSelection(QQuickTextDocument *rich, int start, int end, bool toSource) const {
+    QList<Span> spans;
+    serialize(rich->textDocument(), &spans);
+    auto map = [&](int position, bool trailing) {
+        int previous = 0;
+        for (const auto &span : std::as_const(spans)) {
+            const int from = toSource ? span.rich : span.source;
+            const int to = toSource ? span.source : span.rich;
+            const int length = toSource ? span.visibleLength : span.sourceLength;
+            const int target = toSource ? span.sourceLength : span.visibleLength;
+            if (position < from) return to;
+            if (position < from + length) {
+                // A title substituted for an unlabelled ID has no character map.
+                if (length != target) return trailing ? to + target : to;
+                return to + position - from;
+            }
+            previous = to + target;
+            if (position == from + length && (trailing || !length)) return previous;
+        }
+        return previous;
+    };
+    return {map(start, false), map(end, end != start)};
+}
+
+int Backend::headingLevel(QQuickTextDocument *document, int position) const {
+    if (!document || !document->textDocument()) return -1;
+    const auto block = document->textDocument()->findBlock(position);
+    const auto format = block.blockFormat();
+    if (!block.isValid() || format.boolProperty(Literal) || checkIndex(format)) return -1;
+    return format.headingLevel();
+}
+
+void Backend::setHeading(QQuickTextDocument *document, int position, int level) {
+    if (!m_editing || busy() || level < 0 || level > 6) return;
+    const int current = headingLevel(document, position);
+    if (current < 0 || level == current) return;
+    QTextCursor cursor(document->textDocument());
+    cursor.setPosition(position);
+    const auto block = cursor.block();
+    auto paragraph = block.blockFormat();
+    paragraph.setHeadingLevel(level);
+    paragraph.setProperty(Prefix, level ? QString(level, '*') + ' ' : QString());
+    paragraph.setTopMargin(level ? 10 : 0);
+    cursor.beginEditBlock();
+    cursor.setBlockFormat(paragraph);
+    cursor.setBlockCharFormat(style({}, {}, level));
+    // Only change the visual heading attributes. Link destinations, code
+    // spelling and nested emphasis must stay on the original fragments.
+    QList<QPair<int, QTextCharFormat>> parts;
+    for (auto it = block.begin(); !it.atEnd(); ++it)
+        parts.append({it.fragment().length(), it.fragment().charFormat()});
+    int offset = block.position();
+    for (auto [length, format] : std::as_const(parts)) {
+        if (level) format.setFontPointSize(level == 1 ? 20 : 16);
+        else format.clearProperty(QTextFormat::FontPointSize);
+        if (!format.stringProperty(Marks).contains('*')) {
+            if (level) format.setFontWeight(QFont::DemiBold);
+            else format.clearProperty(QTextFormat::FontWeight);
+        }
+        cursor.setPosition(offset);
+        offset += length;
+        cursor.setPosition(offset, QTextCursor::KeepAnchor);
+        cursor.setCharFormat(format);
+    }
+    cursor.endEditBlock();
 }
 
 bool Backend::project(QQuickTextDocument *document, const QVariantList &blocks,
@@ -139,6 +231,65 @@ QVariantList Backend::draftChecks(QQuickTextDocument *document) const {
                                       {"done", format.stringProperty(Prefix).at(index) != ' '}});
     }
     return checks;
+}
+
+QList<int> Backend::matches(QQuickTextDocument *document, const QString &query, bool matchCase) const {
+    QList<int> positions;
+    if (query.isEmpty() || query.contains('\n')) return positions;
+    const auto text = raw(document);
+    const auto sensitivity = matchCase ? Qt::CaseSensitive : Qt::CaseInsensitive;
+    qsizetype from = 0;
+    while ((from = text.indexOf(query, from, sensitivity)) >= 0) {
+        positions.append(from);
+        from += query.size();
+    }
+    return positions;
+}
+
+bool Backend::replaceMatches(QQuickTextDocument *document, const QString &query, const QString &replacement,
+                             bool matchCase, int position, bool rich) {
+    if (!m_editing || busy() || !document || replacement.contains('\n') || replacement.contains('\r') ||
+        replacement.contains(QChar::ParagraphSeparator)) return false;
+    auto positions = matches(document, query, matchCase);
+    if (positions.isEmpty()) return false;
+    if (position >= 0) {
+        if (!positions.contains(position)) return false;
+        positions = {position};
+    }
+    auto *doc = document->textDocument();
+    QList<QTextCharFormat> formats;
+    if (rich) {
+        // Validate the entire operation before editing. A visible match can
+        // cross invisible Org delimiters, including a link destination.
+        auto block = doc->begin();
+        auto it = block.begin();
+        for (const int start : std::as_const(positions)) {
+            while (block.isValid() && start >= block.position() + block.length()) {
+                block = block.next();
+                it = block.begin();
+            }
+            while (!it.atEnd() && !it.fragment().contains(start)) ++it;
+            if (it.atEnd()) return false;
+            const auto fragment = it.fragment();
+            if (start + query.size() > fragment.position() + fragment.length()) return false;
+            auto format = fragment.charFormat();
+            if (format.stringProperty(Marker) == "link" &&
+                (replacement.contains('[') || replacement.contains(']') ||
+                 (replacement.isEmpty() && query.size() == fragment.length()))) return false;
+            formats.append(format);
+        }
+    }
+    QTextCursor cursor(doc);
+    cursor.beginEditBlock();
+    for (int i = positions.size() - 1; i >= 0; --i) {
+        cursor.setPosition(positions[i]);
+        cursor.setPosition(positions[i] + query.size(), QTextCursor::KeepAnchor);
+        if (replacement.isEmpty()) cursor.removeSelectedText();
+        else if (rich) cursor.insertText(replacement, formats[i]);
+        else cursor.insertText(replacement);
+    }
+    cursor.endEditBlock();
+    return true;
 }
 
 bool Backend::editParagraph(QQuickTextDocument *document, int position, const QString &action) {

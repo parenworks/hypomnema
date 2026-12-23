@@ -47,13 +47,30 @@ ApplicationWindow {
     readonly property bool rich: writingMode === "rich"
     onRichChanged: if (!rich) richField.checks = []
     readonly property var activeField: rich ? richField : bodyField
+    property var pendingSelection: null
+    function selectionOf(field) {
+        return {start: field.selectionStart, end: field.selectionEnd, backwards: field.cursorPosition === field.selectionStart}
+    }
+    function transferSelection(selection, toSource: bool): void {
+        const to = toSource ? bodyField : richField
+        const range = backend.mapSelection(richField.textDocument, selection.start, selection.end, toSource)
+        if (selection.backwards) to.select(range[1], range[0])
+        else to.select(range[0], range[1])
+    }
+    function setHeading(level: int): void {
+        backend.setHeading(richField.textDocument, richField.cursorPosition, level)
+        richField.forceActiveFocus()
+    }
     function changeMode(mode: string): void {
         if (!backend.editing || backend.busy || (rich && mode === "rich")) return
+        if (finder.visible) finder.close()
+        if (rich && mode !== "preview") transferSelection(selectionOf(richField), true)
         if (mode === "source") {
             writingMode = mode
             bodyField.forceActiveFocus()
         } else {
             requestedMode = mode
+            pendingSelection = selectionOf(activeField)
             backend.preview(titleField.text || qsTr("Untitled note"), bodyField.rawText)
         }
     }
@@ -65,6 +82,12 @@ ApplicationWindow {
     }
     property bool recoveredDraft: false
     property bool draftSaved: false
+    property var draftStats: null
+    readonly property var stats: {
+        if (reading || previewNote) return note.stats
+        if (dirty) return draftStats
+        return creating ? null : note.stats
+    }
     readonly property var note: previewNote || backend.state.note || ({})
     readonly property var notes: backend.state.notes || []
     readonly property string section: backend.state.section || "all"
@@ -183,11 +206,15 @@ ApplicationWindow {
         bodyField.forceActiveFocus()
         bodyField.select(wrapped ? a-1 : a+1, wrapped ? b-1 : b+1)
     }
-    readonly property bool formatting: backend.editing && writingMode !== "outline" && !previewNote && !backend.busy && !linkDialog.visible && !discard.visible && !picker.visible && !help.visible
+    readonly property bool canFind: backend.editing && writingMode !== "outline" && !previewNote && !backend.busy
+        && !linkDialog.visible && !discard.visible && !picker.visible && !help.visible && !headingMenu.visible
+    readonly property bool formatting: canFind && !finder.visible
     function togglePreview(): void {
         if (previewNote) {
             previewNote = null
             activeField.forceActiveFocus()
+            const range = pendingSelection
+            activeField.select(range.backwards ? range.end : range.start, range.backwards ? range.start : range.end)
         } else changeMode("preview")
     }
     function scheduleDraft(): void {
@@ -226,14 +253,22 @@ ApplicationWindow {
                 if (backend.project(richField.textDocument, document.blocks, bodyField.rawText, win.mint)) {
                     win.writingMode = "rich"
                     richField.refreshChecks()
-                    richField.forceActiveFocus()
+                    // Qt resets the cursor when the preview request releases readOnly.
+                    Qt.callLater(function() {
+                        if (!win.rich) return
+                        richField.forceActiveFocus()
+                        win.transferSelection(win.pendingSelection, false)
+                    })
                 }
             } else {
                 outline.rows = document.blocks
                 win.writingMode = "outline"
             }
         }
-        function onCheckpointed() { if (!draftTimer.running && win.dirty) win.draftSaved = true }
+        function onCheckpointed(stats) {
+            if (win.dirty && stats.words !== undefined) win.draftStats = stats
+            if (!draftTimer.running && win.dirty) win.draftSaved = true
+        }
         function onRecovered(title, source) {
             win.creating = true
             win.recoveredDraft = true
@@ -254,6 +289,7 @@ ApplicationWindow {
         bodyField.text = create ? "" : note.source
         originalTitle = titleField.text
         originalBody = bodyField.rawText
+        draftStats = create ? null : note.stats
         rowIds = create ? [] : note.blocks.map(b => b.id)
         backend.edit(create, bodyField.textDocument)
         if (create) titleField.forceActiveFocus()
@@ -281,6 +317,8 @@ ApplicationWindow {
     }
     onReadingChanged: if (reading) {
         draftTimer.stop()
+        finder.reset()
+        draftStats = null
         writingMode = "source"
         richField.clear()
         outline.rows = []
@@ -316,6 +354,12 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+K"; enabled: win.formatting; onActivated: win.formatSelection("link") }
     Shortcut { sequence: "Ctrl+B"; enabled: win.formatting; onActivated: win.formatSelection("*") }
     Shortcut { sequence: "Ctrl+I"; enabled: win.formatting; onActivated: win.formatSelection("/") }
+    Shortcut { sequence: "Ctrl+F"; enabled: win.canFind; onActivated: finder.open(false) }
+    Shortcut { sequence: "Ctrl+H"; enabled: win.canFind; onActivated: finder.open(true) }
+    Shortcut { sequence: "Ctrl+Alt+0"; enabled: win.formatting && win.rich; onActivated: win.setHeading(0) }
+    Shortcut { sequence: "Ctrl+Alt+1"; enabled: win.formatting && win.rich; onActivated: win.setHeading(1) }
+    Shortcut { sequence: "Ctrl+Alt+2"; enabled: win.formatting && win.rich; onActivated: win.setHeading(2) }
+    Shortcut { sequence: "Ctrl+Alt+3"; enabled: win.formatting && win.rich; onActivated: win.setHeading(3) }
     Shortcut { sequence: "Ctrl+1"; enabled: backend.editing && !win.previewNote; onActivated: win.changeMode("source") }
     Shortcut { sequence: "Ctrl+2"; enabled: backend.editing && !win.previewNote; onActivated: win.changeMode("rich") }
     Shortcut { sequence: "Ctrl+3"; enabled: backend.editing && !win.previewNote; onActivated: win.changeMode("outline") }
@@ -329,9 +373,10 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+?"; onActivated: help.open() }
     Shortcut {
         sequence: "Escape"
-        enabled: !help.visible && !discard.visible && !linkDialog.visible && !picker.visible && !board.visible && !graph.visible
+        enabled: !help.visible && !discard.visible && !linkDialog.visible && !picker.visible && !board.visible && !graph.visible && !headingMenu.visible
         onActivated: {
-            if (win.previewNote) win.togglePreview()
+            if (finder.visible) finder.close()
+            else if (win.previewNote) win.togglePreview()
             else if (backend.editing) win.cancel()
             else if (search.text) win.go(win.section)
             else win.focused = false
@@ -611,6 +656,10 @@ ApplicationWindow {
                         ink: win.note.pin ? win.mint : win.muted; onClicked: backend.action("pin", 0) }
                     Tool { visible: win.reading && win.hasNote; text: qsTr("Edit"); glyph: "edit"
                         edge: win.edge; ink: win.ink; hint: text + "   Ctrl+E"; onClicked: win.begin(false) }
+                    Tool { visible: backend.editing && !win.previewNote && win.writingMode !== "outline"
+                        glyph: "search"; hint: qsTr("Find in document") + "   Ctrl+F"
+                        ink: finder.visible ? win.mint : win.muted
+                        onClicked: finder.visible ? finder.close() : finder.open(false) }
                     Tool { visible: backend.editing; glyph: win.previewNote ? "edit" : "journal"
                         hint: (win.previewNote ? qsTr("Edit") : qsTr("Preview")) + "   Ctrl+P"
                         ink: win.mint; enabled: !backend.busy; onClicked: win.togglePreview() }
@@ -622,6 +671,12 @@ ApplicationWindow {
                     }
                 }
                 Rule {}
+                FindBar {
+                    id: finder
+                    objectName: "findBar"
+                    Layout.fillWidth: true
+                    host: win; adapter: backend; field: win.activeField
+                }
                 ListView {
                     visible: win.tabs.length > 0; orientation: ListView.Horizontal; spacing: 4; clip: true
                     enabled: win.reading; Layout.fillWidth: true; Layout.preferredHeight: 38
@@ -795,9 +850,13 @@ ApplicationWindow {
                     }
                     ColumnLayout {
                         visible: backend.editing && !win.previewNote
-                        anchors.centerIn: parent; width: reader.measure; height: parent.height - 48; spacing: 18
+                        anchors.centerIn: parent; width: reader.measure
+                        height: parent.height - (finder.visible ? 24 : 48)
+                        spacing: finder.visible ? 10 : 18
                         Basic.TextField {
                             id: titleField
+                            visible: !finder.visible || win.height >= 580
+                            Accessible.name: qsTr("Title")
                             onTextChanged: win.scheduleDraft()
                             objectName: "titleField"
                             Layout.fillWidth: true; placeholderText: qsTr("Untitled note")
@@ -825,26 +884,62 @@ ApplicationWindow {
                             }
                         }
                         RowLayout {
-                            spacing: 2; visible: win.writingMode !== "outline"
-                            enabled: win.formatting
+                            spacing: 2; visible: win.writingMode !== "outline" && !finder.visible
+                            enabled: win.formatting || headingMenu.visible
+                            Tool {
+                                id: headingButton
+                                objectName: "headingButton"
+                                visible: win.rich; enabled: level >= 0
+                                property int level: -1
+                                text: level > 0 ? "H" + level : "H"
+                                ink: level > 0 ? win.mint : win.muted
+                                hint: qsTr("Heading level")
+                                onClicked: headingMenu.open()
+                                Popup {
+                                    id: headingMenu
+                                    objectName: "headingMenu"
+                                    y: headingButton.height
+                                    modal: true; focus: true; padding: 6
+                                    background: Rectangle { color: win.panel; border.color: win.edge; radius: win.rounding }
+                                    onClosed: richField.forceActiveFocus()
+                                    contentItem: ColumnLayout {
+                                        spacing: 1
+                                        Repeater {
+                                            model: 4
+                                            Tool {
+                                                required property int index
+                                                objectName: "level" + index
+                                                Layout.fillWidth: true
+                                                text: index ? qsTr("Heading %1").arg(index) : qsTr("Paragraph")
+                                                hint: text + "   Ctrl+Alt+" + index
+                                                ink: index === headingButton.level ? win.mint : win.ink
+                                                onClicked: { headingMenu.close(); win.setHeading(index) }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                             Tool { text: "B"; font.bold: true; hint: qsTr("Bold") + "   Ctrl+B"; onClicked: win.formatSelection("*") }
                             Tool { text: "I"; font.italic: true; hint: qsTr("Italic") + "   Ctrl+I"; onClicked: win.formatSelection("/") }
                             Tool { text: "S"; font.strikeout: true; hint: qsTr("Strike through"); onClicked: win.formatSelection("+") }
                             Tool { text: "</>"; hint: qsTr("Code"); onClicked: win.formatSelection("=") }
                             Tool { visible: win.rich; glyph: "lists"; hint: qsTr("Add or toggle task") + "   Ctrl+Return"
                                 onClicked: richField.toggleTask(richField.cursorPosition) }
-                            Tool { glyph: "link"; ink: win.mint; text: reader.measure > 400 ? qsTr("Insert link") : ""
+                            Tool { glyph: "link"; ink: win.mint; text: reader.measure > 460 ? qsTr("Insert link") : ""
                                 hint: qsTr("Insert link") + "   Ctrl+K"
                                 onClicked: win.formatSelection("link") }
                             Tool { glyph: "all"; hint: qsTr("Link note") + "   Ctrl+Shift+K"
                                 onClicked: win.pick("wiki") }
                         }
                         ScrollView {
+                            objectName: "sourceScroll"
                             visible: win.writingMode === "source"
                             Layout.fillWidth: true; Layout.fillHeight: true; clip: true
                             Basic.TextArea {
                                 id: bodyField
                                 objectName: "bodyField"
+                                Accessible.name: qsTr("Source editor")
+                                persistentSelection: true
                                 property string rawText: ""
                                 onTextChanged: {
                                     rawText = backend.raw(textDocument)
@@ -863,21 +958,26 @@ ApplicationWindow {
                             }
                         }
                         ScrollView {
+                            objectName: "richScroll"
                             visible: win.rich
                             Layout.fillWidth: true; Layout.fillHeight: true; clip: true
                             Basic.TextArea {
                                 id: richField
                                 objectName: "richField"
                                 Accessible.name: qsTr("Rich text")
+                                persistentSelection: true
                                 textFormat: TextEdit.PlainText; wrapMode: TextEdit.Wrap
                                 font.family: win.font.family; font.pixelSize: 18; font.weight: Font.Medium
                                 selectByMouse: true; color: win.ink; padding: 0
                                 background: Item {}
                                 readOnly: backend.busy
                                 property var checks: []
+                                onCursorPositionChanged: if (win.rich)
+                                    headingButton.level = backend.headingLevel(textDocument, cursorPosition)
                                 leftPadding: !win.rtl && checks.length ? 32 : 0
                                 rightPadding: win.rtl && checks.length ? 32 : 0
                                 function refreshChecks(): void {
+                                    headingButton.level = backend.headingLevel(textDocument, cursorPosition)
                                     const rows = backend.draftChecks(textDocument)
                                     if (rows.length !== checks.length || rows.some((r, i) =>
                                         r.position !== checks[i].position || r.done !== checks[i].done || r.label !== checks[i].label))
@@ -958,12 +1058,27 @@ ApplicationWindow {
                 }
                 Rule {}
                 RowLayout {
+                    id: statusLine
                     Layout.fillWidth: true; Layout.preferredHeight: 39; Layout.leftMargin: 20; Layout.rightMargin: 20
                     Rectangle { implicitWidth: 7; implicitHeight: 7; radius: 4; color: win.dirty || backend.error ? win.gold : win.mint }
                     Fine { Layout.fillWidth: true; text: backend.error ? qsTr("Attention") : backend.busy ? qsTr("Working")
                             : win.dirty ? (win.draftSaved ? qsTr("Draft saved") : qsTr("Modified"))
                             : backend.editing && win.creating ? qsTr("New note") : qsTr("Local notebook") }
-                    Fine { visible: win.hasNote && !win.previewNote && !(backend.editing && win.creating)
+                    Fine {
+                        objectName: "wordCount"
+                        visible: !!win.stats
+                        text: qsTr("%Ln words", "", win.stats?.words || 0)
+                        color: win.muted
+                        ToolTip.text: qsTr("%Ln characters", "", win.stats?.characters || 0)
+                        ToolTip.visible: countHover.hovered
+                        HoverHandler { id: countHover }
+                    }
+                    Fine { visible: !!win.stats && statusLine.width > 600
+                        text: qsTr("%Ln characters", "", win.stats?.characters || 0); leftPadding: 10 }
+                    Fine { visible: !!win.stats?.minutes && statusLine.width > 320
+                        text: qsTr("%1 min read").arg(win.stats?.minutes || 0); leftPadding: 10 }
+                    Fine { visible: win.hasNote && !win.previewNote && !(backend.editing && win.creating) && statusLine.width > 440
+                        leftPadding: 10
                         text: qsTr("Revision %1").arg(win.note.revision || 0) }
                 }
             }
@@ -1270,6 +1385,8 @@ ApplicationWindow {
                     ["Ctrl+Shift+S", qsTr("Split view")], ["Ctrl+Shift+H", qsTr("Document history")],
                     ["Ctrl+Shift+G", qsTr("Local graph")],
                     ["Ctrl+Return", qsTr("Add or toggle task")],
+                    ["Ctrl+F / Ctrl+H", qsTr("Find and replace")],
+                    ["Ctrl+Alt+1 / 2 / 3", qsTr("Heading level")], ["Ctrl+Alt+0", qsTr("Paragraph")],
                     ["Ctrl+B / I", qsTr("Bold") + " / " + qsTr("Italic")],
                     ["Ctrl+P", qsTr("Preview")],
                     ["Ctrl+S", qsTr("Save")], ["Esc", qsTr("Cancel")], ["Ctrl+R", qsTr("Refresh")],

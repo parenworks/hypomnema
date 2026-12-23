@@ -4,6 +4,7 @@
         <file>Glyph.qml</file>
         <file>ActionButton.qml</file>
         <file>OutlineEditor.qml</file>
+        <file>FindBar.qml</file>
         <file>CalendarBoard.qml</file>
         <file>threads.webp</file>
         <file alias="mark.svg">../../src/web/mark.svg</file>

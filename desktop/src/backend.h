@@ -40,6 +40,12 @@ public:
     Q_INVOKABLE bool project(QQuickTextDocument *document, const QVariantList &blocks,
                              const QString &source, const QColor &accent);
     Q_INVOKABLE QString orgText(QQuickTextDocument *document) const;
+    Q_INVOKABLE QVariantList mapSelection(QQuickTextDocument *rich, int start, int end, bool toSource) const;
+    Q_INVOKABLE int headingLevel(QQuickTextDocument *document, int position) const;
+    Q_INVOKABLE void setHeading(QQuickTextDocument *document, int position, int level);
+    Q_INVOKABLE QList<int> matches(QQuickTextDocument *document, const QString &query, bool matchCase) const;
+    Q_INVOKABLE bool replaceMatches(QQuickTextDocument *document, const QString &query, const QString &replacement,
+                                    bool matchCase, int position, bool rich);
     Q_INVOKABLE QVariantList draftChecks(QQuickTextDocument *document) const;
     Q_INVOKABLE bool editParagraph(QQuickTextDocument *document, int position, const QString &action);
     Q_INVOKABLE void mark(QQuickTextDocument *document, int start, int end, const QString &marker,
@@ -55,7 +61,7 @@ signals:
     void workspaceUpdated(const QString &op);
     void imported(const QString &title, const QString &source);
     void exported();
-    void checkpointed();
+    void checkpointed(const QVariantMap &stats);
     void stopped();
 
 private:

@@ -380,7 +380,11 @@ use in the terminal. Do not put key material in the desktop entry.
 | Ctrl-K               | Search while reading / insert link in editor  |
 | Ctrl-B / Ctrl-I      | Bold / italicise the selection                |
 | Ctrl-1 / 2 / 3       | Source / Rich text / Outline while editing    |
-| Ctrl-P               | Preview unsaved text / return to source       |
+| Ctrl-Alt-1 / 2 / 3   | Set heading level in Rich text                |
+| Ctrl-Alt-0           | Return a heading to paragraph text            |
+| Ctrl-F / Ctrl-H      | Find / find and replace in the draft          |
+| F3 / Shift-F3        | Next / previous occurrence while finding     |
+| Ctrl-P               | Preview unsaved text / return to the editor   |
 | Ctrl-Up / Ctrl-Down  | Select the previous / next match              |
 | Ctrl-R               | Refresh the notebook outside the editor       |
 | F5                   | Hide or restore panes                         |
@@ -488,6 +492,47 @@ and Esc to cancel. Undo history is local to the editing surface.
   whole sibling sections, including their paragraphs and children.
   Left promotes a section and right nests it under a previous sibling.
   A heading inside an Org literal block is never a section.
+
+*** Keeping your place
+
+Select a word in Source and press Ctrl-2. The same word stays selected
+in Rich text, even if a long link earlier on the line is now displayed
+as a short label. Ctrl-1 takes you back. Text hidden by Rich text, such
+as a heading marker or a link destination, has no exact cursor position
+in that view. Edit the destination in Source.
+
+In Rich text, put the cursor on a paragraph and choose the H button.
+Pick Heading 1, 2 or 3, or Paragraph to remove the heading. The command
+affects the current line, not its children. It leaves checklists and
+literal blocks alone. Use Outline to change a whole section.
+
+*** Finding and replacing text
+
+Select a phrase and press Ctrl-F to find other occurrences in the body
+of this draft. Press Return or F3 to move to the next match, or Shift-F3
+to go back. Search wraps around the document. The Aa button switches
+case matching on and off. Searches are literal and stay on one line.
+
+Press Ctrl-H and Tab to enter a replacement. Press Return in the second
+field to replace the current match, or choose Replace all. Leave the
+replacement empty to remove matched text. Esc closes the search bar
+without discarding the draft. Ctrl-Z in the editor undoes a replacement,
+including a whole Replace all operation, in one step.
+
+Source searches the complete Org body, including markup and addresses.
+Rich text searches the words you see, including link labels. If a match
+crosses a formatting boundary or a replacement would remove a link
+label, Rich text stops the entire operation before changing anything.
+Switch to Source to review the markup before trying again.
+
+*** Writing statistics
+
+The status bar shows the body word count and estimated reading time.
+On narrower windows, hover over the word count for the character count.
+Draft counts update with the recovery checkpoint, without saving a
+revision. The web and native clients count whitespace-separated words
+after removing heading and task prefixes. The estimate uses 200 words
+per minute. Characters include Org syntax and count each line break once.
 
 *** Combining styles and links
 

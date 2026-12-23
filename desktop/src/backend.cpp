@@ -100,7 +100,7 @@ void Backend::receive() {
         // the editor or consume the reply to an interactive command.
         if (data.contains("checkpoint")) {
             if (data.value("checkpoint") == "ok")
-                emit checkpointed();
+                emit checkpointed(data["stats"].toObject().toVariantMap());
             else {
                 m_error = tr("Cannot update the recovery file. Save your work before closing.");
                 emit changed();

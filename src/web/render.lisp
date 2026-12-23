@@ -171,14 +171,6 @@
             (scheduled note) (hypomnema::event-range note) (property note "repeat") (property note "deadline")
             (when lead (reminder-label lead)) (property note "calendar"))))
 
-(defun word-count (note)
-  (loop for b in (blocks note)
-        for start = (typecase b
-                      (heading (1+ (depth b)))
-                      (check-item (+ 2 (hypomnema::marker b)))
-                      (t 0))
-        sum (cl-ppcre:count-matches "\\S+" (source b) :start start)))
-
 (defun note-heading (note)
   (multiple-value-bind (done total) (progress note)
     (let ((kind (cond ((property note "journal") "Journal entry")
@@ -193,7 +185,7 @@
           (:div :class "metadata"
            (:span (format nil "Revision ~D" (revision note)))
            (unless (plusp total)
-             (:span (format nil "~D word~:P" (word-count note))))
+             (:span (format nil "~D word~:P" (hypomnema::block-word-count (blocks note)))))
            (when (property note "tags") (:span (property note "tags"))))
           (when (plusp total)
             (:div :class "progress"

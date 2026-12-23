@@ -505,6 +505,193 @@ private:
     }
 
 private slots:
+    void longDraftNavigation() {
+        withWindow([](QQuickWindow *window, Backend &backend, const QString &) {
+            const auto ctrl = Qt::ControlModifier;
+            const auto source = QString("* Start\n") + QString("A paragraph\n").repeated(120) +
+                                "- [ ] *Last* paragraph";
+            backend.command("create", {{"title", "Long note"}, {"source", source}});
+            QTRY_VERIFY(!backend.busy());
+            const auto stats = backend.state()["note"].toMap()["stats"].toMap();
+            QCOMPARE(stats["words"].toInt(), 243);
+            QCOMPARE(stats["minutes"].toInt(), 2);
+            QCOMPARE(stats["characters"].toInt(), source.size());
+            auto *body = item(window->contentItem(), "bodyField");
+            auto *rich = item(window->contentItem(), "richField");
+            auto *sourceScroll = item(window->contentItem(), "sourceScroll");
+            auto *richScroll = item(window->contentItem(), "richScroll");
+            QVERIFY(body && rich && sourceScroll && richScroll);
+            auto inView = [](QQuickItem *editor, QQuickItem *scroll) {
+                const auto rect = editor->property("cursorRectangle").toRectF();
+                const auto y = editor->mapToItem(scroll, rect.center()).y();
+                return y >= 0 && y < scroll->height();
+            };
+            QTest::keyClick(window, Qt::Key_E, ctrl);
+            QTest::keyClick(window, Qt::Key_F, ctrl);
+            for (auto key : {Qt::Key_L, Qt::Key_A, Qt::Key_S, Qt::Key_T}) QTest::keyClick(window, key);
+            QCOMPARE(body->property("selectedText").toString(), "Last");
+            QTRY_VERIFY(inView(body, sourceScroll));
+            QTest::keyClick(window, Qt::Key_Escape);
+            QTest::keyClick(window, Qt::Key_2, ctrl);
+            QTRY_VERIFY(rich->hasActiveFocus());
+            QCOMPARE(rich->property("selectedText").toString(), "Last");
+            QTRY_VERIFY(inView(rich, richScroll));
+            QTest::keyClick(window, Qt::Key_P, ctrl);
+            QTRY_VERIFY(!backend.busy());
+            QTest::keyClick(window, Qt::Key_P, ctrl);
+            QTRY_VERIFY(rich->hasActiveFocus());
+            QCOMPARE(rich->property("selectedText").toString(), "Last");
+            QTest::keyClick(window, Qt::Key_1, ctrl);
+            QCOMPARE(body->property("selectedText").toString(), "Last");
+            QTRY_VERIFY(inView(body, sourceScroll));
+            QVERIFY(!window->property("dirty").toBool());
+        });
+    }
+
+    void documentSearch() {
+        withWindow([](QQuickWindow *window, Backend &backend, const QString &) {
+            const auto ctrl = Qt::ControlModifier;
+            const QString original = "* Study\n- [ ] *Leaf* and [[https://leaf.example/][leaf]]\nleaf and twig";
+            backend.command("create", {{"title", "Paper"}, {"source", original}});
+            QTRY_VERIFY(!backend.busy());
+            auto find = [window](const QString &name) { return item(window->contentItem(), name); };
+            auto click = [window, find](const QString &name) {
+                auto *button = find(name);
+                QVERIFY(button && button->isVisible());
+                // Wait for the layout to account for the current match count.
+                QSignalSpy frame(window, &QQuickWindow::frameSwapped);
+                window->update();
+                QTRY_VERIFY(!frame.isEmpty());
+                QTest::mouseClick(window, Qt::LeftButton, {}, button->mapToScene(button->boundingRect().center()).toPoint());
+            };
+            auto type = [window](const QString &text) {
+                QInputMethodEvent event;
+                event.setCommitString(text);
+                QCoreApplication::sendEvent(window->activeFocusItem(), &event);
+            };
+            auto *source = find("bodyField");
+            auto *rich = find("richField");
+            auto *query = find("documentQuery");
+            auto *bar = find("findBar");
+            auto *count = find("wordCount");
+            QVERIFY(source && rich && query && bar && count);
+            QCOMPARE(count->property("text").toString(), "7 words");
+            QTest::keyClick(window, Qt::Key_E, ctrl);
+            QTest::keyClick(window, Qt::Key_2, ctrl);
+            QTRY_VERIFY(rich->hasActiveFocus());
+            QTest::keyClick(window, Qt::Key_H, ctrl);
+            QTRY_VERIFY(query->hasActiveFocus());
+            type("leaf");
+            QCOMPARE(find("matchCount")->property("text").toString(), "1/3");
+            QCOMPARE(rich->property("selectedText").toString(), "Leaf");
+            QTest::keyClick(window, Qt::Key_F3, Qt::ShiftModifier);
+            QCOMPARE(find("matchCount")->property("text").toString(), "3/3");
+            QTest::keyClick(window, Qt::Key_Return);
+            QCOMPARE(rich->property("selectedText").toString(), "Leaf");
+            click("matchCase");
+            QVERIFY(find("matchCase")->property("checked").toBool());
+            QCOMPARE(find("matchCount")->property("text").toString(), "1/2");
+            click("matchCase");
+            query->forceActiveFocus();
+            QTest::keyClick(window, Qt::Key_Tab);
+            QVERIFY(find("replacement")->hasActiveFocus());
+            type("new bud");
+            click("replaceAll");
+            QTRY_VERIFY(rich->hasActiveFocus());
+            QCOMPARE(source->property("rawText").toString(),
+                     "* Study\n- [ ] *new bud* and [[https://leaf.example/][new bud]]\nnew bud and twig");
+            QTRY_COMPARE(count->property("text").toString(), "10 words");
+            QCOMPARE(backend.state()["note"].toMap()["source"].toString(), original);
+            QTest::keyClick(window, Qt::Key_Z, ctrl);
+            QCOMPARE(source->property("rawText").toString(), original);
+            QCOMPARE(count->property("text").toString(), "7 words");
+
+            QTest::keyClick(window, Qt::Key_H, ctrl);
+            QTest::keyClick(window, Qt::Key_A, ctrl);
+            type("leaf and");
+            click("replaceAll");
+            QVERIFY(bar->property("blocked").toBool());
+            QCOMPARE(source->property("rawText").toString(), original);
+            QTest::keyClick(window, Qt::Key_Escape);
+            QVERIFY(!bar->isVisible());
+            QVERIFY(backend.editing());
+            QTest::keyClick(window, Qt::Key_1, ctrl);
+            source->setProperty("cursorPosition", 0);
+            QTest::keyClick(window, Qt::Key_H, ctrl);
+            QTest::keyClick(window, Qt::Key_A, ctrl);
+            type("leaf.example");
+            QCOMPARE(find("matchCount")->property("text").toString(), "1/1");
+            QTest::keyClick(window, Qt::Key_Tab);
+            QTest::keyClick(window, Qt::Key_A, ctrl);
+            type("bud.example");
+            QTest::keyClick(window, Qt::Key_Return);
+            QCOMPARE(source->property("rawText").toString(), QString(original).replace("leaf.example", "bud.example"));
+            QTest::keyClick(window, Qt::Key_Escape);
+            QVERIFY(source->hasActiveFocus());
+            QTest::keyClick(window, Qt::Key_Z, ctrl);
+            QCOMPARE(source->property("rawText").toString(), original);
+        });
+    }
+
+    void richHeadingsAndSelection() {
+        withWindow([](QQuickWindow *window, Backend &backend, const QString &) {
+            const auto ctrl = Qt::ControlModifier;
+            const auto heading = ctrl | Qt::AltModifier;
+            const QString source = QStringLiteral("* Intro\n\n\U0001f4da *Read /this/* [[https://example.org/][paper]]\n"
+                                                  "- [ ] Checklist\n#+begin_example\nliteral\n#+end_example");
+            backend.command("create", {{"title", "Plan"}, {"source", source}});
+            QTRY_VERIFY(!backend.busy());
+            QTest::keyClick(window, Qt::Key_E, ctrl);
+            auto *body = item(window->contentItem(), "bodyField");
+            auto *rich = item(window->contentItem(), "richField");
+            QVERIFY(body && rich);
+            auto draft = [body] { return body->property("rawText").toString(); };
+            body->setProperty("cursorPosition", source.indexOf("paper") + 5);
+            for (int i = 0; i < 5; ++i) QTest::keyClick(window, Qt::Key_Left, Qt::ShiftModifier);
+            QCOMPARE(body->property("selectedText").toString(), "paper");
+            QTest::keyClick(window, Qt::Key_2, ctrl);
+            QTRY_VERIFY(rich->hasActiveFocus());
+            QCOMPARE(rich->property("selectedText").toString(), "paper");
+            QCOMPARE(rich->property("cursorPosition"), rich->property("selectionStart"));
+            QTest::keyClick(window, Qt::Key_2, heading);
+            QCOMPARE(draft(), QString(source).replace("\n\n", "\n\n** "));
+            QCOMPARE(item(window->contentItem(), "headingButton")->property("level").toInt(), 2);
+            QTest::keyClick(window, Qt::Key_1, ctrl);
+            QCOMPARE(body->property("selectedText").toString(), "paper");
+            QCOMPARE(body->property("cursorPosition").toInt(), draft().indexOf("paper"));
+            body->setProperty("cursorPosition", draft().indexOf("this") + 2);
+            QTest::keyClick(window, Qt::Key_2, ctrl);
+            QTRY_VERIFY(rich->hasActiveFocus());
+            const auto visible = rich->property("text").toString();
+            QCOMPARE(rich->property("cursorPosition").toInt(), visible.indexOf("this") + 2);
+            QTest::keyClick(window, Qt::Key_0, heading);
+            QCOMPARE(draft(), source);
+            QTest::keyClick(window, Qt::Key_Z, ctrl);
+            QVERIFY(draft().contains("\n** "));
+            QTest::keyClick(window, Qt::Key_Z, ctrl | Qt::ShiftModifier);
+            QCOMPARE(draft(), source);
+            auto *headingButton = item(window->contentItem(), "headingButton");
+            QTest::mouseClick(window, Qt::LeftButton, {}, headingButton->mapToScene(headingButton->boundingRect().center()).toPoint());
+            QTRY_VERIFY(item(window->contentItem(), "level1"));
+            auto *level = item(window->contentItem(), "level1");
+            QTest::mouseClick(window, Qt::LeftButton, {}, level->mapToScene(level->boundingRect().center()).toPoint());
+            QTRY_VERIFY(!window->findChild<QObject *>("headingMenu")->property("visible").toBool());
+            QTRY_COMPARE(draft(), QString(source).replace("\n\n", "\n\n* "));
+            QTRY_VERIFY(rich->hasActiveFocus());
+            QTest::keyClick(window, Qt::Key_Z, ctrl);
+            QCOMPARE(draft(), source);
+            for (const auto &line : {"literal", "Checklist"}) {
+                rich->setProperty("cursorPosition", visible.indexOf(line));
+                QTest::keyClick(window, Qt::Key_1, heading);
+                QCOMPARE(draft(), source);
+            }
+            rich->setProperty("cursorPosition", visible.indexOf("\n\n") + 1);
+            QTest::keyClick(window, Qt::Key_3, heading);
+            QTest::keyClick(window, Qt::Key_A);
+            QCOMPARE(draft(), QString(source).replace("\n\n", "\n*** a\n"));
+        });
+    }
+
     void richWriting() {
         withWindow([](QQuickWindow *window, Backend &backend, const QString &) {
             const auto ctrl = Qt::ControlModifier;

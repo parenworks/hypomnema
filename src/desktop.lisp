@@ -82,9 +82,18 @@
 (defun brief (note)
   (object "id" (id note) "revision" (revision note) "title" (title note)))
 
+(defun writing-stats (blocks)
+  (let ((words (hypomnema::block-word-count blocks)))
+    (object "words" words "minutes" (ceiling words 200)
+            "characters" (+ (max 0 (1- (length blocks)))
+                            (loop for block in blocks
+                                  for text = (source block)
+                                  sum (- (length text) (count #\Return text)))))))
+
 (defun detail (note notes)
   (let ((data (summary note)))
     (setf (gethash "source" data) (source note)
+          (gethash "stats" data) (writing-stats (blocks note))
           (gethash "topics" data) (map 'vector #'id (remove-if-not (lambda (p) (in-topic-p note p)) (topics notes)))
           (gethash "members" data) (map 'vector #'brief (when (topic-p note) (topic-members notes note)))
           (gethash "tags" data) (or (property note "tags") "")
@@ -226,12 +235,15 @@
                    ((member op '("favorite" "pin") :test #'equal) (toggle-flag book note op))
                    (t (error "Unknown operation."))))))))
 
+(defun draft-blocks (source)
+  (hypomnema::classify-lines
+   (loop for text in (hypomnema::lines source) for i from 1 collect (list (- i) text))))
+
 (defun preview (request notes)
-  (let* ((rows (loop for text in (hypomnema::lines (gethash "source" request)) for i from 1
-                     collect (list (- i) text)))
-         (blocks (hypomnema::classify-lines rows))
+  (let* ((blocks (draft-blocks (gethash "source" request)))
          (items (remove-if-not (lambda (b) (typep b 'check-item)) blocks)))
     (object "title" (gethash "title" request) "id" -1
+            "stats" (writing-stats blocks)
             "done" (count-if #'checked-p items) "total" (length items)
             "blocks" (map 'vector (lambda (b) (block-data b notes)) blocks))))
 
@@ -250,11 +262,13 @@
 
 (defun checkpoint (book draft request)
   (handler-case
-      (progn
-        (if (gethash "source" request)
+      (let ((text (gethash "source" request)))
+        (if text
             (write-private book draft (json request))
             (uiop:delete-file-if-exists draft))
-        (object "checkpoint" "ok"))
+        ;; Reuse the checkpoint snapshot without making typing wait for a
+        ;; preview. A failed count must not turn a saved draft into an error.
+        (object "checkpoint" "ok" "stats" (when text (ignore-errors (writing-stats (draft-blocks text))))))
     (error () (object "checkpoint" "failed"))))
 
 (defun transfer-org (notes request importing)

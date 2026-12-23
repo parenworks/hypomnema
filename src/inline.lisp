@@ -29,6 +29,9 @@
       (check-item (string-left-trim " " (subseq text (+ 2 (marker block)))))
       (t text))))
 
+(defun block-word-count (blocks)
+  (loop for block in blocks sum (cl-ppcre:count-matches "\\S+" (block-content block))))
+
 (defstruct (inline-run (:conc-name run-) (:constructor run (kind text start end &optional url)))
   kind text start end url)
 
