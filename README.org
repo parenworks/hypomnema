@@ -23,6 +23,25 @@ background web service is needed.
 
 [[file:desktop/share/calendar.png]]
 
+* A place to write
+
+Start a draft in Source, Rich text or Outline. All three edit the same
+Org document. Select a phrase, switch between Source and Rich text and
+keep writing from the same place. Find and replace works within the
+draft, separately from the notebook search.
+
+[[file:desktop/share/writing.png]]
+
+Choose *Aa* to set your writing font, size, line spacing, column width
+and preferred editor. Turn on typewriter scrolling to keep the line
+you are writing near the centre. Highlight the current paragraph
+independently. These choices stay on this computer.
+
+Return continues lists and checklists. Tab and Shift-Tab change the
+indentation of an item. Preview shows quotations, horizontal rules and
+language labels on source blocks without executing code. See the
+[[file:GUIDE.org][desktop writing guide]] for examples and shortcuts.
+
 * Research by topic
 
 Create a topic from the sidebar and write an introduction on its page.
@@ -105,6 +124,11 @@ environment rather than variables from this shell.
 | Keys                     | Action                                    |
 | Ctrl-N, Ctrl-E, Ctrl-S   | Create, edit and save                     |
 | Ctrl-1, Ctrl-2, Ctrl-3   | Source, Rich text and Outline             |
+| Ctrl+,                   | Writing preferences                       |
+| F5                       | Hide or restore the side panes            |
+| F7, F8                   | Typewriter scrolling, paragraph highlight |
+| Tab, Shift-Tab           | Indent or outdent a list item             |
+| Ctrl-P                   | Preview the draft or return to editing    |
 | Ctrl-F, Ctrl-H           | Find and replace within a draft           |
 | Ctrl-Alt-1, 2, 3 or 0    | Set a heading level or return to prose    |
 | Ctrl-Return              | Add or toggle a task in Rich text         |

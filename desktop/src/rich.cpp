@@ -1,6 +1,7 @@
 #include "backend.h"
 
 #include <QColor>
+#include <QRegularExpression>
 #include <QTextBlock>
 #include <QTextCursor>
 #include <QTextDocument>
@@ -15,7 +16,7 @@ QTextCharFormat style(const QString &marks, const QString &marker, int depth) {
     format.setProperty(Marks, marks);
     format.setProperty(Marker, marker);
     if (depth) {
-        format.setFontPointSize(depth == 1 ? 20 : 16);
+        format.setProperty(QTextFormat::FontSizeAdjustment, depth == 1 ? 2 : 1);
         format.setFontWeight(QFont::DemiBold);
     }
     if (marks.contains('*')) format.setFontWeight(QFont::Bold);
@@ -65,6 +66,33 @@ QString spelling(const QTextFragment &fragment) {
 
 int checkIndex(const QTextBlockFormat &format) {
     return format.stringProperty(Prefix).indexOf('[') + 1;
+}
+
+int indentation(const QString &text) {
+    int i = 0;
+    while (i < text.size() && (text[i] == ' ' || text[i] == '\t')) ++i;
+    return i;
+}
+
+void taskPrefix(QTextBlockFormat &paragraph, const QString &prefix) {
+    paragraph.setProperty(Prefix, prefix);
+    paragraph.setLeftMargin(qMin(indentation(prefix), 12) * 10);
+}
+
+// A user can type a new literal region after the most recent Lisp preview.
+// Inspect the live boundaries only when a line looks like a list item.
+bool insideLiteral(const QTextBlock &block) {
+    static const QRegularExpression begin("^#\\+begin_([a-z0-9_-]+)", QRegularExpression::CaseInsensitiveOption);
+    QString end;
+    for (auto b = block.document()->begin(); b != block; b = b.next()) {
+        const auto line = b.text().trimmed();
+        if (!end.isEmpty()) {
+            if (line.compare(end, Qt::CaseInsensitive) == 0) end.clear();
+        } else if (const auto m = begin.match(line); m.hasMatch()) {
+            end = "#+end_" + m.captured(1);
+        }
+    }
+    return !end.isEmpty();
 }
 
 // Qt cursor positions and QString indices both count UTF-16 units. Collect
@@ -132,6 +160,26 @@ QVariantList Backend::mapSelection(QQuickTextDocument *rich, int start, int end,
     return {map(start, false), map(end, end != start)};
 }
 
+QVariantList Backend::paragraphRange(QQuickTextDocument *document, int position) const {
+    const auto block = document->textDocument()->findBlock(position);
+    if (!block.isValid()) return {0, 0};
+    return {block.position(), block.position() + block.length() - 1};
+}
+
+void Backend::setSpacing(QQuickTextDocument *document, int percent) {
+    auto *doc = document->textDocument();
+    if (doc->begin().blockFormat().lineHeight() == percent) return;
+    // Initial layout should not be the first command in a new undo history.
+    const bool fresh = !doc->isUndoAvailable() && !doc->isRedoAvailable();
+    if (fresh) doc->setUndoRedoEnabled(false);
+    QTextCursor cursor(doc);
+    cursor.select(QTextCursor::Document);
+    QTextBlockFormat spacing;
+    spacing.setLineHeight(percent, QTextBlockFormat::ProportionalHeight);
+    cursor.mergeBlockFormat(spacing);
+    if (fresh) doc->setUndoRedoEnabled(true);
+}
+
 int Backend::headingLevel(QQuickTextDocument *document, int position) const {
     if (!document || !document->textDocument()) return -1;
     const auto block = document->textDocument()->findBlock(position);
@@ -161,8 +209,8 @@ void Backend::setHeading(QQuickTextDocument *document, int position, int level) 
         parts.append({it.fragment().length(), it.fragment().charFormat()});
     int offset = block.position();
     for (auto [length, format] : std::as_const(parts)) {
-        if (level) format.setFontPointSize(level == 1 ? 20 : 16);
-        else format.clearProperty(QTextFormat::FontPointSize);
+        if (level) format.setProperty(QTextFormat::FontSizeAdjustment, level == 1 ? 2 : 1);
+        else format.clearProperty(QTextFormat::FontSizeAdjustment);
         if (!format.stringProperty(Marks).contains('*')) {
             if (level) format.setFontWeight(QFont::DemiBold);
             else format.clearProperty(QTextFormat::FontWeight);
@@ -185,11 +233,18 @@ bool Backend::project(QQuickTextDocument *document, const QVariantList &blocks,
     for (int i = 0; i < blocks.size(); ++i) {
         const auto block = blocks[i].toMap();
         const int depth = block.value("depth").toInt();
+        const bool quote = block.value("region") == "quote";
+        const bool edge = block.contains("edge");
         QTextBlockFormat paragraph;
         paragraph.setProperty(Prefix, block.value("prefix").toString());
-        if (block.value("kind") == "check" && paragraph.stringProperty(Prefix).contains("[x]"))
-            paragraph.setProperty(CheckCase, true);
+        if (block.value("kind") == "check") {
+            const auto prefix = paragraph.stringProperty(Prefix);
+            taskPrefix(paragraph, prefix);
+            paragraph.setProperty(CheckCase, prefix.contains("[x]"));
+        }
         paragraph.setProperty(Literal, block.value("literal").toBool());
+        if (quote && !edge) paragraph.setLeftMargin(20);
+        if (block.value("region") == "src") paragraph.setBackground(QColor(accent.red(), accent.green(), accent.blue(), 16));
         paragraph.setHeadingLevel(depth);
         if (depth) paragraph.setTopMargin(10);
         if (i) cursor.insertBlock(paragraph, QTextCharFormat());
@@ -203,7 +258,12 @@ bool Backend::project(QQuickTextDocument *document, const QVariantList &blocks,
             const auto kind = run.value("kind").toString();
             const auto marker = kind == "code" ? raw.left(1) : QString();
             auto format = style(run.value("marks").toString(), marker, depth);
-            if (paragraph.boolProperty(Literal)) format.setFontFamilies({"IBM Plex Mono"});
+            if (quote && !edge) format.setFontItalic(true);
+            else if (paragraph.boolProperty(Literal)) format.setFontFamilies({"IBM Plex Mono"});
+            if (edge || block.contains("rule")) {
+                format.setForeground(accent);
+                format.setProperty(QTextFormat::FontSizeAdjustment, -1);
+            }
             if (kind == "link" || kind == "wiki") {
                 const auto destination = run.value("destination", run.value("url")).toString();
                 format = linkStyle(destination, accent, depth, ++m_linkSerial);
@@ -227,7 +287,7 @@ QVariantList Backend::draftChecks(QQuickTextDocument *document) const {
         const auto format = b.blockFormat();
         const int index = checkIndex(format);
         if (index)
-            checks.append(QVariantMap{{"position", b.position()}, {"label", b.text()},
+            checks.append(QVariantMap{{"position", b.position()}, {"label", b.text()}, {"indent", format.leftMargin()},
                                       {"done", format.stringProperty(Prefix).at(index) != ' '}});
     }
     return checks;
@@ -292,6 +352,63 @@ bool Backend::replaceMatches(QQuickTextDocument *document, const QString &query,
     return true;
 }
 
+bool Backend::editList(QQuickTextDocument *document, int position, const QString &action) {
+    if (!m_editing || busy() || !document) return false;
+    QTextCursor cursor(document->textDocument());
+    cursor.setPosition(position);
+    auto paragraph = cursor.blockFormat();
+    if (paragraph.boolProperty(Literal) || paragraph.headingLevel()) return false;
+    const bool task = checkIndex(paragraph);
+    const auto line = cursor.block().text();
+    const auto prefix = task ? paragraph.stringProperty(Prefix) : QString();
+    static const QRegularExpression item(
+        R"(^([ \t]*)(?:[-+]|([0-9]{1,12})[.)]|(?<=\s)\*)[ \t]+(?:\[([ xX])\](?:[ \t]+|$))?)");
+    const auto match = item.match(task ? prefix : line);
+    if (!match.hasMatch() || insideLiteral(cursor.block())) return false;
+    if (action == "indent" || action == "outdent") {
+        const auto spaces = match.captured(1);
+        const bool indent = action == "indent";
+        if (!indent && spaces.isEmpty()) return true;
+        const int remove = indent ? 0 : spaces.startsWith("  ") ? 2 : 1;
+        // An asterisk at column zero would turn this item into a heading.
+        if (!indent && line.startsWith(spaces + '*') && remove == spaces.size()) return true;
+        if (task) {
+            taskPrefix(paragraph, indent ? "  " + prefix : prefix.mid(remove));
+            cursor.setBlockFormat(paragraph);
+        } else {
+            cursor.movePosition(QTextCursor::StartOfBlock);
+            if (indent) cursor.insertText("  ", style({}, {}, 0));
+            else {
+                cursor.setPosition(cursor.position() + remove, QTextCursor::KeepAnchor);
+                cursor.removeSelectedText();
+            }
+        }
+        return true;
+    }
+    if (action != "return" || task || cursor.positionInBlock() < match.capturedLength()) return false;
+    QString next = match.captured();
+    if (line.mid(next.size()).trimmed().isEmpty()) {
+        cursor.movePosition(QTextCursor::StartOfBlock);
+        cursor.movePosition(QTextCursor::EndOfBlock, QTextCursor::KeepAnchor);
+        cursor.removeSelectedText();
+        return true;
+    }
+    if (match.hasCaptured(3)) {
+        next[match.capturedStart(3)] = ' ';
+        if (next.endsWith(']')) next += ' ';
+    }
+    if (match.hasCaptured(2)) {
+        const auto number = match.captured(2);
+        next.replace(match.capturedStart(2), number.size(),
+                     QString::number(number.toLongLong() + 1).rightJustified(number.size(), '0'));
+    }
+    cursor.beginEditBlock();
+    cursor.insertBlock(paragraph, QTextCharFormat());
+    cursor.insertText(next, style({}, {}, 0));
+    cursor.endEditBlock();
+    return true;
+}
+
 bool Backend::editParagraph(QQuickTextDocument *document, int position, const QString &action) {
     if (!m_editing || busy() || !document) return false;
     QTextCursor cursor(document->textDocument());
@@ -300,6 +417,8 @@ bool Backend::editParagraph(QQuickTextDocument *document, int position, const QS
     if (paragraph.boolProperty(Literal)) return false;
     const int index = checkIndex(paragraph);
     auto prefix = paragraph.stringProperty(Prefix);
+    QTextBlockFormat next;
+    next.setLineHeight(paragraph.lineHeight(), paragraph.lineHeightType());
     if (action == "space") {
         // A space after a link or marked word belongs to the paragraph,
         // not the destination or the closing delimiter.
@@ -318,7 +437,7 @@ bool Backend::editParagraph(QQuickTextDocument *document, int position, const QS
         cursor.insertText(" ", style(marks, {}, paragraph.headingLevel()));
     } else if (action == "backspace") {
         if (!index || !cursor.atBlockStart()) return false;
-        cursor.setBlockFormat(QTextBlockFormat());
+        cursor.setBlockFormat(next);
     } else if (action == "toggle") {
         if (paragraph.headingLevel()) return false;
         if (index) {
@@ -326,18 +445,17 @@ bool Backend::editParagraph(QQuickTextDocument *document, int position, const QS
             prefix[index] = prefix[index] == ' ' ? done : ' ';
         }
         else prefix = "- [ ] ";
-        paragraph.setProperty(Prefix, prefix);
+        taskPrefix(paragraph, prefix);
         cursor.setBlockFormat(paragraph);
     } else if (action != "return" || !cursor.atBlockEnd()) {
         return false;
     } else if (index && cursor.atBlockStart()) {
-        cursor.setBlockFormat(QTextBlockFormat());
+        cursor.setBlockFormat(next);
     } else {
-        QTextBlockFormat next;
         if (index) {
             prefix[index] = ' ';
             if (prefix.endsWith(']')) prefix += ' ';
-            next.setProperty(Prefix, prefix);
+            taskPrefix(next, prefix);
             next.setProperty(CheckCase, paragraph.boolProperty(CheckCase));
         }
         cursor.insertBlock(next, QTextCharFormat());

@@ -92,8 +92,21 @@ returns draft statistics with the checkpoint acknowledgement.
 Use QTextDocument raw text to retain
 nonbreaking spaces and Unicode line separators. Preserve uniform CRLF;
 refuse to edit if the loaded text cannot round-trip. The Qt app owns no
-database, index or persistent copy of a draft. Window preferences contain
-only geometry and appearance.
+database, index or persistent copy of a draft. QSettings stores window
+geometry, appearance, typography, focus options and a preferred starting
+editor. Each window writes only the writing choices it changed. A mode
+switch or a failed projection never changes the starting preference.
+
+The desktop adapter annotates complete quotation and source regions in
+the saved and preview block streams. Every marker keeps its source line
+and identity. Only the reader suppresses the delimiters. Literal regions
+stay outside inline parsing. Qt checks the live draft boundaries before
+continuing lists so newly typed literal examples are protected before
+the next preview. A list edit is one undo operation.
+
+Typewriter scrolling changes the scroll margins, not the text. The
+paragraph highlight uses the first and last cursor rectangles of the
+active Qt block. Neither aid adds characters or creates a revision.
 
 * Research, extensions and imports
 Topic membership is a property on the member keyed by the page ID.

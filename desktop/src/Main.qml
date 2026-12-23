@@ -19,6 +19,15 @@ ApplicationWindow {
     font.pixelSize: 15
 
     property int appearance: 0
+    property int writingFace: 0
+    property int writingSize: 18
+    property int writingWidth: 830
+    property int leading: 120
+    property int startingMode: 0
+    property bool typewriter: false
+    property bool emphasis: false
+    readonly property string proseFace: [font.family, "serif", displayFace, mono][writingFace]
+    property bool keepTitleFocus: false
     readonly property bool light: appearance === 0 ? theme.light : appearance === 1
     readonly property color paper: light ? "#fbfdfe" : Qt.tint(theme.light ? "#08111e" : theme.background, "#ab09192a")
     readonly property color rail: light ? "#102439" : "#071321"
@@ -67,6 +76,7 @@ ApplicationWindow {
         if (rich && mode !== "preview") transferSelection(selectionOf(richField), true)
         if (mode === "source") {
             writingMode = mode
+            backend.setSpacing(bodyField.textDocument, leading)
             bodyField.forceActiveFocus()
         } else {
             requestedMode = mode
@@ -136,6 +146,7 @@ ApplicationWindow {
         {title: qsTr("Today's journal"), invoke: () => backend.action("journal", 0)},
         {title: qsTr("Toggle panes"), invoke: () => focused = !focused},
         {title: qsTr("Switch appearance"), invoke: () => appearance = light ? 2 : 1},
+        {title: qsTr("Writing preferences"), invoke: () => preferences.open()},
         {title: qsTr("Shortcuts"), invoke: () => help.open()}
     ].concat((backend.state.commands || []).map(c => ({title: c.title,
         invoke: () => backend.command("extension", {name: c.key})}))).concat(hasNote ? [
@@ -207,7 +218,7 @@ ApplicationWindow {
         bodyField.select(wrapped ? a-1 : a+1, wrapped ? b-1 : b+1)
     }
     readonly property bool canFind: backend.editing && writingMode !== "outline" && !previewNote && !backend.busy
-        && !linkDialog.visible && !discard.visible && !picker.visible && !help.visible && !headingMenu.visible
+        && !linkDialog.visible && !discard.visible && !picker.visible && !help.visible && !headingMenu.visible && !preferences.visible
     readonly property bool formatting: canFind && !finder.visible
     function togglePreview(): void {
         if (previewNote) {
@@ -234,6 +245,7 @@ ApplicationWindow {
             win.creating = true
             titleField.text = title
             bodyField.text = source
+            backend.setSpacing(bodyField.textDocument, win.leading)
             bodyField.forceActiveFocus()
         }
         function onExported() { exported.open() }
@@ -251,18 +263,24 @@ ApplicationWindow {
             if (win.requestedMode === "preview") win.previewNote = document
             else if (win.requestedMode === "rich") {
                 if (backend.project(richField.textDocument, document.blocks, bodyField.rawText, win.mint)) {
+                    backend.setSpacing(richField.textDocument, win.leading)
                     win.writingMode = "rich"
                     richField.refreshChecks()
                     // Qt resets the cursor when the preview request releases readOnly.
                     Qt.callLater(function() {
                         if (!win.rich) return
-                        richField.forceActiveFocus()
+                        if (win.keepTitleFocus) titleField.forceActiveFocus()
+                        else richField.forceActiveFocus()
+                        win.keepTitleFocus = false
                         win.transferSelection(win.pendingSelection, false)
                     })
-                }
+                } else win.keepTitleFocus = false
             } else {
                 outline.rows = document.blocks
                 win.writingMode = "outline"
+                if (win.keepTitleFocus) titleField.forceActiveFocus()
+                else outline.focusHeading()
+                win.keepTitleFocus = false
             }
         }
         function onCheckpointed(stats) {
@@ -274,6 +292,7 @@ ApplicationWindow {
             win.recoveredDraft = true
             titleField.text = title
             bodyField.text = source
+            backend.setSpacing(bodyField.textDocument, win.leading)
             bodyField.forceActiveFocus()
         }
     }
@@ -287,6 +306,7 @@ ApplicationWindow {
         creating = create
         titleField.text = create ? "" : note.title
         bodyField.text = create ? "" : note.source
+        backend.setSpacing(bodyField.textDocument, leading)
         originalTitle = titleField.text
         originalBody = bodyField.rawText
         draftStats = create ? null : note.stats
@@ -294,6 +314,10 @@ ApplicationWindow {
         backend.edit(create, bodyField.textDocument)
         if (create) titleField.forceActiveFocus()
         else bodyField.forceActiveFocus()
+        if (!capture && startingMode && backend.editing) {
+            keepTitleFocus = create
+            changeMode(startingMode === 1 ? "rich" : "outline")
+        }
     }
     function save(): void {
         if (!canSave) return
@@ -348,8 +372,8 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+Tab"; enabled: win.reading && win.tabs.length > 0
         onActivated: win.openNote(win.tabs[(win.tabs.indexOf(win.note.id) + 1) % win.tabs.length]) }
     Shortcut { sequence: "Ctrl+E"; enabled: win.reading; onActivated: win.begin(false) }
-    Shortcut { sequence: "Ctrl+S"; enabled: win.canSave && !discard.visible && !linkDialog.visible; onActivated: win.save() }
-    Shortcut { sequence: "Ctrl+P"; enabled: backend.editing && !backend.busy && !linkDialog.visible && !discard.visible
+    Shortcut { sequence: "Ctrl+S"; enabled: win.canSave && !discard.visible && !linkDialog.visible && !preferences.visible; onActivated: win.save() }
+    Shortcut { sequence: "Ctrl+P"; enabled: backend.editing && !backend.busy && !linkDialog.visible && !discard.visible && !preferences.visible
         onActivated: win.togglePreview() }
     Shortcut { sequence: "Ctrl+K"; enabled: win.formatting; onActivated: win.formatSelection("link") }
     Shortcut { sequence: "Ctrl+B"; enabled: win.formatting; onActivated: win.formatSelection("*") }
@@ -360,9 +384,13 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+Alt+1"; enabled: win.formatting && win.rich; onActivated: win.setHeading(1) }
     Shortcut { sequence: "Ctrl+Alt+2"; enabled: win.formatting && win.rich; onActivated: win.setHeading(2) }
     Shortcut { sequence: "Ctrl+Alt+3"; enabled: win.formatting && win.rich; onActivated: win.setHeading(3) }
-    Shortcut { sequence: "Ctrl+1"; enabled: backend.editing && !win.previewNote; onActivated: win.changeMode("source") }
-    Shortcut { sequence: "Ctrl+2"; enabled: backend.editing && !win.previewNote; onActivated: win.changeMode("rich") }
-    Shortcut { sequence: "Ctrl+3"; enabled: backend.editing && !win.previewNote; onActivated: win.changeMode("outline") }
+    Shortcut { sequence: "Ctrl+1"; enabled: backend.editing && !win.previewNote && !preferences.visible; onActivated: win.changeMode("source") }
+    Shortcut { sequence: "Ctrl+2"; enabled: backend.editing && !win.previewNote && !preferences.visible; onActivated: win.changeMode("rich") }
+    Shortcut { sequence: "Ctrl+3"; enabled: backend.editing && !win.previewNote && !preferences.visible; onActivated: win.changeMode("outline") }
+    Shortcut { sequence: "Ctrl+,"; enabled: !help.visible && !picker.visible && !linkDialog.visible && !board.visible && !discard.visible && !graph.visible && !headingMenu.visible
+        onActivated: preferences.visible ? preferences.close() : preferences.open() }
+    Shortcut { sequence: "F7"; enabled: win.formatting; onActivated: win.typewriter = !win.typewriter }
+    Shortcut { sequence: "F8"; enabled: win.formatting; onActivated: win.emphasis = !win.emphasis }
     Shortcut { sequence: "Ctrl+K"; enabled: win.reading; onActivated: { win.focused = false; search.forceActiveFocus(); search.selectAll() } }
     Shortcut { sequence: "Ctrl+Down"; enabled: win.reading; onActivated: win.seek(1) }
     Shortcut { sequence: "Ctrl+Up"; enabled: win.reading; onActivated: win.seek(-1) }
@@ -373,7 +401,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+?"; onActivated: help.open() }
     Shortcut {
         sequence: "Escape"
-        enabled: !help.visible && !discard.visible && !linkDialog.visible && !picker.visible && !board.visible && !graph.visible && !headingMenu.visible
+        enabled: !help.visible && !discard.visible && !linkDialog.visible && !picker.visible && !board.visible && !graph.visible && !headingMenu.visible && !preferences.visible
         onActivated: {
             if (finder.visible) finder.close()
             else if (win.previewNote) win.togglePreview()
@@ -712,7 +740,7 @@ ApplicationWindow {
                         id: reader
                         visible: (win.reading && win.hasNote) || !!win.previewNote
                         anchors.fill: parent; clip: true
-                        readonly property real measure: Math.min(830, width * 0.87)
+                        readonly property real measure: Math.min(win.writingWidth, width * 0.87)
                         property int noteId: 0
                         model: win.visibleBlocks(win.note.blocks || [], win.folded)
                         ScrollBar.vertical: ScrollBar {}
@@ -791,11 +819,27 @@ ApplicationWindow {
                             required property var modelData
                             readonly property bool check: modelData.kind === "check"
                             readonly property bool heading: modelData.kind === "heading"
+                            readonly property bool quote: modelData.region === "quote"
+                            readonly property bool code: modelData.region === "src"
+                            readonly property bool label: code && modelData.edge === "open"
+                            readonly property bool divider: !!modelData.rule
                             readonly property var runs: modelData.runs || []
                             readonly property string hoveredUrl: blockText.hoveredLink
                                 ? runs[Number(blockText.hoveredLink.slice(1))]?.url || "" : ""
                             width: reader.width
-                            height: Math.max(check ? 43 : 25, blockText.implicitHeight + (heading ? 36 : 6))
+                            height: divider ? 28 : modelData.edge && !label ? 9
+                                : Math.max(check ? 43 : 25, blockText.implicitHeight + (heading ? 36 : label ? 14 : code ? 1 : 6))
+                            Rectangle {
+                                visible: block.divider || block.code || block.quote
+                                objectName: block.divider ? "sectionRule" : ""
+                                anchors.centerIn: parent
+                                width: reader.measure; height: block.divider ? 1 : parent.height
+                                color: block.divider ? win.edge : block.quote ? Qt.alpha(win.mint, 0.055) : win.panel
+                                Rectangle {
+                                    visible: block.quote; width: 3; height: parent.height
+                                    anchors.left: parent.left; color: win.mint
+                                }
+                            }
                             Basic.AbstractButton {
                                 visible: block.check; anchors.fill: parent; enabled: win.available && win.reading
                                 Accessible.name: block.modelData.text
@@ -817,7 +861,9 @@ ApplicationWindow {
                                 }
                             }
                             RowLayout {
-                                width: reader.measure; anchors.horizontalCenter: parent.horizontalCenter
+                                visible: !block.divider && (!block.modelData.edge || block.label)
+                                width: reader.measure - (block.quote ? 48 : block.code ? 32 : 0)
+                                anchors.horizontalCenter: parent.horizontalCenter
                                 anchors.verticalCenter: parent.verticalCenter; anchors.verticalCenterOffset: block.heading ? 7 : 0
                                 spacing: 13
                                 Rectangle {
@@ -828,22 +874,24 @@ ApplicationWindow {
                                 }
                                 Caption {
                                     id: blockText
-                                    objectName: block.runs.length ? "formattedBlock" : ""
+                                    objectName: block.label ? "codeLanguage" : block.quote ? "quotation" : block.runs.length ? "formattedBlock" : ""
                                     Layout.fillWidth: true; wrapMode: Text.Wrap; elide: Text.ElideNone
                                     textFormat: block.runs.length ? Text.StyledText : Text.PlainText
-                                    text: block.runs.length ? win.styled(block.runs) : block.modelData.text
+                                    text: block.label ? (block.modelData.language || qsTr("Code")).toUpperCase()
+                                        : block.runs.length ? win.styled(block.runs) : block.modelData.text
                                     linkColor: win.mint
                                     onLinkActivated: link => win.activateRun(block.runs[Number(link.slice(1))])
                                     ToolTip.text: block.hoveredUrl
                                     ToolTip.visible: !!block.hoveredUrl
                                     ToolTip.delay: 350
                                     HoverHandler { cursorShape: block.hoveredUrl ? Qt.PointingHandCursor : Qt.ArrowCursor }
-                                    font.family: block.heading ? win.displayFace : win.font.family
-                                    font.pixelSize: block.heading ? (block.modelData.depth === 1 ? 24 : 20) : 17
+                                    font.family: block.heading ? win.displayFace : block.code ? win.mono : win.proseFace
+                                    font.pixelSize: block.label ? 13 : win.writingSize + (block.heading ? (block.modelData.depth === 1 ? 6 : 3) : block.code ? -1 : 0)
+                                    font.italic: block.quote
                                     font.weight: block.heading ? Font.DemiBold : Font.Medium
                                     font.strikeout: !!block.modelData.checked
-                                    color: block.modelData.checked ? win.muted : win.ink
-                                    lineHeight: 1.3
+                                    color: block.label ? win.mint : block.modelData.checked ? win.muted : win.ink
+                                    lineHeight: win.leading / 100
                                 }
                             }
                         }
@@ -864,10 +912,10 @@ ApplicationWindow {
                             font.family: win.displayFace; font.pixelSize: 32; font.weight: Font.DemiBold
                             background: Item {}
                             padding: 0
-                            onAccepted: win.activeField.forceActiveFocus()
+                            onAccepted: win.writingMode === "outline" ? outline.focusHeading() : win.activeField.forceActiveFocus()
                         }
                         RowLayout {
-                            spacing: 4; enabled: !backend.busy
+                            Layout.fillWidth: true; spacing: 4; enabled: !backend.busy
                             Repeater {
                                 model: [qsTr("Source"), qsTr("Rich text"), qsTr("Outline")]
                                 Tool {
@@ -882,6 +930,9 @@ ApplicationWindow {
                                     onClicked: win.changeMode(mode)
                                 }
                             }
+                            Item { Layout.fillWidth: true }
+                            Tool { text: "Aa"; hint: qsTr("Writing preferences") + "   Ctrl+,"
+                                ink: win.mint; onClicked: preferences.open() }
                         }
                         RowLayout {
                             spacing: 2; visible: win.writingMode !== "outline" && !finder.visible
@@ -932,45 +983,39 @@ ApplicationWindow {
                                 onClicked: win.pick("wiki") }
                         }
                         ScrollView {
+                            id: sourceScroll
                             objectName: "sourceScroll"
                             visible: win.writingMode === "source"
                             Layout.fillWidth: true; Layout.fillHeight: true; clip: true
-                            Basic.TextArea {
+                            WritingField {
                                 id: bodyField
+                                host: win; adapter: backend; viewport: sourceScroll
                                 objectName: "bodyField"
                                 Accessible.name: qsTr("Source editor")
-                                persistentSelection: true
                                 property string rawText: ""
                                 onTextChanged: {
-                                    rawText = backend.raw(textDocument)
+                                    const text = backend.raw(textDocument)
+                                    if (text === rawText) return
+                                    rawText = text
                                     if (win.rowIds.length && !win.movingRows &&
                                         (win.writingMode === "source" || rawText.split("\n").length !== win.rowIds.length))
                                         win.rowIds = []
                                     win.scheduleDraft()
                                 }
-                                readOnly: backend.busy; textFormat: TextEdit.PlainText
-                                wrapMode: TextEdit.Wrap; selectByMouse: true; color: win.ink
                                 placeholderText: qsTr("Start writing. Use * for a heading or - [ ] for a task.")
                                 placeholderTextColor: win.muted
-                                font.family: win.font.family; font.pixelSize: 18; font.weight: Font.Medium
-                                background: Item {}
-                                padding: 0
                             }
                         }
                         ScrollView {
+                            id: richScroll
                             objectName: "richScroll"
                             visible: win.rich
                             Layout.fillWidth: true; Layout.fillHeight: true; clip: true
-                            Basic.TextArea {
+                            WritingField {
                                 id: richField
+                                host: win; adapter: backend; viewport: richScroll; formatted: true
                                 objectName: "richField"
                                 Accessible.name: qsTr("Rich text")
-                                persistentSelection: true
-                                textFormat: TextEdit.PlainText; wrapMode: TextEdit.Wrap
-                                font.family: win.font.family; font.pixelSize: 18; font.weight: Font.Medium
-                                selectByMouse: true; color: win.ink; padding: 0
-                                background: Item {}
-                                readOnly: backend.busy
                                 property var checks: []
                                 onCursorPositionChanged: if (win.rich)
                                     headingButton.level = backend.headingLevel(textDocument, cursorPosition)
@@ -980,7 +1025,8 @@ ApplicationWindow {
                                     headingButton.level = backend.headingLevel(textDocument, cursorPosition)
                                     const rows = backend.draftChecks(textDocument)
                                     if (rows.length !== checks.length || rows.some((r, i) =>
-                                        r.position !== checks[i].position || r.done !== checks[i].done || r.label !== checks[i].label))
+                                        r.position !== checks[i].position || r.done !== checks[i].done ||
+                                        r.label !== checks[i].label || r.indent !== checks[i].indent))
                                         checks = rows
                                 }
                                 function toggleTask(position: int): void {
@@ -990,21 +1036,6 @@ ApplicationWindow {
                                 onTextChanged: if (win.rich) {
                                     bodyField.text = backend.orgText(textDocument)
                                     refreshChecks()
-                                }
-                                Keys.onPressed: event => {
-                                    if (inputMethodComposing || readOnly || selectedText.length) return
-                                    const modifiers = event.modifiers & ~Qt.KeypadModifier
-                                    if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-                                        if (modifiers === Qt.ControlModifier) {
-                                            toggleTask(cursorPosition)
-                                            event.accepted = true
-                                        } else if (!modifiers) {
-                                            event.accepted = backend.editParagraph(textDocument, cursorPosition, "return")
-                                        }
-                                    } else if (!modifiers && (event.key === Qt.Key_Space || event.key === Qt.Key_Backspace)) {
-                                        event.accepted = backend.editParagraph(textDocument, cursorPosition,
-                                            event.key === Qt.Key_Space ? "space" : "backspace")
-                                    }
                                 }
                                 Repeater {
                                     model: richField.checks
@@ -1018,7 +1049,7 @@ ApplicationWindow {
                                             if (!richField.width || !richField.contentHeight) return Qt.rect(0, 0, 0, 0)
                                             return richField.positionToRectangle(Math.min(modelData.position, richField.length))
                                         }
-                                        x: win.rtl ? richField.width - width : 0
+                                        x: win.rtl ? richField.width - width - modelData.indent : modelData.indent
                                         y: line.y + (line.height - height) / 2
                                         width: 23; height: 23
                                         enabled: win.formatting
@@ -1362,6 +1393,15 @@ ApplicationWindow {
             }
         }
     }
+    WritingPanel {
+        id: preferences
+        objectName: "writingPreferences"
+        host: win
+        onClosed: if (backend.editing && !win.previewNote && win.writingMode !== "outline") {
+            backend.setSpacing(win.activeField.textDocument, win.leading)
+            if (!titleField.activeFocus && !finder.visible) win.activeField.forceActiveFocus()
+        }
+    }
     Popup {
         id: help
         objectName: "help"
@@ -1385,6 +1425,9 @@ ApplicationWindow {
                     ["Ctrl+Shift+S", qsTr("Split view")], ["Ctrl+Shift+H", qsTr("Document history")],
                     ["Ctrl+Shift+G", qsTr("Local graph")],
                     ["Ctrl+Return", qsTr("Add or toggle task")],
+                    ["Tab / Shift+Tab", qsTr("Indent / outdent list item")],
+                    ["Ctrl+,", qsTr("Writing preferences")],
+                    ["F7", qsTr("Typewriter scrolling")], ["F8", qsTr("Highlight paragraph")],
                     ["Ctrl+F / Ctrl+H", qsTr("Find and replace")],
                     ["Ctrl+Alt+1 / 2 / 3", qsTr("Heading level")], ["Ctrl+Alt+0", qsTr("Paragraph")],
                     ["Ctrl+B / I", qsTr("Bold") + " / " + qsTr("Italic")],

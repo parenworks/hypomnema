@@ -14,6 +14,7 @@ ColumnLayout {
     signal reordered(int first, int middle, int last)
     readonly property var entries: rows.map((b, i) => ({at: i, depth: b.depth, text: b.text})).filter(h => h.depth)
     readonly property var lines: sourceText.split("\n")
+    function focusHeading(): void { name.forceActiveFocus() }
     function endOf(i: int): int {
         let j = i + 1
         while (j < entries.length && entries[j].depth > entries[i].depth) ++j

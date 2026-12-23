@@ -16,6 +16,7 @@
 #include "backend.h"
 #include "theme.h"
 #include "translator.h"
+#include "writing.h"
 
 int main(int argc, char *argv[]) {
     if (argc > 1) {
@@ -66,7 +67,9 @@ int main(int argc, char *argv[]) {
     const bool remember = argc == 1 && !qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT");
     QSettings prefs(QStandardPaths::writableLocation(QStandardPaths::StateLocation) + "/window.ini",
                     QSettings::IniFormat);
-    QVariantMap initial{{"capture", capture}};
+    const auto writing = qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT") ? QVariantMap{} : Writing::load(prefs);
+    QVariantMap initial = writing;
+    initial["capture"] = capture;
     if (remember) {
         initial["width"] = qBound(740, prefs.value("width", 1360).toInt(), 8192);
         initial["height"] = qBound(480, prefs.value("height", 850).toInt(), 8192);
@@ -80,10 +83,12 @@ int main(int argc, char *argv[]) {
         app.exec();
         return 1;
     }
-    if (remember) {
+    if (!writing.isEmpty()) {
         auto *root = engine.rootObjects().first();
-        QObject::connect(&app, &QCoreApplication::aboutToQuit, root, [root, &prefs] {
-            for (auto key : {"width", "height", "appearance"}) prefs.setValue(key, root->property(key));
+        QObject::connect(&app, &QCoreApplication::aboutToQuit, root, [root, &prefs, writing, remember] {
+            Writing::save(prefs, root, writing);
+            if (remember)
+                for (auto key : {"width", "height", "appearance"}) prefs.setValue(key, root->property(key));
         });
     }
 

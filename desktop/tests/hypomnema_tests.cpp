@@ -18,6 +18,7 @@
 #include "backend.h"
 #include "theme.h"
 #include "translator.h"
+#include "writing.h"
 
 namespace {
 
@@ -467,7 +468,7 @@ private slots:
 
 private:
     template<typename Exercise>
-    void withWindow(Exercise exercise) {
+    void withWindow(Exercise exercise, const QVariantMap &initial = {}) {
         // A temp language and theme, so the test never depends on the desktop's.
         QTemporaryDir dir;
         Translator translator(dir.path() + "/language");
@@ -486,6 +487,7 @@ private:
         engine.rootContext()->setContextProperty("translator", &translator);
         engine.rootContext()->setContextProperty("theme", &theme);
         engine.rootContext()->setContextProperty("backend", &backend);
+        engine.setInitialProperties(initial);
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
@@ -505,6 +507,155 @@ private:
     }
 
 private slots:
+    void writingPreferences() {
+        QTemporaryDir state;
+        QVERIFY(state.isValid());
+        QSettings settings(state.filePath("window.ini"), QSettings::IniFormat);
+        const auto initial = Writing::load(settings);
+        const QString original = "* Journal\n" + QString("A paragraph for testing.\n").repeated(60) + "End";
+        withWindow([&](QQuickWindow *window, Backend &backend, const QString &) {
+            const auto ctrl = Qt::ControlModifier;
+            backend.command("create", {{"title", "Journal"}, {"source", original}});
+            QTRY_VERIFY(!backend.busy());
+            QTest::keyClick(window, Qt::Key_E, ctrl);
+            auto *body = item(window->contentItem(), "bodyField");
+            auto *scroll = item(window->contentItem(), "sourceScroll");
+            auto *panel = window->findChild<QObject *>("writingPreferences");
+            QVERIFY(body && scroll && panel);
+            const auto height = body->property("contentHeight").toReal();
+            QTest::keyClick(window, Qt::Key_Comma, ctrl);
+            QTRY_VERIFY(panel->property("opened").toBool());
+            for (const auto &key : {"writingFont", "writingSizeMore", "leadingMore", "writingWidthMore",
+                                    "startMode1", "typewriterToggle", "emphasisToggle"}) {
+                auto *button = item(window->contentItem(), key);
+                QVERIFY2(button && button->isVisible(), key);
+                QTest::mouseClick(window, Qt::LeftButton, {}, button->mapToScene(button->boundingRect().center()).toPoint());
+            }
+            QTest::keyClick(window, Qt::Key_Escape);
+            QTRY_VERIFY(!panel->property("visible").toBool());
+            QTRY_VERIFY(body->hasActiveFocus());
+            QCOMPARE(body->property("rawText").toString(), original);
+            QVERIFY(!window->property("dirty").toBool());
+            QVERIFY(body->property("contentHeight").toReal() > height);
+            QVERIFY(item(window->contentItem(), "bodyFieldHighlight")->isVisible());
+            auto nearCentre = [](QQuickItem *field, QQuickItem *view) {
+                const auto rect = field->property("cursorRectangle").toRectF();
+                return qAbs(field->mapToItem(view, rect.center()).y() - view->height() / 2) < 3;
+            };
+            QTRY_VERIFY(nearCentre(body, scroll));
+            QTest::keyClick(window, Qt::Key_End, ctrl);
+            QTRY_VERIFY(nearCentre(body, scroll));
+            QTest::keyClick(window, Qt::Key_2, ctrl);
+            auto *rich = item(window->contentItem(), "richField");
+            QTRY_VERIFY(rich->hasActiveFocus());
+            QTRY_VERIFY(nearCentre(rich, item(window->contentItem(), "richScroll")));
+            QTest::keyClick(window, Qt::Key_Home, ctrl);
+            QTRY_VERIFY(nearCentre(rich, item(window->contentItem(), "richScroll")));
+            QCOMPARE(body->property("rawText").toString(), original);
+            Writing::save(settings, window, initial);
+        }, initial);
+        settings.sync();
+        QSettings reopened(settings.fileName(), QSettings::IniFormat);
+        const auto saved = Writing::load(reopened);
+        QCOMPARE(saved["writingFace"].toInt(), 1);
+        QCOMPARE(saved["writingSize"].toInt(), 19);
+        QCOMPARE(saved["writingWidth"].toInt(), 880);
+        QCOMPARE(saved["leading"].toInt(), 130);
+        QVERIFY(saved["typewriter"].toBool() && saved["emphasis"].toBool());
+        withWindow([](QQuickWindow *window, Backend &backend, const QString &) {
+            QTest::keyClick(window, Qt::Key_N, Qt::ControlModifier);
+            QTRY_VERIFY(!backend.busy());
+            QCOMPARE(window->property("writingMode").toString(), "rich");
+            QTRY_VERIFY(item(window->contentItem(), "titleField")->hasActiveFocus());
+            QTest::keyClick(window, Qt::Key_F7);
+            QTest::keyClick(window, Qt::Key_F8);
+            QVERIFY(!window->property("typewriter").toBool() && !window->property("emphasis").toBool());
+            QTest::keyClick(window, Qt::Key_Escape);
+            QTRY_VERIFY(!backend.editing() && !backend.busy());
+            window->setProperty("startingMode", 2);
+            QTest::keyClick(window, Qt::Key_N, Qt::ControlModifier);
+            QTRY_COMPARE(window->property("writingMode").toString(), "outline");
+            QVERIFY(item(window->contentItem(), "titleField")->hasActiveFocus());
+            QTest::keyClick(window, Qt::Key_Return);
+            QTRY_VERIFY(item(window->contentItem(), "newHeading")->hasActiveFocus());
+        }, saved);
+    }
+
+    void listWriting() {
+        withWindow([](QQuickWindow *window, Backend &backend, const QString &) {
+            const auto ctrl = Qt::ControlModifier;
+            const QString original = "  009) First\n- Second\n+ [x]  Third\n#+begin_src lisp\n1. Example\n#+end_src";
+            backend.command("create", {{"title", "Lists"}, {"source", original}});
+            QTRY_VERIFY(!backend.busy());
+            QTest::keyClick(window, Qt::Key_E, ctrl);
+            auto *body = item(window->contentItem(), "bodyField");
+            auto draft = [body] { return body->property("rawText").toString(); };
+            for (const auto &mode : {"bodyField", "richField"}) {
+                auto *field = item(window->contentItem(), mode);
+                if (field != body) QTest::keyClick(window, Qt::Key_2, ctrl);
+                QTRY_VERIFY(field->hasActiveFocus());
+                auto atEnd = [field](const QString &word) {
+                    field->setProperty("cursorPosition", field->property("text").toString().indexOf(word) + word.size());
+                };
+                atEnd("First");
+                QTest::keyClick(window, Qt::Key_Return);
+                QCOMPARE(draft(), QString(original).replace("First", "First\n  010) "));
+                QTest::keyClick(window, Qt::Key_Return);
+                QCOMPARE(draft(), QString(original).replace("First", "First\n"));
+                QTest::keyClick(window, Qt::Key_Z, ctrl);
+                QTest::keyClick(window, Qt::Key_Z, ctrl);
+                QCOMPARE(draft(), original);
+                atEnd("Second");
+                QTest::keyClick(window, Qt::Key_Tab);
+                QCOMPARE(draft(), QString(original).replace("- Second", "  - Second"));
+                QTest::keyClick(window, Qt::Key_Tab, Qt::ShiftModifier);
+                QCOMPARE(draft(), original);
+                QTest::keyClick(window, Qt::Key_Return);
+                QCOMPARE(draft(), QString(original).replace("Second", "Second\n- "));
+                QTest::keyClick(window, Qt::Key_Z, ctrl);
+                atEnd("Third");
+                QTest::keyClick(window, Qt::Key_Tab);
+                QTest::keyClick(window, Qt::Key_Return);
+                QCOMPARE(draft(), QString(original).replace("+ [x]  Third", "  + [x]  Third\n  + [ ]  "));
+                QTest::keyClick(window, Qt::Key_Z, ctrl);
+                QTest::keyClick(window, Qt::Key_Z, ctrl);
+                QCOMPARE(draft(), original);
+                atEnd("Example");
+                QTest::keyClick(window, Qt::Key_Return);
+                QCOMPARE(draft(), QString(original).replace("Example", "Example\n"));
+                QTest::keyClick(window, Qt::Key_Z, ctrl);
+                QCOMPARE(draft(), original);
+            }
+        });
+    }
+
+    void orgPresentation() {
+        withWindow([](QQuickWindow *window, Backend &backend, const QString &) {
+            const QString original = "-----\n#+BEGIN_QUOTE\n* Words\n#+END_QUOTE\n#+begin_src lisp\n"
+                                     "-----\n#+begin_quote\n- [ ] [[https://example.org]]\n#+end_src\n#+begin_quote\nUnfinished";
+            backend.command("create", {{"title", "Reading"}, {"source", original}});
+            QTRY_VERIFY(!backend.busy());
+            const auto blocks = backend.state()["note"].toMap()["blocks"].toList();
+            QCOMPARE(blocks.size(), 11);
+            QVERIFY(blocks[0].toMap()["rule"].toBool());
+            QCOMPARE(blocks[2].toMap()["region"].toString(), "quote");
+            QVERIFY(!blocks[2].toMap().contains("depth"));
+            QCOMPARE(blocks[4].toMap()["language"].toString(), "lisp");
+            QVERIFY(!blocks[5].toMap().contains("rule"));
+            QCOMPARE(blocks[6].toMap()["region"].toString(), "src");
+            QVERIFY(!blocks[7].toMap().contains("runs"));
+            QVERIFY(!blocks.last().toMap().contains("region"));
+            QTRY_VERIFY(item(window->contentItem(), "sectionRule"));
+            QTRY_VERIFY(item(window->contentItem(), "codeLanguage"));
+            QCOMPARE(item(window->contentItem(), "codeLanguage")->property("text").toString(), "LISP");
+            QTest::keyClick(window, Qt::Key_E, Qt::ControlModifier);
+            QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
+            QTRY_VERIFY(item(window->contentItem(), "richField")->hasActiveFocus());
+            QCOMPARE(item(window->contentItem(), "bodyField")->property("rawText").toString(), original);
+            QVERIFY(!window->property("dirty").toBool());
+        });
+    }
+
     void longDraftNavigation() {
         withWindow([](QQuickWindow *window, Backend &backend, const QString &) {
             const auto ctrl = Qt::ControlModifier;

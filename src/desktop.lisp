@@ -66,6 +66,31 @@
                         (gethash "checked" data) (if (checked-p block) 1 0))))
     data))
 
+(defun presentation-blocks (blocks notes)
+  ;; Keep every source line and ID for editing. Only decorate a literal
+  ;; region once its matching end is known, including for unknown blocks.
+  (let ((rows (map 'vector (lambda (b) (block-data b notes)) blocks))
+        (begin nil) (kind nil) (end nil))
+    (loop for row across rows for i from 0
+          for line = (string-trim '(#\Space #\Tab #\Return) (gethash "text" row))
+          do (cond
+               (begin
+                (when (string-equal line end)
+                  (when (member kind '("quote" "src") :test #'equal)
+                    (loop for j from begin to i do (setf (gethash "region" (aref rows j)) kind))
+                    (setf (gethash "edge" (aref rows begin)) "open"
+                          (gethash "edge" row) "close"))
+                  (setf begin nil)))
+               ((gethash "literal" row)
+                (cl-ppcre:register-groups-bind (name language)
+                    ("(?i)^#\\+begin_([a-z0-9_-]+)(?:\\s+([a-z0-9_+.-]+))?" line)
+                  (setf kind (string-downcase name) begin i end (concatenate 'string "#+end_" kind))
+                  (when (and (equal kind "src") language)
+                    (setf (gethash "language" row) language))))
+               ((and (equal (gethash "kind" row) "plain") (cl-ppcre:scan "^-{5,}$" line))
+                (setf (gethash "rule" row) 1))))
+    rows))
+
 (defun summary (note)
   (multiple-value-bind (done total) (progress note)
     (let* ((line (find-if (lambda (block) (plusp (length (source block)))) (blocks note)))
@@ -97,7 +122,7 @@
           (gethash "topics" data) (map 'vector #'id (remove-if-not (lambda (p) (in-topic-p note p)) (topics notes)))
           (gethash "members" data) (map 'vector #'brief (when (topic-p note) (topic-members notes note)))
           (gethash "tags" data) (or (property note "tags") "")
-          (gethash "blocks" data) (map 'vector (lambda (b) (block-data b notes)) (blocks note)))
+          (gethash "blocks" data) (presentation-blocks (blocks note) notes))
     data))
 
 (defun inspector (book notes request)
@@ -245,7 +270,7 @@
     (object "title" (gethash "title" request) "id" -1
             "stats" (writing-stats blocks)
             "done" (count-if #'checked-p items) "total" (length items)
-            "blocks" (map 'vector (lambda (b) (block-data b notes)) blocks))))
+            "blocks" (presentation-blocks blocks notes))))
 
 (defun call-with-draft (book function)
   ;; A lock belongs to a window, not a document. Prefer an abandoned

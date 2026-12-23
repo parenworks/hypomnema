@@ -376,6 +376,8 @@ use in the terminal. Do not put key material in the desktop entry.
 | Ctrl-Shift-S         | Keep a reference copy in the split pane       |
 | Ctrl-Shift-K         | Insert a notebook link in Source or Rich text |
 | Ctrl-Return          | Add or toggle a task in Rich text             |
+| Tab / Shift-Tab      | Indent / outdent the current list item        |
+| Ctrl-comma           | Open or close writing preferences             |
 | Ctrl-S / Esc         | Save / cancel (asks before discarding edits)  |
 | Ctrl-K               | Search while reading / insert link in editor  |
 | Ctrl-B / Ctrl-I      | Bold / italicise the selection                |
@@ -389,6 +391,8 @@ use in the terminal. Do not put key material in the desktop entry.
 | Ctrl-R               | Refresh the notebook outside the editor       |
 | F5                   | Hide or restore panes                         |
 | F6                   | Switch light and dark for this window         |
+| F7                   | Toggle typewriter scrolling while editing     |
+| F8                   | Toggle the current paragraph highlight        |
 | F1 / Ctrl-?          | Keyboard guide                                |
 | Ctrl-W / Ctrl-Q      | Close the window                              |
 
@@ -426,8 +430,10 @@ supports desktop actions. You can bind that command to a global shortcut
 in your window manager. No key is claimed automatically. Type a title,
 press Return, write and press Ctrl-S. The small window closes after a
 successful save. If recovery takes precedence, save the recovered copy
-before opening another file. The main window remembers size and
-appearance, not notebook text or search terms.
+before opening another file. Window settings remember size, appearance
+and writing preferences, not notebook text or search terms. Quick
+capture, file imports and recovered drafts start in Source so you can
+review the original text.
 
 Open a local Org file with Hypomnema or choose Import Org in the command
 palette. Review the new draft before saving. Only UTF-8 files up to
@@ -493,6 +499,38 @@ and Esc to cancel. Undo history is local to the editing surface.
   Left promotes a section and right nests it under a previous sibling.
   A heading inside an Org literal block is never a section.
 
+*** Writing preferences
+
+Press Ctrl-comma, choose *Aa* beside the editing modes or open Writing
+preferences from the command palette while reading. Click the current
+font name to cycle through Manrope, the system serif, Space Grotesk
+and IBM Plex Mono. The controls adjust these settings:
+
+| Setting        | Range              | Default |
+| Font size      | 13 to 30 pixels    |      18 |
+| Line spacing   | 100 to 180 percent |    120% |
+| Document width | 480 to 1200 pixels |     830 |
+
+The width is a maximum. A narrow window fits the text between the
+panes. F5 hides the panes for more room. The reader and preview follow
+the writing settings, with a separate heading face and fixed width code.
+Close the panel to apply the line spacing to an open draft.
+
+Choose Source, Rich text or Outline under *Open drafts in*. This is the
+starting editor for ordinary new notes and edits. Switching modes with
+Ctrl-1, Ctrl-2 or Ctrl-3 does not change your preference. Choose Reset
+defaults to restore the original writing settings. Hypomnema remembers
+your choices on normal exit. No formatting preferences are written into
+Org or shared with the web or terminal clients.
+
+*** Focusing on a paragraph
+
+In Source or Rich text, F7 keeps the cursor line near the vertical
+centre of the editor. The space above the first line and below the last
+is for scrolling, not extra blank lines in the document. F8 adds a
+subtle highlight behind the current paragraph, including wrapped lines.
+The two options work separately. Press either key again to switch it off.
+
 *** Keeping your place
 
 Select a word in Source and press Ctrl-2. The same word stays selected
@@ -548,6 +586,19 @@ Type a space at the end of the link to continue in ordinary text.
 Formatting a passage skips links and literal blocks. To edit a link
 target directly, switch to Source.
 
+*** Numbered and bulleted lists
+
+In Source or Rich text, start a line with a minus or plus sign and a
+space. For a numbered list, type =1.= or =1)= followed by a space.
+Return continues the list at the same indentation. For example, pressing
+Return after =009) First= produces =010)= followed by a space.
+
+Tab indents the current item by two spaces. Shift-Tab removes a level
+of indentation. Press Return on an empty item to end the list. These
+commands act on one item with no selection. They do not renumber existing
+items or move their children. A star at the left margin is a heading,
+not a bullet. List continuation stays off inside Org literal blocks.
+
 *** Writing a checklist
 
 In Rich text, put the cursor in a normal paragraph and press Ctrl-Return
@@ -558,6 +609,35 @@ the beginning of an item removes the checkbox but keeps the words.
 
 Unlike clicking a box in the reader, these edits only affect the draft.
 Use Ctrl-Z to undo, Ctrl-P to preview or Ctrl-S to save the note.
+
+*** Rules, quotations and source code
+
+In Source, place five or more hyphens on a line by themselves for a
+horizontal rule. Surround a quotation with =#+begin_quote= and
+=#+end_quote=. For code, put the language after =#+begin_src= and
+close the block with =#+end_src=. For example:
+
+#+begin_example
+#+begin_quote
+A familiar place is never quite the same place twice.
+#+end_quote
+
+-----
+
+#+begin_src lisp
+(defun observations (journal)
+  (mapcar #'title (documents journal)))
+#+end_src
+#+end_example
+
+Press Ctrl-P to see the result. The reader and preview show quotations
+with a coloured margin, rules as dividers and source code in a fixed
+width panel with a language label. Rich text keeps the delimiters
+visible for editing. Switch back to Source to change the boundaries.
+An unfinished block keeps its opening line visible. Text in literal
+blocks is not executed and does not become a link, task or section.
+
+[[file:desktop/share/structure.png]]
 
 * Browser workspace
 
