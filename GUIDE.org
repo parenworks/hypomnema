@@ -1,0 +1,478 @@
+#+title: Hypomnema user guide
+#+options: toc:2
+
+[[file:README.org][Installation and first run]] · [[file:ROADMAP.org][Roadmap]] · [[file:NOTICES.org][Licensing]]
+
+Hypomnema works offline. Every document can stand alone. Write one line,
+open a shopping list, or link a research note to another document. The
+desktop, terminal, CLI and web client share one CLOS model and one local
+Kairos notebook.
+
+* Start here
+
+Open *Hypomnema* in the application launcher or run =hypo desktop=.
+Press Ctrl-N, type a title, press Return, write and press Ctrl-S.
+See [[#desktop][Native desktop]] for installation and shortcuts.
+
+Run =hypo= in a terminal. Press =n=, type a title and press Return.
+Try =c= to add an item and =x= to check it off. Press =h=, then =j= to
+see the list before you checked it. Press =h= again for the current version.
+Single-line edits save immediately. For longer writing, press =E= and
+use Ctrl-S to save the whole document in one revision.
+
+The notebook opens with a note table and, when there is room, a wrapped
+preview of the selection. Press Return for full-width source and Esc to
+return to the table. The numbered views show the same notes, not copies.
+Use =?= to open the keyboard guide and =j= or =k= to scroll it.
+
+| Key         | Action                                                   |
+| 1 / 2       | All notes / notes with checklist items                   |
+| 3 / 4       | Scheduled for today / all scheduled notes                |
+| 5 / w       | Monthly calendar / weekly planner                        |
+| Ctrl-P      | Type to filter the command palette, arrows and Enter     |
+| J           | Open or create today's journal                           |
+| b / L       | Show incoming references / follow an outgoing link       |
+| W           | Append a web address with an optional label               |
+| ?           | Toggle the keyboard guide                                |
+| n           | Create a note and enter it                               |
+| j / k       | Move down or up, like the arrow keys                     |
+| Return      | Enter the note or jump from an outline heading to source |
+| Esc         | Cancel input, go back, or clear the filter               |
+| a           | Append text; bracketed multiline paste is supported      |
+| c           | Append an unchecked item                                 |
+| x or Space  | Toggle the selected checklist line                       |
+| e / r       | Edit a line or rename the note                           |
+| E           | Full document editor                                     |
+| Left, Right | Move through the input; Home and End jump to either end  |
+| Delete      | Erase right of the cursor; Backspace erases left         |
+| Ctrl-U      | Clear the current input                                  |
+| o           | Switch between headings and source                       |
+| [ / ]       | Scroll left or right within a long selected line         |
+| /           | Search titles and bodies without regard to case          |
+| s           | Schedule the note for YYYY-MM-DD; blank clears the date  |
+| g           | Toggle the scheduled agenda                              |
+| h           | Browse this note's read-only versions or return to live  |
+| U           | In history, confirm restoring a version as a new revision |
+| R           | Reload changes from another process                       |
+| q           | Quit outside an input prompt                             |
+
+* Writing
+
+The full editor starts in insert mode. Arrow keys move the cursor, including
+across soft wraps. Enter splits a line and carries its indentation forward.
+Bracketed paste inserts multiline text, not commands. Use Ctrl-S to commit
+without leaving the editor. Esc first clears a selection. With unsaved edits,
+Esc offers =s= save, =k= keep draft or =d= discard; press Return to confirm.
+
+| Keys                   | Action                                             |
+| Ctrl-Z / Ctrl-Y        | Undo / redo within this editing session             |
+| Ctrl-F or Ctrl-R       | Find forward, wrapping once                         |
+| Shift + arrows         | Extend selection                                    |
+| Ctrl-C / Ctrl-X        | Copy / cut selection or whole line                  |
+| Ctrl-V                 | Paste from the editor's own clipboard               |
+| Ctrl-K / Ctrl-D        | Delete / duplicate the current line                 |
+| Alt + Up / Down        | Move a source line with its block ID                |
+| Tab on a heading       | Fold / reveal the section                           |
+| F5                     | Center the text and hide interface chrome           |
+| F6                     | Cycle insert, Vim-style normal and Emacs shortcuts  |
+| F7                     | Reflow the current prose paragraph at 76 cells      |
+
+Normal mode understands =hjkl=, =0=, =$=, =x=, =p=, =u=, =/= and =i=.
+Emacs mode adds Ctrl-A/E, B/F and P/N; use Ctrl-R for search there.
+These are small keymaps, not full editor emulators. Use the terminal's
+paste shortcut for the system clipboard. Copy and cut also use =wl-copy=
+when Wayland is available. Set =HYPO_INTERNAL_CLIPBOARD= to =1= to opt out.
+
+Drafts are separate private files beside the log, encrypted if the notebook
+is encrypted. Reopen with =E= to recover one. A second full editor cannot
+claim the same draft. If a CLI or line edit made the draft stale, keep it
+and run =hypo recover ID= to make a separate note. A successful recovery
+consumes the draft. Closing and reopening the editor resets the undo stack;
+use =h= for saved revisions.
+
+* Organising the library
+
+Use Ctrl-P to find actions by typing part of a name, for example =Set tags=,
+=Set collection=, =Toggle favorite=, =Toggle pin=, =Recent documents=,
+=Orphans=, =Save search= or =Saved searches=. Collections are slash paths,
+for example =Work/Lisp=. Tags are space or comma separated, for example
+=research/lisp books=. Search for =@Work= or =#research= to include the
+whole subtree. Pinned notes sort first in the Notes view.
+
+Press =J= for the daily journal. Use =Toggle template= on any note and
+=New from template= to copy its body, expanding ={{date}}= to today's date.
+Inside =E=, type two opening square brackets and part of a title, then
+Tab. Add a hash before Tab to choose a specific block. The picker inserts
+an Org link using stable document and block IDs. Plain wikilinks resolve
+only for a unique title. The =b= and =L= views use the live library.
+
+* Research links
+
+Paste an HTTP or HTTPS address into a note, or give it a name with an
+Org link. The same source works in the terminal, browser and desktop:
+
+#+begin_example
+* Reading list
+Start at https://www.sbcl.org/.
+- [ ] Read [[https://www.sbcl.org/manual/][the SBCL manual]]
+#+end_example
+
+In the desktop and web editors, select the words to link and press
+Ctrl-K or click Insert link. Paste the address and confirm. Selecting
+an address instead fills it in so you can supply the label. In the
+reader, click the link to open your browser (a new tab in the web
+client). Click a checklist box separately to mark the task done.
+Desktop Preview lets you follow a link before saving.
+
+In the terminal workspace, press =W= on a note to append a link. Press
+=L=, select a destination and press Enter to open it with =xdg-open=.
+The reader and =hypo show= also emit clickable links on terminals with
+OSC 8 support and colours enabled. The click modifier depends on the
+terminal. Piped output and Org exports do not include terminal escapes.
+
+#+begin_src sh
+hypo link 1 'https://www.sbcl.org/manual/' 'SBCL manual'
+hypo links 1
+hypo open-link 1 1
+#+end_src
+
+The last number selects a web link in document order, starting at 1.
+Numeric =hypo link 1 2= still creates a notebook reference. Web links
+are not backlinks. Hypomnema does not fetch sites or previews while
+you type or browse. Addresses inside code and literal blocks stay text.
+Use explicit Org links if punctuation at the end belongs to the URL.
+
+* Calendar
+
+Press =5= for the month or =w= for the week. The selected day's entries
+appear beside the calendar, or below it on narrow terminals. An asterisk
+marks a day with entries. Use the arrows to move by day or week, =t= for
+today or =d= to jump to a date such as =2028-01-31=.
+
+1. Press =n= on the chosen date. Type a title and press Enter.
+2. Enter a 24-hour time such as =14:30= or leave it blank for all day.
+3. Enter the reminder lead in minutes. For example, =15= means 14:15 for
+   a 14:30 appointment. Use =0= for an alert at the start or leave the
+   field blank for no reminder. Press Enter to save, or Esc to cancel.
+
+Use =j= and =k= to select an entry. Press =r= to change its reminder.
+Ctrl-U clears the existing value. Type a replacement or press Enter on
+an empty field to remove the reminder. For recurring entries this applies
+to the whole series. Enter opens the selected note. Use =x= to complete
+or reopen just that occurrence. Desktop alerts require the optional
+reminder timer described under [[*Optional automation][Optional automation]].
+
+Press =s= to edit the full schedule, or Ctrl-U then Enter to clear it.
+For example:
+
+#+begin_example
+2027-01-12 09:30 weekly !2027-02-28 ~15
+#+end_example
+
+The date is required. Time, repeat interval, a separate deadline prefixed
+with =!= and a reminder lead in minutes prefixed with a tilde are optional.
+Intervals: daily, weekly, monthly or yearly. Missing month days are skipped.
+The Agenda lists series starts; the day, week and
+month views expand occurrences. Dates and appointments use local wall time.
+Date-only reminders use 09:00 and separate deadlines use 23:59.
+
+#+begin_src sh
+hypo week
+hypo month 2027-01-12
+hypo schedule 2 '2027-01-12 09:30 weekly ~15'
+hypo reminders
+hypo ics > agenda.ics
+hypo import-ics other.ics
+hypo import-ics other.ics apply
+hypo caldav https://calendar.example.org/collection/
+#+end_src
+
+The last two import commands support a preview without =apply=. CalDAV uses
+an HTTPS REPORT via curl with optional netrc credentials. It never writes
+to the server. Imports skip existing UIDs; they are not a two-way sync.
+Supported iCalendar data: VEVENT date or floating local start/end at minute
+precision, summary, description, simple frequency rules and minute alarms.
+Timed appointments use =DTEND= for duration. Hypomnema preserves calendar
+names and colours in =X-HYPO-CALENDAR= and =X-HYPO-COLOUR=. UTC, TZID,
+exception dates, complex rules and the separate =DURATION= property are
+not supported.
+Other metadata such as attendees and location isn't imported. Keep originals.
+The calendar export includes scheduled notes' bodies and is plain text.
+
+* CLI
+
+Use the note number printed after creation. Note IDs are shared with
+blocks and need not be consecutive. A line number from =show= is a
+one-based position, not a permanent ID. A number prefixed with =b= is a
+Kairos basis for the whole notebook.
+
+#+begin_src sh
+hypo capture "Ask about the new transport"
+hypo note "Shopping"
+# Assuming Shopping was assigned #2:
+hypo check 2 "Tea"
+hypo check 2 "Coffee"
+hypo show 2
+hypo toggle 2 1
+hypo schedule 2 "$(date +%F)"
+hypo today
+hypo history 2
+hypo link 1 2
+hypo backlinks 2
+hypo search "tea"
+hypo export 2
+hypo help
+#+end_src
+
+For multiline source, pipe text rather than putting it on the command line.
+Use =hypo note TITLE -= with stdin for the body. Titles, scheduled dates
+and notebook IDs are exported as Org keywords. Write links as
+=[[hypo:2]]= or =[[hypo:2][Shopping]]=. Org links are interpreted with
+Organon, never evaluated. Source and outline are views of the same blocks.
+
+* Storage and privacy
+
+The default file is =$XDG_DATA_HOME/hypomnema/book.log=, falling back to
+=~/.local/share/hypomnema/book.log=. Override =HYPO_DB= with an absolute,
+dedicated local .log path to use a different notebook. Use a distinct
+basename per notebook so checkpoint and lock paths stay separate.
+
+The launcher uses a private umask. The default notebook remains unencrypted
+and contains old revisions. Shell arguments may also be retained by shell
+history. This notebook is not covered by Mnemosyne's backup service.
+Do not point the app at Mnemosyne's files or sync a live log between machines.
+
+** Encrypted backups and opening an encrypted copy
+
+Generate an independent key once. Keep a separate safe copy of the key;
+losing it loses access to the archive. Only owner-only 32-byte key files
+are accepted. Never put a raw key in an environment variable or repository.
+
+#+begin_src sh
+hypo keygen "$HOME/.local/share/hypomnema/archive.key"
+export HYPO_BACKUP_KEY_FILE="$HOME/.local/share/hypomnema/archive.key"
+hypo backup
+#+end_src
+
+The default local destination is the log path plus =.backups/=. The
+backup contains Kairos history, note properties, saved searches and attached
+files, not drafts, recent visits, notification receipts or keys. The command
+restores each archive in memory and compares it to the source. A retry on
+the same day reuses the archive only when the content and basis match.
+Optionally set =HYPO_NAS= to an existing mounted SMB/NFS or GVFS share
+directory. The local archive is verified first. Neither destination prunes
+old archives automatically.
+
+#+begin_src sh
+# Substitute the verified archive path printed by hypo backup:
+hypo verify "$ARCHIVE"
+hypo restore-copy "$ARCHIVE" "$HOME/.local/share/hypomnema/private"
+export HYPO_DB="$HOME/.local/share/hypomnema/private/book.log"
+export HYPO_KEY_FILE="$HYPO_BACKUP_KEY_FILE"
+hypo list
+#+end_src
+
+Restoration requires a new directory and retains the archive encryption.
+To start a new encrypted book, choose a fresh =HYPO_DB= and set
+=HYPO_KEY_FILE= before first use. Do not set it on a plaintext log. To
+switch back, unset both variables. The original log is never replaced or
+erased. If the backup key is unset, an encrypted notebook uses its own key
+for backups. Services must use the same book and key settings as your shell.
+
+** Attachments, portability and retention
+
+=hypo attach ID FILE= stores a regular file of up to 4 MiB as part of a
+revision. Use =attachments ID=, =extract ID NAME NEWFILE=, =detach ID NAME=
+or the palette. Extract never overwrites. =hypo export-all NEWDIR= writes
+unencrypted current Org documents, a JSON index with IDs, schedules and
+properties, and numbered binary files corresponding to the attachment
+names in each index entry. It is not a historical backup.
+
+Detach and restore do not remove history. =hypo copy-without ID NEWDIR=
+creates a separately verified current-state book excluding one note, its
+attachments, all history and saved searches. Retained note and line IDs
+survive. Other notes may still mention the excluded content. This is not
+secure erasure. Original logs, checkpoints, drafts, exports, archived copies
+and external clipboard history are outside this operation. Review each copy
+before deciding on permanent removal. There is no automatic purge.
+
+** Optional automation
+
+The user service/timer pairs under =systemd/= are templates, not enabled
+at installation. Use absolute paths in a private
+=~/.config/hypomnema/service.env= (one NAME=value per line, no shell
+expansion). Configure =HYPO_DB= and the appropriate key file paths. Add
+=HYPO_NAS= only for an already mounted destination. After testing the
+commands manually, install the desired unit pair in your systemd user
+directory and enable its timer. The backup timer runs at 19:15 and retries
+failures every 15 minutes. The reminder timer checks every minute with a
+24-hour catch-up window. =hypo reminders= previews due alerts;
+=hypo reminders notify= uses notify-send. If that fails, Hypomnema tries a
+30-second Zenity dialog instead. Both display the note title. Failed
+deliveries remain eligible for the next check within the catch-up window.
+
+* Native desktop
+:PROPERTIES:
+:CUSTOM_ID: desktop
+:END:
+
+[[file:desktop/share/notebook.webp]]
+
+After setting up the Lisp CLI, run =make test-desktop= and
+=make install-desktop=. The installed GUI expects the existing =hypo=
+launcher in =~/.local/bin/= beside =hypomnema=. Keep the checkout that
+the launcher points to. Reinstall after changing the native UI.
+Build dependencies: CMake 3.21+, C++17, Qt 6 (Core, Gui, Quick, QML,
+Quick Controls, Network, DBus, Test), and =rsvg-convert=. Install Qt's
+Wayland, SVG and WebP plugins for the running application.
+
+The app starts its own Lisp process. No web server or browser is needed.
+The desktop launcher inherits the session environment, not variables set
+in an interactive shell. For a different notebook or an encrypted book,
+launch =hypo desktop= with the same =HYPO_DB= and =HYPO_KEY_FILE= you
+use in the terminal. Do not put key material in the desktop entry.
+
+| Key                  | Action                                        |
+| Ctrl-N / Ctrl-E      | Create a note / edit the selected note        |
+| Ctrl-S / Esc         | Save / cancel (asks before discarding edits)  |
+| Ctrl-K               | Search while reading / insert link in editor  |
+| Ctrl-B / Ctrl-I      | Bold / italicise the selection                |
+| Ctrl-P               | Preview unsaved text / return to source       |
+| Ctrl-Up / Ctrl-Down  | Select the previous / next match              |
+| Ctrl-R               | Refresh the notebook outside the editor       |
+| F5                   | Hide or restore panes                         |
+| F6                   | Switch light and dark for this window         |
+| F1 / Ctrl-?          | Keyboard guide                                |
+| Ctrl-W / Ctrl-Q      | Close the window                              |
+
+Drag the pane dividers to resize them. In a narrow window the panel
+button switches between the note list and library. Search matches
+titles, text, tags and collections. Choose Journal and Today's journal
+to create or reopen the daily note. In the reader, click a checklist
+row to toggle it. The star marks a favorite and the pin keeps a note
+at the top of All notes. Click the chevron beside a heading to fold or
+expand its section, including subheadings. This changes only the view.
+The editor toolbar wraps text in Org bold, italic, strike or code
+markers. The reader and preview display the result without the markers.
+
+The editor saves title and Org source together. While reading, the
+window watches for changes from other clients. If someone changed the
+same note while you were editing, choose Save as
+copy to create a new document from the title and text, or cancel and
+confirm discard to reload. Copies do not duplicate attachments or
+scheduling metadata.
+
+Each editing window checkpoints changes to a private recovery file
+beside the log after about half a second. Encrypted notebooks encrypt
+these files too. Draft saved means the recovery file was written, not
+that a revision was committed. Ctrl-S commits the note. If the app
+stops unexpectedly, reopen the same notebook to recover the most recent
+checkpoint as a copy. Open another window for each additional stranded
+draft. Saving or explicitly discarding clears the window's draft.
+
+Today and Agenda list events; use the web or terminal planner to
+schedule them. Editing still shows source, not a WYSIWYG document.
+
+* Browser workspace
+
+With a sibling checkout of Fluxion, run =hypo web= and open the private
+link printed in that terminal. Keep the process running while using the
+browser. Press Ctrl-C in the terminal to stop it. Use =HYPO_PORT= to
+choose a different port from 5230. Web dependencies load on demand and
+are not part of the terminal executable.
+
+The server binds only to 127.0.0.1. The link grants editing access for
+that run. Keep it private, do not proxy the listener or share the link.
+This is a single-user workspace, not a multi-user or remote service.
+The responsive layout works in a narrow browser, but a phone on another
+device cannot reach this listener. Tabs in the same browser profile share
+one Fluxion session; use one editing tab at a time.
+
+Use the same =HYPO_DB= and =HYPO_KEY_FILE= settings as the terminal
+notebook. To try a disposable notebook instead:
+
+#+begin_src sh
+HYPO_DB="$(mktemp -d)/book.log" hypo web
+#+end_src
+
+- The workspace starts in dark mode. Use the sun or moon beside the note
+  list heading or in the editor toolbar to switch themes. On narrow screens
+  the reading toolbar also has the switch. The browser remembers your
+  choice for this address and port; nothing is written to the notebook.
+- Choose Calendar for a Monday-first month or week. Use the arrows,
+  Today or Jump to date. Select a day to see its events beside the grid
+  (below it on phones). On phones, dots mark busy days. Events without
+  a named calendar use blue for repeats, mint for one-off events and
+  amber for deadlines.
+- Select a date and choose New event. In Week, click an empty hour to
+  fill in both date and time, or use the All day row. The timetable runs
+  from 08:00 through 18:00 and expands to include earlier or later events.
+  Save returns to the event date. Click an event to open its note, then
+  use the back arrow to return to the calendar. Editing the schedule of
+  a recurring event changes the series, not just the selected occurrence.
+- For a timed event, enter Duration in minutes to preview its end time.
+  Leave it blank for an appointment with just a start time. Week shows
+  overlapping appointments side by side. For overnight events the end
+  label includes the day offset; the block stops at midnight.
+- Type a name such as Work or Family into Calendar and pick a colour.
+  Reusing the name reuses its colour. Click a name in the day panel to
+  filter the grid and day list, or All calendars to reset. New events
+  use the selected calendar. These are groups in one notebook, not
+  separate databases.
+- On desktop, drag an unfinished one-off event to a date in Month to
+  keep its start time, or to an hour in Week to change it. The duration,
+  reminder lead time, calendar and deadline stay attached. Moves past
+  a deadline or over another edit are rejected. For touch, precise
+  minute changes, recurring series or changing a timed appointment with
+  a duration to all day, open the event and choose Schedule instead.
+- In All notes, Today, Agenda, Checklists, Favorites, Journal or a
+  collection, press =/= to search titles, text, tags and collections.
+- Choose New event below New note (beside it on phones). Enter a title
+  and date, then an optional time. Pick a reminder preset or enter minutes
+  before the start. For example, 14:30 with 30 minutes gives a 14:00
+  reminder. The preview shows the first reminder in local time. Leave the
+  time blank for all day (09:00 reference); None disables the reminder.
+  Set Repeat or Deadline if needed, then choose Create event. Outside
+  Calendar the event opens in Agenda. It is also a note you can edit.
+  Cancel saves nothing.
+- Click an event's date or the calendar icon to change its schedule or
+  reminder. Desktop delivery uses the same reminder timer as the terminal.
+  The browser does not need to stay open.
+- Select New note or Edit. Use Org headings and checklist syntax. Save
+  with Ctrl-S or the Save button. Cancel discards the unsaved form.
+- Check or add items directly in the reading pane. Pin notes to the top
+  of All notes, mark favorites or use the calendar icon to schedule an
+  existing note. Web changes are real notebook edits.
+- Saved changes from another client appear automatically. While editing,
+  updates pause. If another writer changes the same note, the source
+  editor offers Save as copy rather than overwriting it. A copy includes
+  the title and source only. For a conflicting schedule, cancel and reopen.
+  Browser drafts are in memory only; save before refreshing or leaving.
+
+* Development
+
+Use SBCL with Quicklisp loaded by the user init, sibling checkouts of
+Kairos, Organon and Parsector, and Linux for the terminal. Run =bin/hypo=
+directly or symlink it into your PATH. The CLI and interactive application
+are Common Lisp; Python 3 drives the pseudo-terminal integration test.
+
+#+begin_src sh
+make test
+make image
+make test-web   # requires Fluxion, Chromium and matching chromedriver
+#+end_src
+
+For fast startup, =make image= creates an uncompressed, private SBCL
+executable in =build/hypo=. The build loads Quicklisp directly from
+=~/quicklisp/setup.lisp= (override with =QUICKLISP_SETUP=), without
+loading your REPL init or opening any notebook. The launcher checks for
+newer code in Hypomnema and its sibling Kairos, Organon and Parsector
+checkouts. After a change, the next launch rebuilds before executing the
+command. The image is replaced only after a successful help smoke test.
+Run =make image= again after changing SBCL or Quicklisp. Use
+=HYPO_SOURCE=1 hypo= to bypass the image. Without a built image the
+launcher runs from source as before.
+
+The TUI is a source and outline editor, not a graphical rich-text editor.
+Development integrations and Obsidian and Notion migration are planned.
+See [[file:ARCHITECTURE.org][Architecture]] and [[file:ROADMAP.org][Roadmap]].

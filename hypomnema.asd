@@ -1,5 +1,7 @@
 (asdf:defsystem "hypomnema"
   :description "Hypomnema personal notebook"
+  :author "Glenn Thompson"
+  :license "AGPL-3.0-or-later"
   :version "0.2.0"
   :depends-on ("hypomnema/core")
   :in-order-to ((test-op (test-op "hypomnema/tests"))))

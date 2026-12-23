@@ -1,0 +1,26 @@
+#+title: Hypomnema licensing and attribution
+
+* Application
+
+Copyright 2026 Glenn Thompson. Hypomnema is licensed under the GNU
+Affero General Public License, version 3 or any later version, at your
+option. The SPDX identifier is =AGPL-3.0-or-later=. See [[file:LICENSE][the complete licence]].
+
+Hypomnema is distributed in the hope that it will be useful, but
+without any warranty, including the implied warranties of
+merchantability or fitness for a particular purpose.
+
+* Bundled material
+
+- The native application started from the Omarchy Qt application
+  templates. Their original [[file:desktop/LICENSE.omarchy][MIT notice]] is retained.
+- The bundled fonts have individual SIL Open Font License notices:
+  [[file:src/web/space-grotesk-OFL.txt][Space Grotesk]], [[file:src/web/manrope-OFL.txt][Manrope]], [[file:src/web/ibm-plex-mono-OFL.txt][IBM Plex Mono]],
+  [[file:src/web/alegreya-sans-OFL.txt][Alegreya Sans]] and [[file:src/web/fraunces-OFL.txt][Fraunces]].
+
+* Dependencies
+
+The build uses separately installed Common Lisp systems and Qt.
+Their licences remain in effect. Before distributing a compiled Lisp
+image or a bundled Qt runtime, review the notices and corresponding
+source requirements for the versions actually included.

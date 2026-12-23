@@ -46,6 +46,6 @@ install(CODE "configure_file(\"${CMAKE_CURRENT_SOURCE_DIR}/share/hypomnema.deskt
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/hypomnema.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/hypomnema.png DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/128x128/apps)
 install(FILES share/hypomnema.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
-install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/hypomnema)
+install(FILES ../LICENSE LICENSE.omarchy ../NOTICES.org DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/hypomnema)
 install(FILES ../src/web/space-grotesk-OFL.txt ../src/web/manrope-OFL.txt ../src/web/ibm-plex-mono-OFL.txt
         DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/hypomnema)
