@@ -366,6 +366,12 @@ use in the terminal. Do not put key material in the desktop entry.
 
 | Key                  | Action                                        |
 | Ctrl-N / Ctrl-E      | Create a note / edit the selected note        |
+| Ctrl-Shift-P         | Find a command or open a document             |
+| Ctrl-Shift-T / Ctrl-T | New topic / manage membership                |
+| Ctrl-Shift-O / Ctrl-Tab | Keep in tab / cycle through tabs           |
+| Ctrl-Shift-L         | Show references and backlinks                 |
+| Ctrl-Shift-S         | Keep a reference copy in the split pane       |
+| Ctrl-Shift-K         | Insert a notebook link in Source              |
 | Ctrl-S / Esc         | Save / cancel (asks before discarding edits)  |
 | Ctrl-K               | Search while reading / insert link in editor  |
 | Ctrl-B / Ctrl-I      | Bold / italicise the selection                |
@@ -405,6 +411,21 @@ draft. Saving or explicitly discarding clears the window's draft.
 
 Today and Agenda list events; use the web or terminal planner to
 schedule them.
+
+** Comparing sources
+
+Open a document and press Ctrl-Shift-S. Its read-only snapshot stays on
+the right while you browse or write another note. Close and reopen the
+panel to update the snapshot. For the current note's external references
+and incoming links press Ctrl-Shift-L. Click a reference to open it or a
+backlink to visit the referring note.
+
+Use Ctrl-Shift-O or hold a note in the list to keep a tab. The close
+button removes only the shortcut, never the document. A window edits
+one draft at a time. Save or cancel before navigating to another tab.
+Ctrl-Shift-K inserts a stable notebook reference in Source. In the
+reader a plain wikilink such as =[[Compilers]]= opens only when its title
+is unambiguous. Prefer stable IDs for notes you may rename.
 
 ** Three ways to edit
 

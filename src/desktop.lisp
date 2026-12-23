@@ -9,17 +9,33 @@
     (loop for (key value) on fields by #'cddr do (setf (gethash key result) value))
     result))
 
-(defun run-data (run text)
-  (object "kind" (string-downcase (run-kind run)) "text" (run-text run)
-          "spelling" (subseq text (run-start run) (run-end run))
-          "url" (or (run-url run) "")))
+(defun wiki-target (url notes)
+  (cond ((cl-ppcre:scan "^hypo:[1-9][0-9]*(#[0-9]+)?\\z" url)
+         (find (parse-integer url :start 5 :end (position #\# url)) notes :key #'id))
+        ((not (find #\: url))
+         (let ((matches (remove-if-not (lambda (n) (string-equal url (title n))) notes)))
+           (when (= 1 (length matches)) (first matches))))))
 
-(defun block-data (block)
+(defun run-data (run text notes)
+  (let* ((raw (subseq text (run-start run) (run-end run)))
+         (link (and notes (eq :plain (run-kind run)) (uiop:string-prefix-p "[[" raw)
+                    (first (organon:parse-inline raw))))
+         (url (and (organon:inline-link-p link) (organon:inline-link-url link)))
+         (target (and url (wiki-target url notes))))
+    (if target
+        (object "kind" "wiki" "target" (id target) "url" (title target)
+                "text" (if (equal url (organon:inline-link-description link))
+                           (title target) (organon:inline-link-description link)))
+        (object "kind" (string-downcase (run-kind run)) "text" (run-text run)
+                "spelling" raw "url" (or (run-url run) "")))))
+
+(defun block-data (block &optional notes)
   (let* ((text (block-content block)) (runs (inline-runs block text))
          (data (object "id" (id block) "kind" "plain" "text" text
                        "prefix" (subseq (source block) 0 (- (length (source block)) (length text))))))
-    (when (some (lambda (run) (not (eq (run-kind run) :plain))) runs)
-      (setf (gethash "runs" data) (map 'vector (lambda (run) (run-data run text)) runs)))
+    (when (or (and notes (search "[[" text))
+              (some (lambda (run) (not (eq (run-kind run) :plain))) runs))
+      (setf (gethash "runs" data) (map 'vector (lambda (run) (run-data run text notes)) runs)))
     (typecase block
       (heading (setf (gethash "kind" data) "heading" (gethash "depth" data) (depth block)))
       (check-item (setf (gethash "kind" data) "check"
@@ -48,8 +64,19 @@
           (gethash "topics" data) (map 'vector #'id (remove-if-not (lambda (p) (in-topic-p note p)) (topics notes)))
           (gethash "members" data) (map 'vector #'brief (when (topic-p note) (topic-members notes note)))
           (gethash "tags" data) (or (property note "tags") "")
-          (gethash "blocks" data) (map 'vector #'block-data (blocks note)))
+          (gethash "blocks" data) (map 'vector (lambda (b) (block-data b notes)) (blocks note)))
     data))
+
+(defun inspector (notes request)
+  (let ((note (find (gethash "id" request) notes :key #'id)))
+    (unless note (error 'stale-edit))
+    (if (equal "split" (gethash "op" request))
+        (detail note notes)
+        (object "id" (id note)
+                "references" (map 'vector (lambda (r) (object "title" (run-text r) "url" (run-url r)))
+                                  (web-links note))
+                "backlinks" (coerce (loop for n in notes
+                                          when (member (id note) (targets n notes)) collect (brief n)) 'vector)))))
 
 (defun sections (notes)
   (let ((folders (remove-duplicates
@@ -148,6 +175,8 @@
     (flet ((dispatch (request)
              (let ((op (gethash "op" request)))
                (cond ((equal op "checkpoint") (return-from dispatch (checkpoint book draft request)))
+                     ((member op '("split" "connections") :test #'equal)
+                      (return-from dispatch (object "panel" (inspector notes request))))
                      ((equal op "preview") (return-from dispatch (object "preview" (preview request))))
                      ((equal op "refresh") (setf notes (documents book)))
                      ((equal op "browse"))

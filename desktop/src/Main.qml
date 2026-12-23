@@ -83,6 +83,34 @@ ApplicationWindow {
         search.clear()
         backend.browse("all", "", id)
     }
+    property var tabs: []
+    property var side: null
+    function pinTab(): void {
+        if (hasNote && !tabs.includes(note.id)) tabs = tabs.concat([note.id])
+    }
+    function togglePanel(op: string): void {
+        if (side && ((op === "split") === !!side.blocks)) side = null
+        else backend.command(op, {})
+    }
+    function activateRun(run): void {
+        if (run.target) {
+            if (reading) openNote(run.target)
+        } else backend.openLink(run.url)
+    }
+    readonly property var commands: [
+        {title: qsTr("New note"), invoke: () => begin(true)},
+        {title: qsTr("New topic"), invoke: () => pick("topic")},
+        {title: qsTr("Today's journal"), invoke: () => backend.action("journal", 0)},
+        {title: qsTr("Toggle panes"), invoke: () => focused = !focused},
+        {title: qsTr("Switch appearance"), invoke: () => appearance = light ? 2 : 1},
+        {title: qsTr("Shortcuts"), invoke: () => help.open()}
+    ].concat(hasNote ? [
+        {title: qsTr("Edit"), invoke: () => begin(false)},
+        {title: qsTr("Keep in tab"), invoke: () => pinTab()},
+        {title: qsTr("Split view"), invoke: () => togglePanel("split")},
+        {title: qsTr("References and backlinks"), invoke: () => togglePanel("connections")},
+        {title: qsTr("Topics"), invoke: () => pick("membership")}
+    ] : [])
     function pick(mode: string): void {
         picker.mode = mode
         filterField.clear()
@@ -94,13 +122,14 @@ ApplicationWindow {
         const tags = {bold: "b", italic: "i", strike: "s", code: "tt"}
         return runs.map((run, index) => {
             const text = run.text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
-            if (run.kind === "link") return `<a href="u${index}">${text}</a>`
+            if (run.kind === "link" || run.kind === "wiki") return `<a href="u${index}">${text}</a>`
             const tag = tags[run.kind]
             return tag ? `<${tag}>${text}</${tag}>` : text
         }).join("")
     }
     property var folded: ({})
     onNoteChanged: if (reader.noteId !== note.id) {
+        if (side && !side.blocks && side.id !== note.id) side = null
         folded = ({})
         reader.noteId = note.id || 0
         reader.positionViewAtBeginning()
@@ -156,6 +185,7 @@ ApplicationWindow {
     }
     Connections {
         target: backend
+        function onPanelReady(document) { win.side = document }
         function onPreviewReady(document) {
             if (win.requestedMode === "preview") win.previewNote = document
             else if (win.requestedMode === "rich") {
@@ -232,6 +262,13 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+N"; enabled: win.reading; onActivated: win.begin(true) }
     Shortcut { sequence: "Ctrl+Shift+T"; enabled: win.reading; onActivated: win.pick("topic") }
     Shortcut { sequence: "Ctrl+T"; enabled: win.reading && win.hasNote; onActivated: win.pick("membership") }
+    Shortcut { sequence: "Ctrl+Shift+P"; enabled: win.reading; onActivated: win.pick("commands") }
+    Shortcut { sequence: "Ctrl+Shift+L"; enabled: win.reading && win.hasNote; onActivated: win.togglePanel("connections") }
+    Shortcut { sequence: "Ctrl+Shift+S"; enabled: win.reading && win.hasNote; onActivated: win.togglePanel("split") }
+    Shortcut { sequence: "Ctrl+Shift+K"; enabled: win.formatting && !win.rich; onActivated: win.pick("wiki") }
+    Shortcut { sequence: "Ctrl+Shift+O"; enabled: win.reading && win.hasNote; onActivated: win.pinTab() }
+    Shortcut { sequence: "Ctrl+Tab"; enabled: win.reading && win.tabs.length > 0
+        onActivated: win.openNote(win.tabs[(win.tabs.indexOf(win.note.id) + 1) % win.tabs.length]) }
     Shortcut { sequence: "Ctrl+E"; enabled: win.reading; onActivated: win.begin(false) }
     Shortcut { sequence: "Ctrl+S"; enabled: win.canSave && !discard.visible && !linkDialog.visible; onActivated: win.save() }
     Shortcut { sequence: "Ctrl+P"; enabled: backend.editing && !backend.busy && !linkDialog.visible && !discard.visible
@@ -298,7 +335,7 @@ ApplicationWindow {
             containmentMask: Item { x: -4; width: 9; height: panes.height }
         }
         Rectangle {
-            visible: win.showRail && !win.focused
+            visible: win.showRail && !win.focused && !(win.side && win.width < 1300)
             SplitView.minimumWidth: 196
             SplitView.preferredWidth: 230
             SplitView.maximumWidth: 310
@@ -397,7 +434,7 @@ ApplicationWindow {
             }
         }
         Rectangle {
-            visible: !win.focused && !(win.compact && win.showRail)
+            visible: !win.focused && !(win.compact && (win.showRail || win.side))
             SplitView.minimumWidth: 225
             SplitView.preferredWidth: win.compact ? 250 : 314
             SplitView.maximumWidth: Math.min(430, win.width * 0.37)
@@ -465,6 +502,7 @@ ApplicationWindow {
                         hoverEnabled: true
                         Accessible.name: modelData.title
                         onClicked: backend.browse(win.section, search.text, modelData.id)
+                        onPressAndHold: if (!win.tabs.includes(modelData.id)) win.tabs = win.tabs.concat([modelData.id])
                         background: Rectangle {
                             color: entry.active ? win.chosen : entry.hovered ? Qt.alpha(win.muted, 0.09) : "transparent"
                             radius: win.rounding
@@ -518,6 +556,9 @@ ApplicationWindow {
                         text: backend.editing ? (win.previewNote ? qsTr("Preview") : win.rich ? qsTr("Rich text")
                               : win.writingMode === "outline" ? qsTr("Outline") : qsTr("Source editor")) : win.note.collection || qsTr("Notebook")
                     }
+                    Tool { visible: win.reading; glyph: "agenda"; hint: qsTr("Command palette") + "   Ctrl+Shift+P"; onClicked: win.pick("commands") }
+                    Tool { visible: win.reading && win.hasNote; glyph: "link"; hint: qsTr("References and backlinks") + "   Ctrl+Shift+L"
+                        onClicked: win.togglePanel("connections") }
                     Tool { visible: win.reading; glyph: "refresh"; hint: qsTr("Refresh") + "   Ctrl+R"; onClicked: backend.refresh() }
                     Tool { visible: win.reading && win.hasNote; glyph: "folder"
                         hint: (win.note.topic ? qsTr("Link documents") : qsTr("Topics")) + "   Ctrl+T"
@@ -540,6 +581,19 @@ ApplicationWindow {
                     }
                 }
                 Rule {}
+                ListView {
+                    visible: win.tabs.length > 0; orientation: ListView.Horizontal; spacing: 4; clip: true
+                    enabled: win.reading; Layout.fillWidth: true; Layout.preferredHeight: 38
+                    model: win.tabs
+                    delegate: Row {
+                        required property int modelData
+                        Tool { text: (backend.state.library || []).find(n => n.id === modelData)?.title || ""
+                            fill: modelData === win.note.id ? win.chosen : "transparent"
+                            ink: modelData === win.note.id ? win.mint : win.muted
+                            onClicked: win.openNote(modelData) }
+                        Tool { glyph: "close"; hint: qsTr("Close tab"); onClicked: win.tabs = win.tabs.filter(id => id !== modelData) }
+                    }
+                }
                 Caption {
                     Layout.fillWidth: true; visible: !!backend.error || win.recoveredDraft
                     text: backend.error || qsTr("Recovered an unsaved draft. Save a copy to keep it.")
@@ -683,7 +737,7 @@ ApplicationWindow {
                                     textFormat: block.runs.length ? Text.StyledText : Text.PlainText
                                     text: block.runs.length ? win.styled(block.runs) : block.modelData.text
                                     linkColor: win.mint
-                                    onLinkActivated: link => backend.openLink(block.runs[Number(link.slice(1))].url)
+                                    onLinkActivated: link => win.activateRun(block.runs[Number(link.slice(1))])
                                     ToolTip.text: block.hoveredUrl
                                     ToolTip.visible: !!block.hoveredUrl
                                     ToolTip.delay: 350
@@ -738,6 +792,8 @@ ApplicationWindow {
                             Tool { text: "</>"; hint: qsTr("Code"); onClicked: win.formatSelection("=") }
                             Tool { glyph: "link"; ink: win.mint; text: qsTr("Insert link"); hint: text + "   Ctrl+K"
                                 onClicked: win.formatSelection("link") }
+                            Tool { visible: !win.rich; glyph: "all"; hint: qsTr("Link note") + "   Ctrl+Shift+K"
+                                onClicked: win.pick("wiki") }
                         }
                         ScrollView {
                             visible: win.writingMode === "source"
@@ -797,21 +853,68 @@ ApplicationWindow {
                 }
             }
         }
+        Rectangle {
+            visible: !!win.side; color: win.panel
+            SplitView.preferredWidth: 345; SplitView.minimumWidth: 240; SplitView.maximumWidth: win.width * 0.45
+            ColumnLayout {
+                anchors.fill: parent; anchors.margins: 16
+                RowLayout {
+                    Caption { Layout.fillWidth: true; font.pixelSize: 18; font.family: win.displayFace
+                        text: win.side?.title || qsTr("References and backlinks") }
+                    Tool { glyph: "close"; hint: qsTr("Close panel"); onClicked: win.side = null }
+                }
+                Rule {}
+                ListView {
+                    id: referenceList
+                    Layout.fillWidth: true; Layout.fillHeight: true; clip: true
+                    ScrollBar.vertical: ScrollBar {}
+                    model: win.side?.blocks || (win.side ? [{heading: qsTr("References")}].concat(
+                        win.side.references, [{heading: qsTr("Backlinks")}], win.side.backlinks) : [])
+                    delegate: Basic.AbstractButton {
+                        id: referenceRow
+                        required property var modelData
+                        width: referenceList.width; padding: 6
+                        enabled: !!modelData.title && (win.reading || !!modelData.url)
+                        onClicked: modelData.url ? backend.openLink(modelData.url) : win.openNote(modelData.id)
+                        ToolTip.visible: hovered && !!modelData.url
+                        ToolTip.text: modelData.url || ""
+                        contentItem: Caption {
+                            text: referenceRow.modelData.heading || referenceRow.modelData.title || referenceRow.modelData.text || ""
+                            wrapMode: Text.Wrap; elide: Text.ElideNone
+                            font.pixelSize: referenceRow.modelData.heading || referenceRow.modelData.depth ? 19 : 15
+                            color: referenceRow.modelData.title ? win.mint : win.ink
+                        }
+                    }
+                }
+            }
+        }
     }
     Popup {
         id: picker
         objectName: "picker"
         property string mode: ""
         readonly property bool creatingTopic: mode === "topic"
-        readonly property string prompt: creatingTopic ? qsTr("New topic")
+        readonly property string prompt: mode === "commands" ? qsTr("Command palette") : mode === "wiki" ? qsTr("Link note") : creatingTopic ? qsTr("New topic")
             : win.note.topic ? qsTr("Link documents") : qsTr("Topics")
-        readonly property var choices: (win.note.topic ? backend.state.library || [] : backend.state.topics || [])
+        readonly property var choices: mode === "commands" ? win.commands.concat(backend.state.library || [])
+            : (win.note.topic || mode === "wiki" ? backend.state.library || [] : backend.state.topics || [])
         function linked(id: int): bool {
             return win.note.topic ? !!win.note.members?.some(m => m.id === id) : !!win.note.topics?.includes(id)
         }
         function choose(row): void {
             if (!win.available) return
-            if (creatingTopic) {
+            if (mode === "commands" && row) {
+                close()
+                if (row.invoke) Qt.callLater(row.invoke)
+                else win.openNote(row.id)
+                return
+            } else if (mode === "wiki" && row) {
+                const ref = "[[hypo:" + row.id + "][" + row.title.replace(/\[/g, "(").replace(/\]/g, ")") + "]]"
+                const start = bodyField.selectionStart
+                backend.replaceSelection(bodyField.textDocument, start, bodyField.selectionEnd, ref)
+                bodyField.cursorPosition = start + ref.length
+                bodyField.forceActiveFocus()
+            } else if (creatingTopic) {
                 if (!filterField.text.trim()) return
                 search.clear()
                 backend.command("topic", {name: filterField.text.trim()})
@@ -845,7 +948,7 @@ ApplicationWindow {
                 visible: !picker.creatingTopic
                 clip: true; Layout.fillWidth: true
                 Layout.preferredHeight: Math.min(Math.max(44, count * 44), win.height * 0.45)
-                model: picker.choices.filter(row => row.id !== win.note.id &&
+                model: picker.choices.filter(row => (row.invoke || row.id !== win.note.id) &&
                     row.title.toLowerCase().includes(filterField.text.toLowerCase()))
                 onModelChanged: currentIndex = count ? 0 : -1
                 ScrollBar.vertical: ScrollBar {}
@@ -856,14 +959,15 @@ ApplicationWindow {
                     width: options.width; height: 44; padding: 10; hoverEnabled: true
                     background: Rectangle { radius: win.rounding; color: option.hovered || option.ListView.isCurrentItem ? win.chosen : "transparent" }
                     contentItem: RowLayout {
-                        Glyph { name: picker.linked(option.modelData.id) ? "check" : "plus"; ink: win.mint }
+                        Glyph { name: picker.mode !== "membership" ? (option.modelData.invoke ? "right" : "all")
+                            : picker.linked(option.modelData.id) ? "check" : "plus"; ink: win.mint }
                         Caption { Layout.fillWidth: true; text: option.modelData.title }
                     }
                     onClicked: picker.choose(modelData)
                 }
             }
             RowLayout {
-                Tool { visible: !picker.creatingTopic; text: qsTr("New topic"); glyph: "plus"; ink: win.mint
+                Tool { visible: picker.mode === "membership"; text: qsTr("New topic"); glyph: "plus"; ink: win.mint
                     onClicked: { picker.mode = "topic"; filterField.forceActiveFocus() } }
                 Item { Layout.fillWidth: true }
                 Tool { text: qsTr("Cancel"); onClicked: picker.close() }

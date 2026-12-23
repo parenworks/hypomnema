@@ -46,6 +46,7 @@ signals:
     void changed();
     void recovered(const QString &title, const QString &source);
     void previewReady(const QVariantMap &document);
+    void panelReady(const QVariantMap &document);
     void checkpointed();
     void stopped();
 

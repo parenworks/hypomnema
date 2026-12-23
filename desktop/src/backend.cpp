@@ -108,7 +108,9 @@ void Backend::receive() {
         }
         const auto op = m_pending;
         m_pending.clear();
-        if (data.contains("preview")) {
+        if (data.contains("panel")) {
+            emit panelReady(data.value("panel").toObject().toVariantMap());
+        } else if (data.contains("preview")) {
             emit previewReady(data.value("preview").toObject().toVariantMap());
         } else if (data.value("error") == "stale") {
             m_conflict = m_editing;

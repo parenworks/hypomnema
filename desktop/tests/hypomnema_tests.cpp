@@ -234,6 +234,10 @@ private slots:
         backend.command("membership", {{"target", target["id"]}, {"targetRevision", target["revision"]}});
         QTRY_COMPARE(backend.state()["note"].toMap()["members"].toList().size(), 1);
         QCOMPARE(backend.state()["notes"].toList().size(), 2);
+        QSignalSpy panel(&backend, &Backend::panelReady);
+        backend.command("connections", {});
+        QTRY_COMPARE(panel.size(), 1);
+        QCOMPARE(panel.first().first().toMap()["backlinks"].toList().size(), 1);
         QSignalSpy stopped(&backend, &Backend::stopped);
         backend.shutdown();
         QTRY_COMPARE(stopped.size(), 1);
