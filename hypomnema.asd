@@ -11,7 +11,7 @@
   :serial t
   :components ((:file "src/model") (:file "src/inline") (:file "src/store") (:file "src/revisions")
                (:file "src/development") (:file "src/library") (:file "src/calendar") (:file "src/pipeline") (:file "src/ical")
-               (:file "src/extensions") (:file "src/records") (:file "src/protection")))
+               (:file "src/extensions") (:file "src/records") (:file "src/projects") (:file "src/protection")))
 
 (asdf:defsystem "hypomnema/tui"
   :depends-on ("hypomnema/core" "sb-posix")

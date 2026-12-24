@@ -346,6 +346,23 @@ def check_browser(driver, link, cli):
         wait('q(".record-summary")?.textContent.includes("Finished")')
         wait('document.querySelectorAll(`nav [data-param-arg="record/' + row[1:] + '"]`).length===1')
         print("PASS: live record creation, membership, properties and development links")
+        first = cli("work-add", row, "task", "Align telescope").split()[0]
+        second = cli("work-add", row, "milestone", "First light", "2027-03-01").split()[0]
+        cli("record-link", second, "depends-on", first)
+        click('nav [data-param-arg="Projects"]')
+        wait('q(".work-card[data-lane=blocked]")?.innerText.includes("Align telescope")')
+        click('[data-param-op="work-scope"][data-param-arg="' + row[1:] + '"]')
+        wait('q(`[data-param-op="work-scope"][aria-pressed=true]`)?.innerText.includes("Observatory")')
+        click('[data-param-state="doing"]')
+        wait('q(".work-card[data-lane=doing]")?.innerText.includes("Align telescope")')
+        click('[data-param-state="done"]')
+        wait('q(".work-card[data-lane=ready]")?.innerText.includes("First light")')
+        click('[data-param-arg="schedule"]')
+        wait('q(".work-groups.schedule .work-title")?.textContent.includes("First light")')
+        click('[data-param-arg="list"]')
+        wait('q(".work-groups.list .work-title")?.textContent.includes("Align telescope")')
+        assert "state (text): done" in cli("record", first)
+        print("PASS: live project board, scoped work, dependency release, schedule and list")
         print("PASS: private launch, themes, checklist, CLI updates, conflicts, mobile capture, calendars, pipeline, contacts and follow-ups")
     finally:
         driver_call(url, method="DELETE")

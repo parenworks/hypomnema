@@ -108,6 +108,37 @@
           ((typep choice 'document) (jump-to desk choice))
           (t (setf (message desk) choice)))))
 
+(defun project-work (desk)
+  (let* ((rows (records (book desk)))
+         (scope (choose "PROJECTS" (cons '("All work" . nil)
+                   (loop for row in (work-scopes rows)
+                         collect (cons (fmt "~A  ~A" (record-kind row) (work-label row)) (id row))))))
+         (mode (choose "VIEW" '(("List" . "list") ("Board" . "board") ("Schedule" . "schedule"))))
+         (groups (work-groups (work-plan rows scope) mode))
+         (item (choose "WORK" (loop for (label . entries) in groups append
+                        (loop for entry in entries collect
+                          (cons (fmt "~A  ~A  ~A  ~A  ~A"
+                                     (if (equal mode "board") "" (getf entry :lane))
+                                     (if (equal mode "schedule") "" (or (getf entry :due) "Undated"))
+                                     label (work-label (getf entry :row))
+                                     (getf entry :category)) entry)))))
+         (row (getf item :row))
+         (action (choose (title row)
+                   (append (loop for r in (getf item :blocked)
+                                 collect (cons (fmt "Waiting for ~A" (work-label r)) r))
+                           (loop for r in (getf item :assignees)
+                                 collect (cons (fmt "Assigned to ~A" (work-label r)) r))
+                           (loop for n in (record-documents row (library desk))
+                                 collect (cons (fmt "Open ~A" (title n)) n))
+                           (loop for state in hypomnema::*work-states*
+                                 unless (and (getf item :blocked) (equal state "done"))
+                                   collect (cons (fmt "Set state: ~A" state) state))))))
+    (typecase action
+      (document (jump-to desk action))
+      (typed-record (setf (message desk) (work-label action)))
+      (string (set-record-value (book desk) row "state" action)
+              (setf (message desk) (fmt "~A: ~A" (title row) action))))))
+
 (defun command-palette (desk)
   (let* ((note (current desk)) (book (book desk))
          (actions (append
@@ -119,6 +150,7 @@
                      ("New topic" . :new-topic) ("Browse topics" . :topics)
                      ("Development notes" . ":dev")
                      ("Browse records" . :records) ("New record" . :new-record)
+                     ("Project work" . :work)
                      ("Save search" . :save) ("Saved searches" . :searches))
                    (when note
                      '(("Edit document" . #\E) ("Backlinks" . #\b) ("Follow link" . #\L)
@@ -137,6 +169,7 @@
           ((stringp key) (filter-library desk key))
           (t (case key
                (:records (browse-records desk note))
+               (:work (project-work desk))
                (:new-record
                 (let* ((type (choose "RECORD TYPE"
                                (loop for schema in (hypomnema.extensions:record-types)

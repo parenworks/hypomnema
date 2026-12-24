@@ -59,9 +59,23 @@ There is no requirement for a repository or an account.
 
 [[file:desktop/share/records.png]]
 
-Start with Subject, Person or Project. Define other types, relationships
+Start with Subject, Person, Project, Programme or Work item. Define other types, relationships
 and filtered views in a trusted Common Lisp file. The [[file:GUIDE.org][guide]] includes
 a working example for a reading collection.
+
+* See what can start
+
+Press Ctrl-Alt-B for Projects. In this survey the first observation
+depends on choosing a site. Finish that decision and the milestone
+moves out of Blocked. Open its title to assign a person, link your
+notes or add a prerequisite.
+
+[[file:desktop/share/projects.png]]
+
+Switch between List, Board and Schedule with Alt-1, Alt-2 and Alt-3.
+Select a programme to see work across projects without counting shared
+items twice. Use =hypo work board= from a shell, *Project work* in
+the terminal palette or *Projects* in the local browser.
 
 * Connect a development note
 
@@ -233,6 +247,7 @@ environment rather than variables from this shell.
 | Ctrl-Alt-W               | Save and open named workspaces            |
 | Ctrl-Alt-D               | Development links on the current note     |
 | Ctrl-Alt-E               | Browse and edit records                   |
+| Ctrl-Alt-B               | Projects, programmes and work             |
 | Ctrl-Alt-C               | Open the calendar                         |
 | Ctrl-Alt-T               | Plan today                                |
 | Ctrl-Alt-S               | Schedule the current note                 |

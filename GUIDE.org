@@ -421,6 +421,7 @@ use in the terminal. Do not put key material in the desktop entry.
 | Ctrl-R               | Refresh the notebook outside the editor       |
 | Ctrl-Alt-D           | Development links for a saved note            |
 | Ctrl-Alt-E           | Independent records and views                 |
+| Ctrl-Alt-B           | Projects and programmes                       |
 | F5                   | Hide or restore panes                         |
 | F6                   | Switch light and dark for this window         |
 | F7                   | Toggle typewriter scrolling while editing     |
@@ -1165,7 +1166,7 @@ CLI for field editing and relationships between records.
 ** CLI and history
 
 Run =hypo record-types= for the current schema. The built-in types are
-=subject=, =person= and =project=. Use the IDs printed on your machine
+=subject=, =person=, =project=, =programme= and =work-item=. Use the IDs printed on your machine
 in place of 8, 6, 1 and 3 in this example.
 
 #+begin_src sh
@@ -1191,6 +1192,97 @@ title, properties and outgoing relationships as a new revision. It
 does not undo edits to linked notes or other records. Plain export
 writes =records.json= beside =index.json=. A verified encrypted archive
 preserves history. Keep a separate copy of your trusted extension file.
+
+* Projects and programmes
+
+A project groups work towards an outcome. A programme groups projects.
+For a river atlas you might have a field survey and a publishing project.
+Both need the same approved map. Keep one deliverable in both projects,
+not two copies whose dates and owners could disagree.
+
+** Start with one project
+
+1. In the desktop reader press Ctrl-Alt-B. Choose *New project*, enter
+   =Field survey=, save and close Records with Escape. You can start
+   with an empty notebook. The project does not create a note.
+2. Select that project in the top selector. Choose Task, enter
+   =Read gauges= and add an optional due date in YYYY-MM-DD format.
+   Press Return or *Add*. Repeat with a Milestone named =Survey signed off=.
+3. Click the milestone title. In Relationships choose =depends-on=,
+   select the gauge task by name and ID and press *Add*. Close Records.
+   The milestone is blocked. The card names the task you need to finish.
+4. Press *Start* then *Done* on the gauge task. The milestone becomes
+   ready. *Reopen* the task to see the unfinished milestone blocked again.
+   A completed milestone is not silently reopened by a change elsewhere.
+
+Use Alt-1 for a list in ID order, Alt-2 for the board and Alt-3 for the
+schedule. In a narrow window scroll the board horizontally. The schedule
+orders work by due date, with undated items last. Unfinished past dates
+are highlighted. A due date is not a time booking. For an appointment or
+reminder, schedule a linked document or checklist item in the calendar.
+
+** Assign people and share work
+
+Use Ctrl-Alt-E to create a Person and a Programme. On a programme,
+use =goal= for the outcome and =lead= to link a Person. Link a project
+to a programme with the =programme= role. The =member= role describes
+project membership. It does not automatically assign all the work.
+
+On a work item, use =assignee= for each person responsible, =document=
+for notes or evidence, =project= to share the item with another project,
+and =detail= for a short description, decision or risk mitigation.
+Supported categories are =task=, =milestone=, =deliverable=, =risk=
+and =decision=. A decision here is a piece of work, not an automated
+Mnemosyne journal entry. Keep longer reasoning in a linked note.
+
+Switch from a project to its programme to see the combined counts.
+*All work* also includes items not yet attached to a project. Select
+a single project to use quick entry. Finish or clear a pending entry
+before switching projects. To change the project or programme itself,
+choose *Edit* beside the selector.
+
+The stored states are =ready=, =doing= and =done=. The board displays
+=doing= as In progress. Blocked is calculated, not a fourth stored
+state. When every prerequisite is complete the previous state returns.
+Even a prerequisite outside the current project counts. A circular link,
+including a cycle introduced by restoring history, is refused.
+
+** Command line and other clients
+
+The following Bash example creates a programme, two projects and a
+shared deliverable. Run it in a disposable notebook. Each creation
+prints a stable ID as its first word.
+
+#+begin_src sh
+new_id() { hypo "$@" | awk 'NR == 1 {print $1}'; }
+atlas=$(new_id record-new programme "River atlas")
+field=$(new_id record-new project "Field survey")
+print=$(new_id record-new project "Publishing")
+owner=$(new_id record-new person "Sam Lee")
+hypo record-link "$field" programme "$atlas"
+hypo record-link "$print" programme "$atlas"
+readings=$(new_id work-add "$field" task "Read gauges" 2027-01-10)
+map=$(new_id work-add "$print" deliverable "Approved map" 2027-01-18)
+hypo record-link "$map" project "$field"
+hypo record-link "$map" assignee "$owner"
+hypo record-link "$map" depends-on "$readings"
+hypo work board "$atlas"
+hypo record-set "$readings" state done
+hypo work list "$print"
+hypo work schedule
+#+end_src
+
+Use =hypo record-clear "$map" due= to remove its date or
+=hypo record-unlink "$map" project "$field"= to leave it only in
+Publishing. Removing a relationship does not delete either record.
+
+In the terminal press Ctrl-P, select *Project work*, choose a scope
+and a view, then pick an item to review its assignees, open a linked
+note or change state. The terminal board is grouped text. In Fluxion
+choose *Projects* for the same three views. Select a title to inspect
+the record and its documents. Use the desktop or CLI to add work or
+change relationships. If another writer changes an item while its
+editor is open, copy your draft before explicitly refreshing.
 
 * Programming the notebook
 

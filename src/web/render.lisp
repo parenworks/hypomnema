@@ -64,6 +64,9 @@
                    :data-on-click "/act" :data-param-op "section" :data-param-arg name
             (:raw (icon glyph)) name
             (unless (equal name "Calendar") (:small (length (section-notes view name))))))
+        (:button :class (when (equal "Projects" (view-section view)) "active")
+                 :data-on-click "/act" :data-param-op "section" :data-param-arg "Projects"
+          (:raw (icon :folder)) "Projects")
         (when (some #'development-links (view-notes view))
           (:button :data-on-click "/act" :data-param-op "section" :data-param-arg "Development links"
             (:raw (icon :notes)) "Development links"))
@@ -410,18 +413,69 @@
                 ;; HTML drops the first newline immediately after <textarea>.
                 (if note (format nil "~%~A" (source note)) "")))))))))
 
+(defun work-card (item)
+  (let* ((row (getf item :row)) (lane (getf item :lane))
+         (next (cond ((equal lane "ready") "doing") ((equal lane "doing") "done")
+                     ((equal lane "done") "ready"))))
+    (spinneret:with-html-string
+      (:div :class "work-card" :data-lane lane
+       (:small (string-capitalize (getf item :category)) " / " lane)
+       (:button :class "work-title" :data-on-click "/act" :data-param-op "section"
+                :data-param-arg (record-key row) (work-label row))
+       (dolist (key '(:projects :assignees))
+         (when (getf item key)
+           (:p (format nil "~{~A~^, ~}" (mapcar #'work-label (getf item key))))))
+       (when (getf item :blocked)
+         (:p :class "waiting" "Waiting for "
+          (format nil "~{~A~^, ~}" (mapcar #'work-label (getf item :blocked)))))
+       (:div :class "work-end"
+        (:span :class (when (getf item :overdue) "waiting") (or (getf item :due) "Undated"))
+        (when next
+          (:button :data-on-click "/act" :data-param-op "work-state"
+                   :data-param-arg (id row) :data-param-basis (revision row) :data-param-state next
+            (cond ((equal next "doing") "Start") ((equal next "done") "Done") (t "Reopen")))))))))
+
+(defun project-html (view)
+  (let* ((mode (view-work-mode view)) (scope (view-work-scope view))
+         (items (work-plan (view-records view) scope (view-day view))))
+    (spinneret:with-html-string
+      (:section :class "project-plan"
+       (:div :class "work-end"
+        (:h1 "Projects")
+        (:span (format nil "~D / ~D done" (count "done" items :test #'equal :key (lambda (i) (getf i :lane)))
+                       (length items)))
+        (:raw (appearance)))
+       (:div :class "work-options"
+        (dolist (key '("list" "board" "schedule"))
+          (:button :data-on-click "/act" :data-param-op "work-mode" :data-param-arg key
+                   :aria-pressed (if (equal key mode) "true" "false") (string-capitalize key))))
+       (:div :class "work-options"
+        (dolist (row (cons nil (work-scopes (view-records view))))
+          (:button :data-on-click "/act" :data-param-op "work-scope" :data-param-arg (if row (id row) 0)
+                   :aria-pressed (if (eql (and row (id row)) scope) "true" "false")
+            (if row (format nil "~A / ~A" (record-kind row) (work-label row)) "All work"))))
+       (unless items (:p "No work here yet. Add work to a project in the desktop or with hypo work-add."))
+       (:div :class (format nil "work-groups ~A" mode)
+        (loop for (heading . entries) in (work-groups items mode) do
+          (:section
+           (:h2 (string-capitalize heading) " / " (length entries))
+           (dolist (item entries) (:raw (work-card item))))))))))
+
 (defmethod fx:render ((component workspace))
   (let* ((view (fx:cell-value (state component))) (notes (matching-notes view))
          (note (selected-note view notes)) (editing (view-editor view))
-         (calendar (calendar-p view)) (reading (and note (view-reading view))))
+         (calendar (calendar-p view)) (reading (and note (view-reading view)))
+         (projects (equal "Projects" (view-section view))))
     (spinneret:with-html-string
       (:div :id "workspace" :data-calendar (when calendar "true")
+            :data-projects (when projects "true")
             :class (cond (editing "editing") (reading "reading"))
        (:raw (sidebar view))
-       (unless calendar (:raw (directory-html view notes note)))
+       (unless (or calendar projects) (:raw (directory-html view notes note)))
        (:main
         (:div :role "status" :class (if (view-notice view) "notice" "silent") (or (view-notice view) ""))
         (cond (editing (:raw (form-html view)))
+              (projects (:raw (project-html view)))
               ((and calendar (not reading)) (:raw (calendar-html view)))
               (note (:raw (reading-pane note calendar (view-notes view) (view-records view))))
               (t (:section :class "empty"

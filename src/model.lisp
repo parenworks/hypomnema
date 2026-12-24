@@ -16,6 +16,7 @@
            #:typed-record #:record-kind #:records #:find-record #:create-record #:rename-record
            #:record-value #:set-record-value #:record-links #:set-record-link
            #:record-documents #:record-history #:restore-record #:library-snapshot
+           #:add-work #:work-plan #:work-groups #:work-label #:work-scopes
            #:topics #:ensure-topic #:topic-key #:topic-members #:topic-p #:topic-for
            #:in-topic-p #:set-topic #:topic-fields
            #:library-filter #:targets #:reference #:from-template #:save-search #:saved-searches

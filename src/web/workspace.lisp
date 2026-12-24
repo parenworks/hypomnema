@@ -6,7 +6,7 @@
 
 (defstruct view notes records (section "All notes") (query "") selected reading
   editor original (form-id 0) notice conflict (day (today))
-  calendar-date weekly event-time calendar-filter)
+  calendar-date weekly event-time calendar-filter (work-mode "board") work-scope)
 
 (defparameter *colours* hypomnema::*calendar-colours*)
 
@@ -54,6 +54,7 @@
   (let ((all (view-notes view)))
     (cond ((equal section "Today") (day-events all (view-day view)))
           ((equal section "Calendar") (day-events all (calendar-date view)))
+          ((equal section "Projects") nil)
           ((equal section "Agenda") (hypomnema::scheduled-events all))
           ((equal section "Pipeline") (pipeline all))
           ((equal section "Contacts") (contacts all))
@@ -143,6 +144,18 @@
           ((equal op "section")
            (setf (view-section view) (field params "arg") (view-query view) ""
                  (view-selected view) nil (view-reading view) nil))
+          ((and (equal (view-section old) "Projects") (equal op "work-mode"))
+           (when (member arg '("list" "board" "schedule") :test #'equal)
+             (setf (view-work-mode view) arg)))
+          ((and (equal (view-section old) "Projects") (equal op "work-scope"))
+           (when (or (eql number 0) (find number (work-scopes (view-records old)) :key #'id))
+             (setf (view-work-scope view) (unless (eql number 0) number))))
+          ((and (equal (view-section old) "Projects") (equal op "work-state"))
+           (let ((row (find number (view-records old) :key #'id)))
+             (unless (and row (equal (record-kind row) "work-item")
+                          (eql (revision row) (fx:action-field params "basis" :type :integer)))
+               (error 'stale-edit))
+             (setf saved (set-record-value book row "state" (field params "state" 10)))))
           ((and (calendar-p old) (equal op "date"))
            (let ((date (or arg (field params "value" 10))))
              (if (ignore-errors (hypomnema::day-time date))
@@ -199,7 +212,8 @@
                  ((equal op "append") (setf saved (add-item book note (field params "item" 1000)))))))
       (stale-edit ()
         (setf (view-conflict view) (not (null (view-editor old)))
-              (view-notice view) "This note changed elsewhere. No changes were saved."))
+              (view-notice view) (if (equal op "work-state") "This work item changed. Review it and try again."
+                                     "This note changed elsewhere. No changes were saved.")))
       (error ()
         (setf (view-notice view)
               (if (equal op "move")
@@ -207,7 +221,7 @@
                   "Could not save. Check the fields and whether the notebook is busy."))))
     (when (typep saved 'typed-record)
       (setf (view-records view) (cons saved (remove (id saved) (view-records old) :key #'id)))
-      (focus-note view note)
+      (unless (equal op "work-state") (focus-note view note))
       (return-from transition (values view saved)))
     (when saved
       (when (and (eq (view-editor old) :event) (not (calendar-p old)))

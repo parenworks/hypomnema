@@ -45,6 +45,8 @@
   hypo record-notes ID | note-records NOTE_ID
   hypo record-history ID | record-restore ID BASIS
   hypo record-views | record-view NAME
+  hypo work-add PROJECT_ID CATEGORY TITLE [YYYY-MM-DD]
+  hypo work [list|board|schedule] [PROJECT_OR_PROGRAMME_ID]
   hypo commands                  List explicitly loaded Lisp commands
   hypo views | view NAME         List or open a trusted sidebar view
   hypo run COMMAND [ID]          Run a Lisp command with an optional note
@@ -203,6 +205,20 @@ HYPO_KEY_FILE opens an encrypted book. HYPO_BACKUP_KEY_FILE selects an archive k
     (loop for (role key) in (record-links record) do
       (format t "  ~A -> #~D~%" (safe-text role) key))))
 
+(defun display-work (items mode)
+  (format t "~D of ~D done~%" (count "done" items :test #'equal :key (lambda (i) (getf i :lane)))
+          (length items))
+  (dolist (group (work-groups items mode))
+    (format t "~%~A (~D)~%" (car group) (length (cdr group)))
+    (dolist (item (cdr group))
+      (format t "  ~A  ~A  ~A  ~A~:[~; overdue~]~%"
+              (getf item :lane) (getf item :category) (safe-text (work-label (getf item :row)))
+              (or (getf item :due) "Undated") (getf item :overdue))
+      (dolist (key '(:projects :assignees :blocked))
+        (when (getf item key)
+          (format t "    ~(~A~): ~{~A~^, ~}~%" key
+                  (mapcar (lambda (r) (safe-text (work-label r))) (getf item key))))))))
+
 (defun record-command (book args)
   (destructuring-bind (op &optional a b c &rest more) args
     (declare (ignore more))
@@ -211,6 +227,10 @@ HYPO_KEY_FILE opens an encrypted book. HYPO_BACKUP_KEY_FILE selects an archive k
              (and (equal op name) (<= count (1- (length args)) max)))
            (row () (find-record book (number-arg a))))
       (cond
+        ((cmd "work" 0 2)
+         (display-work (work-plan (records book) (and b (number-arg b))) (or a "list")))
+        ((cmd "work-add" 3 4)
+         (display-record (add-work book (number-arg a) b c (fifth args)) t))
         ((cmd "record-types" 0)
          (dolist (schema (hypomnema.extensions:record-types))
            (write-line (hypomnema.extensions:identifier schema))
@@ -264,7 +284,7 @@ HYPO_KEY_FILE opens an encrypted book. HYPO_BACKUP_KEY_FILE selects an archive k
                  (or (nth (1- (number-arg b)) (blocks doc)) (error "No such line."))))
         (cond
           ((null args) (hypomnema.extensions:load-extensions) (hypomnema.tui:run book))
-          ((or (member op '("record" "records" "note-records") :test #'equal)
+          ((or (member op '("record" "records" "note-records" "work" "work-add") :test #'equal)
                (uiop:string-prefix-p "record-" op))
            (record-command book args))
           ((cmd "desktop-stdio" 0) (hypomnema.desktop:serve book))

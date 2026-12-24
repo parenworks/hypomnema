@@ -799,6 +799,70 @@ private slots:
         });
     }
 
+    void projectWork() {
+        withWindow([](QQuickWindow *window, Backend &backend, const QString &db) {
+            auto find = [&](const QString &key) { return item(window->contentItem(), key); };
+            auto click = [&](const QString &name) {
+                QTRY_VERIFY(find(name) && find(name)->isVisible() && find(name)->isEnabled() && !backend.busy());
+                QSignalSpy frame(window, &QQuickWindow::frameSwapped);
+                window->update();
+                QTRY_VERIFY(!frame.isEmpty());
+                auto *button = find(name);
+                QTest::mouseClick(window, Qt::LeftButton, {}, button->mapToScene(button->boundingRect().center()).toPoint());
+                QTRY_VERIFY(!backend.busy());
+                QVERIFY2(backend.error().isEmpty(), qPrintable(backend.error()));
+            };
+            auto work = [&] { return backend.state()["work"].toList().value(0).toMap(); };
+            auto *editor = window->findChild<QObject *>("recordBook");
+            auto *plan = window->findChild<QObject *>("projectPlan");
+            QVERIFY(editor && plan);
+            QTest::keyClick(window, Qt::Key_B, Qt::ControlModifier | Qt::AltModifier);
+            QTRY_VERIFY(plan->property("opened").toBool());
+            click("newProject");
+            QTRY_VERIFY(editor->property("opened").toBool());
+            QVERIFY(find("recordName"));
+            find("recordName")->setProperty("text", "River atlas");
+            click("saveRecord");
+            QTRY_COMPARE(backend.state()["records"].toList().value(0).toMap()["kind"].toString(), "project");
+            QTest::keyClick(window, Qt::Key_Escape);
+            QTRY_VERIFY(!editor->property("visible").toBool());
+            QTRY_VERIFY(find("workName") && find("workName")->isVisible() && find("workDue"));
+            find("workName")->setProperty("text", "Check levels");
+            find("workDue")->setProperty("text", "2027-01-15");
+            click("addWork");
+            QTRY_COMPARE(work()["due"].toString(), "2027-01-15");
+            QCOMPARE(work()["lane"].toString(), "ready");
+            const auto key = work()["id"].toString();
+            click("advance:" + key);
+            QTRY_COMPARE(work()["lane"].toString(), "doing");
+            QTest::keyClick(window, Qt::Key_3, Qt::AltModifier);
+            QTRY_COMPARE(plan->property("mode").toInt(), 2);
+            click("advance:" + key);
+            QTRY_COMPARE(plan->property("completed").toInt(), 1);
+            QTest::keyClick(window, Qt::Key_1, Qt::AltModifier);
+            QTRY_COMPARE(plan->property("mode").toInt(), 0);
+            click("workTitle:" + key);
+            QTRY_VERIFY(editor->property("opened").toBool());
+            QTRY_VERIFY(find("property:detail"));
+            find("property:detail")->forceActiveFocus();
+            QTest::keyClick(window, Qt::Key_X);
+            QProcess cli;
+            auto env = QProcessEnvironment::systemEnvironment();
+            env.insert("HYPO_DB", db);
+            env.remove("HYPO_KEY_FILE");
+            env.remove("HYPO_EXTENSIONS");
+            cli.setProcessEnvironment(env);
+            cli.start(QFINDTESTDATA("../../bin/hypo"), {"record-set", key, "state", "ready"});
+            QVERIFY(cli.waitForFinished());
+            QCOMPARE(cli.exitCode(), 0);
+            QTRY_COMPARE(work()["lane"].toString(), "ready");
+            QTest::keyClick(window, Qt::Key_Return);
+            QTRY_VERIFY(backend.error().contains("Changed elsewhere"));
+            QCOMPARE(find("property:detail")->property("text").toString(), "x");
+            QCOMPARE(work()["lane"].toString(), "ready");
+        });
+    }
+
     void trustedExtensions() {
         QTemporaryDir dir;
         const auto file = dir.filePath("tools.lisp");

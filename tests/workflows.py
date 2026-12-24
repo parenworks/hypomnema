@@ -179,7 +179,8 @@ def exercise(root):
     assert volume in selected and "Short story" not in selected and "Alex" not in selected
     state = json.loads(run("desktop-stdio", stdin='{"op":"refresh"}\n'))
     assert state["recordViews"][0]["ids"] == [int(volume[1:])]
-    assert len(state["recordTypes"]) == 4
+    assert {r["key"] for r in state["recordTypes"]} == {
+        "subject", "project", "person", "work-item", "programme", "volume"}
     assert b"Collected papers" not in encrypted.read_bytes()
     run("backup", root)
     record_archive, = root.glob("hypomnema-*.kdb")
@@ -198,6 +199,21 @@ def exercise(root):
     assert sorted(row["links"]) == [["author", int(author[1:])], ["document", int(other[1:])]]
     assert "Second" in run("record-notes", volume)
     print("PASS: reviewed references, typed records, extension views, archive and subset export")
+    programme = run("record-new", "programme", "River basin").split()[0]
+    project = run("record-new", "project", "River atlas").split()[0]
+    run("record-link", project, "programme", programme)
+    survey = run("work-add", project, "milestone", "Field survey", "2027-02-01").split()[0]
+    chart = run("work-add", project, "deliverable", "Print charts").split()[0]
+    run("record-link", chart, "depends-on", survey)
+    run("record-link", chart, "assignee", author)
+    run("record-set", chart, "state", "done", fail=True)
+    assert "blocked  deliverable" in run("work", "board", programme)
+    assert "Alex" in run("work", "list", project)
+    dates = run("work", "schedule")
+    assert dates.index("Field survey") < dates.index("Print charts")
+    run("record-set", survey, "state", "done")
+    assert "ready  deliverable" in run("work", "board", project)
+    print("PASS: programme, project, blockers, assignments and schedule")
     print("PASS: library, reminders, CalDAV fixture, NAS fallback, archive integrity, encrypted recovery, export")
 
 

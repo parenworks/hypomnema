@@ -44,7 +44,12 @@
         (make-schema 'person "Person" '((role :text) (knows :relation person)))
         (make-schema 'project "Project" '((status :text) (due :date) (priority :integer)
                                           (active :boolean) (member :relation person)
-                                          (related :relation project)))))
+                                          (related :relation project) (programme :relation programme)))
+        (make-schema 'programme "Programme" '((goal :text) (due :date) (lead :relation person)))
+        (make-schema 'work-item "Work item"
+                     '((category :text) (state :text) (due :date) (detail :text)
+                       (project :relation project) (assignee :relation person)
+                       (depends-on :relation work-item)))))
 
 (defmacro define-record-type (name label &body fields)
   `(register-extension (make-schema ',name ,label ',fields)))

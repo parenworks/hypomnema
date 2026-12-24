@@ -15,6 +15,11 @@ Basic.Popup {
     readonly property var views: snapshot.recordViews || []
     property var selected: null
     property bool refreshing: false
+    property int requested: 0
+    function showRecord(key: int): void {
+        requested = key
+        open()
+    }
     property var drafts: ({})
     readonly property var schema: types.find(t => t.key === selected?.kind)
     readonly property var fields: (schema?.fields || []).filter(f => !f.target)
@@ -49,6 +54,7 @@ Basic.Popup {
             name.text = row?.title || ""
         }
         relation.currentIndex = 0
+        if (!preserve) scroll.Controls.ScrollBar.vertical.position = 0
         targetChoice.currentIndex = Math.max(0, targets.findIndex(n => n.id === snapshot.note?.id))
         if (!row) name.forceActiveFocus()
     }
@@ -66,7 +72,12 @@ Basic.Popup {
     onOpened: {
         filter.clear()
         viewChoice.currentIndex = 0
-        load(0)
+        load(requested)
+        if (requested < 0) {
+            select(null)
+            type.currentIndex = types.findIndex(t => t.key === "project")
+        }
+        requested = 0
         if (!creating) filter.forceActiveFocus()
     }
     Connections {
@@ -177,7 +188,10 @@ Basic.Popup {
                                 text: panel.drafts["field/" + field.modelData.name] ?? field.saved
                                 onTextEdited: panel.drafts["field/" + field.modelData.name] = text
                                 Accessible.name: field.modelData.name
-                                placeholderText: field.modelData.kind === "boolean" ? "true / false"
+                                placeholderText: panel.selected?.kind === "work-item" && field.modelData.name === "category"
+                                    ? (panel.snapshot.workCategories || []).join(" / ")
+                                    : panel.selected?.kind === "work-item" && field.modelData.name === "state" ? "ready / doing / done"
+                                    : field.modelData.kind === "boolean" ? "true / false"
                                     : field.modelData.kind === "date" ? "YYYY-MM-DD" : field.modelData.kind
                                 onAccepted: field.save()
                             }

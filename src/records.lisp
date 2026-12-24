@@ -37,11 +37,19 @@
                       (t text))
                 t)))))
 
+(defparameter *work-categories* '("task" "milestone" "deliverable" "risk" "decision"))
+(defparameter *work-states* '("ready" "doing" "done"))
+
 (defun scalar-change (kind name text)
   (let ((type (second (record-field kind name))))
     (when (eq type :relation) (error "Use a relationship, not a property."))
     (when text
       (reference-text text)
+      (when (equal kind "work-item")
+        (let ((choices (cond ((equal name "category") *work-categories*)
+                             ((equal name "state") *work-states*))))
+          (when (and choices (not (member text choices :test #'equal)))
+            (error "Choose ~{~A~^, ~}." choices))))
       (ecase type
         (:text)
         (:date (valid-date text))
@@ -50,13 +58,18 @@
                     (error "Expected true or false.")))))
     (list (format nil "field/~A/~A" name (string-downcase type)) text)))
 
-(defun create-record (book kind title &optional fields)
+(defun insert-record (book kind title fields &optional project)
   (record-schema kind)
   (single-line title)
   (unless (= (length fields) (length (remove-duplicates fields :key #'first :test #'equal)))
     (error "Duplicate field."))
   (let ((values (loop for (name text) in fields collect (scalar-change kind name text))))
     (with-store (writer view book)
+      (when project
+        (check-type project (integer 1))
+        (unless (and (equal kind "work-item") (equal "project" (record-kind (materialize view project t))))
+          (error "Choose a project."))
+        (push (list (format nil "link/project/~D" project) "yes") values))
       (multiple-value-bind (next ids)
           (tx:transact writer
             (append (list (d:make-datom :record :note/kind "record")
@@ -65,6 +78,9 @@
                           (d:make-datom :record :note/revision (1+ (tx:basis-tx-id view))))
                     (property-changes :record nil (cons (list "type" kind) values))))
         (materialize next (cdr (assoc :record ids)) t)))))
+
+(defun create-record (book kind title &optional fields)
+  (insert-record book kind title fields))
 
 (defun change-record (book record function)
   (check-type record typed-record)
@@ -80,16 +96,6 @@
       (declare (ignore view))
       (record-title-change current title))))
 
-(defun set-record-value (book record name text)
-  (change-record book record
-    (lambda (current view)
-      (declare (ignore view))
-      (let* ((change (scalar-change (record-kind current) name text))
-             (old (assoc name (record-fields current) :test #'equal)))
-        (when (and old (not (property current (first change))))
-          (error "This field's type changed. Restore the original schema before editing."))
-        (property-changes (id current) (properties current) (list change))))))
-
 (defun record-links (record &optional name)
   (loop for (key) in (properties record)
         when (uiop:string-prefix-p "link/" key)
@@ -97,6 +103,35 @@
                    (declare (ignore prefix))
                    (when (or (not name) (equal name role))
                      (list (list role (parse-integer target)))))))
+
+(defun prerequisites (row)
+  (mapcar #'second (record-links row "depends-on")))
+
+(defun finished-p (row)
+  (equal "done" (record-value row "state")))
+
+(defun check-prerequisites (view row targets finishing)
+  ;; Check the writer's snapshot, including dependencies outside the visible project.
+  (let ((pending (copy-list targets)) (seen (make-hash-table)))
+    (loop while pending for key = (pop pending) do
+      (when (= key (id row)) (error "This dependency would create a cycle."))
+      (unless (gethash key seen)
+        (setf (gethash key seen) t)
+        (let ((item (materialize view key t)))
+          (when (and finishing (member key targets) (not (finished-p item)))
+            (error "Finish prerequisite #~D first." key))
+          (dolist (next (prerequisites item)) (push next pending)))))))
+
+(defun set-record-value (book record name text)
+  (change-record book record
+    (lambda (current view)
+      (let* ((change (scalar-change (record-kind current) name text))
+             (old (assoc name (record-fields current) :test #'equal)))
+        (when (and old (not (property current (first change))))
+          (error "This field's type changed. Restore the original schema before editing."))
+        (when (and (equal "work-item" (record-kind current)) (equal name "state") (equal text "done"))
+          (check-prerequisites view current (prerequisites current) t))
+        (property-changes (id current) (properties current) (list change))))))
 
 (defun record-documents (record notes)
   (loop for (nil key) in (record-links record "document")
@@ -114,13 +149,17 @@
                (let ((kind (third (record-field (record-kind current) role))))
                  (unless (and kind (/= target (id current))
                               (equal kind (record-kind (materialize view target t))))
-                   (error "Choose another record of the declared target type.")))))
+                   (error "Choose another record of the declared target type.")))
+               (when (and (equal "work-item" (record-kind current)) (equal role "depends-on"))
+                 (check-prerequisites view current (list target) (finished-p current)))))
         (property-changes (id current) (properties current) (list (list key (when present "yes"))))))))
 
 (defun restore-record (book record basis)
   (change-record book record
     (lambda (current view)
       (let* ((key (id current)) (past (materialize (at-basis view basis) key t)))
+        (when (equal "work-item" (record-kind past))
+          (check-prerequisites view past (prerequisites past) (finished-p past)))
         (append (record-title-change current (title past))
                 (property-changes key (properties current)
                   (append (properties past)

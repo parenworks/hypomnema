@@ -336,8 +336,21 @@
           "fields" (coerce (hypomnema::record-fields row) 'vector)
           "links" (coerce (record-links row) 'vector)))
 
+(defun work-data (item)
+  (let ((row (getf item :row)))
+    (flet ((links (key) (format nil "~{~A~^, ~}" (mapcar #'work-label (getf item key)))))
+      (object "id" (id row) "revision" (revision row) "title" (title row)
+              "category" (getf item :category) "lane" (getf item :lane)
+              "scopes" (coerce (getf item :scopes) 'vector)
+              "projects" (links :projects) "assignees" (links :assignees)
+              "blocked" (links :blocked) "due" (or (getf item :due) "")
+              "overdue" (if (getf item :overdue) 1 0)))))
+
 (defun record-action (book rows request op)
   (flet ((arg (key) (gethash key request)))
+    (when (equal op "record-work")
+      (return-from record-action
+        (add-work book (arg "project") (arg "category") (arg "title") (arg "due"))))
     (when (equal op "record-new")
       (return-from record-action (create-record book (arg "kind") (arg "title"))))
     (let ((row (find (arg "record") rows :key #'id)))
@@ -394,6 +407,8 @@
                                        collect n))))))
         (object "section" (car group) "query" query "today" (today)
                 "records" (map 'vector #'record-data rows)
+                "work" (map 'vector #'work-data (work-plan rows))
+                "workCategories" (coerce hypomnema::*work-categories* 'vector)
                 "recordTypes"
                 (map 'vector (lambda (schema)
                                (object "key" (ext:identifier schema) "label" (ext:label schema)

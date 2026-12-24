@@ -44,6 +44,29 @@ document. Plain export writes a separate =records.json= when needed.
 Executable schema definitions and views are separate trusted files, not
 contents of an archive. Keep them under version control separately.
 
+* Project planning
+
+Programmes and work items are typed records, not a separate store.
+=add-work= verifies a project and writes the item, initial state and
+membership in a single transaction. Projects point to programmes.
+Work items point to projects, people, documents and prerequisites.
+The direction of =depends-on= is from the waiting item to the work
+that must finish first. No reverse links are persisted.
+
+=work-plan= indexes one snapshot by ID, resolves direct blockers and
+collects the union of each item's project and programme IDs. Filtering
+does not hide an external prerequisite. One entry contributes at most
+once to a given scope. =work-groups= provides the list, board and
+due date groups. The desktop receives the resolved lanes and IDs so it
+can switch filters without a new transaction. A blocked lane masks
+the underlying state of an unfinished item rather than overwriting it.
+
+The writer checks reachability against the current snapshot when
+adding a dependency or restoring an item. A visited set bounds traversal
+through shared prerequisites. Completion requires all direct prerequisites
+to be done. Reopening a prerequisite does not rewrite previously completed
+work. Scheduling a document remains independent of work item due dates.
+
 * Source, outline and rich views
 One document owns an ordered sequence of identified blocks. Start with
 one source line per block, including empty lines. Headings and checklist

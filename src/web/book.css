@@ -187,7 +187,7 @@ textarea {flex:1;resize:vertical;line-height:1.65;min-height:270px;padding:0;fon
 }
 @media(max-width:850px){
   #workspace {display:flex;flex-direction:column}
-  #workspace:not([data-calendar]):not(.reading):not(.editing) main,.reading aside,.reading .directory,.editing aside,.editing .directory {display:none}
+  #workspace:not([data-calendar]):not([data-projects]):not(.reading):not(.editing) main,.reading aside,.reading .directory,.editing aside,.editing .directory {display:none}
   aside {padding:14px 15px 0;display:grid;grid-template-columns:1fr auto;flex:none}
   .brand {font-size:21px;padding:0;gap:8px}
   .create-actions {grid-template-columns:1fr 1fr}
@@ -241,6 +241,20 @@ textarea {flex:1;resize:vertical;line-height:1.65;min-height:270px;padding:0;fon
 
 /* Calendar replaces the note list and reader, keeping the library accessible. */
 #workspace[data-calendar] main {grid-column:2/-1;display:flex;min-width:0}
+#workspace[data-projects] main {grid-column:2/-1;min-width:0}
+.project-plan {padding:clamp(16px,3vw,40px);overflow:auto;background:radial-gradient(ellipse at 95% 0,var(--aura),transparent 50%)}
+.work-options,.work-end {display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.work-end {justify-content:space-between}
+.work-options {margin:14px 0}
+.work-options [aria-pressed=true],.work-end button[data-param-state] {background:var(--selected);color:var(--green)}
+.work-groups {display:grid;gap:16px;margin-top:22px}
+.work-groups.board {grid-template-columns:repeat(auto-fit,minmax(min(100%,218px),1fr))}
+.work-groups h2 {font-size:1rem;border-bottom:2px solid var(--stroke);padding-block:10px}
+.work-card {border:1px solid var(--edge);padding:15px;margin-top:10px;background:var(--sheet);border-radius:8px;overflow-wrap:anywhere}
+.work-card .work-title {display:block;font-weight:bold;font-size:1.06rem;padding:7px 0;color:var(--heading)}
+.work-card small {color:var(--green);letter-spacing:.06em;text-transform:uppercase}
+.work-card p,.work-card .work-end {font-size:.9rem;color:var(--muted);margin-top:6px}
+.work-card .waiting,.work-card[data-lane=blocked] small {color:var(--accent)}
 #workspace[data-calendar] .back,#workspace[data-calendar] article .appearance {display:flex}
 .planner {flex:1;min-height:0;overflow:auto;background:radial-gradient(ellipse at 82% 0,var(--aura),transparent 45%)}
 .cal-controls,.period,.period-toggle {display:flex;align-items:center}
