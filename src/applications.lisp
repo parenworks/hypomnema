@@ -189,7 +189,7 @@
     (flet ((header (prefix)
              (loop for text in lines when (uiop:string-prefix-p prefix text) return (subseq text (length prefix)))))
       (let ((delta (header "# branch.ab ")))
-        (list (list "branch" (header "# branch.head")) (list "commit" (header "# branch.oid"))
+        (list (list "branch" (header "# branch.head ")) (list "commit" (header "# branch.oid "))
               (list "upstream" (header "# branch.upstream "))
               (list "ahead" (when delta (subseq delta 1 (position #\Space delta))))
               (list "behind" (when delta (subseq delta (+ 2 (position #\Space delta)))))

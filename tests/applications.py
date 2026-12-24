@@ -49,6 +49,11 @@ def exercise(root):
     git("commit", "--allow-empty", "-m", "Local work")
     saved = cli("module-git", row, revision, repo)
     assert "ahead (integer): 1" in saved
+    fields = json.loads(cli("module-json", "development"))["apps"][0]["items"][0]["fields"]
+    observation = {name: value for name, _, value in fields}
+    assert observation["branch"] == "main" and observation["upstream"] == "baseline"
+    assert observation["commit"] == subprocess.check_output(
+        ["git", "rev-parse", "HEAD"], cwd=repo, env=env, text=True).strip()
     assert "Publish" in cli("home")
     cli("record-set", row, "tests", "pass")
     git("commit", "--allow-empty", "-m", "New revision")
