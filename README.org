@@ -103,6 +103,18 @@ Existing contact text is kept until you choose to change it.
 
 [[file:desktop/share/contacts.png]]
 
+Use *New facility* or *New resource* from Ctrl-Shift-P to keep a site
+or job board separate from a person. On an opportunity, choose
+*Review details* to record the source, why it matters and what to check
+next. A listing to verify is not a confirmed opening. A next step does
+not create a reminder until you choose *Plan follow-up*.
+
+[[file:desktop/share/relationship.png]]
+
+Press Ctrl-Alt-B and Alt-4 for a project's directory. Select a programme
+to see its projects' contacts and opportunities together. An entry linked
+to several projects appears only once.
+
 * A place to write
 
 Start a draft in Source, Rich text or Outline. All three edit the same

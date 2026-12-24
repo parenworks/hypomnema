@@ -11,9 +11,12 @@ Basic.Popup {
     property var original: ({})
     property string operation: ""
     readonly property bool opportunity: operation === "opportunity"
-    readonly property bool card: operation === "person" || operation === "organisation"
+    readonly property bool card: ["person", "organisation", "facility", "resource"].includes(operation)
+    readonly property bool review: operation === "crm-review"
     readonly property bool follow: operation === "follow-up"
-    readonly property bool valid: !!name.text.trim() && (!follow || (date.acceptableInput
+    readonly property bool valid: review ? reviewed.acceptableInput &&
+        (host.evidenceKeys[evidence.currentIndex] !== "confirmed" || (!!origin.text.trim() && !!reviewed.text))
+        : !!name.text.trim() && (!follow || (date.acceptableInput
         && (!clock.text || clock.acceptableInput) && (!lead.text || lead.acceptableInput)))
     objectName: "pipelineForm"
     modal: true; focus: true; padding: 21
@@ -32,6 +35,13 @@ Basic.Popup {
         phone.text = original.card?.phone || ""
         person.choose("person", original.person)
         company.choose("organisation", original.organisation)
+        facility.choose("facility", original.facility)
+        evidence.options = host.evidenceLabels.map((label, i) => ({title: label, id: 0}))
+        evidence.currentIndex = Math.max(0, host.evidenceKeys.indexOf(original.review?.evidence || ""))
+        reviewed.text = original.review?.reviewed || Qt.formatDate(new Date(), "yyyy-MM-dd")
+        origin.text = original.review?.source || ""
+        relevance.text = original.review?.relevance || ""
+        nextStep.text = original.review?.next || ""
         contact.text = fields.contact || ""
         stage.text = fields.stage || ""
         kind.text = fields.type || ""
@@ -44,11 +54,13 @@ Basic.Popup {
     function save(): void {
         if (!valid || adapter.busy) return
         const request = {id: original.id || 0, revision: original.revision || 0}
-        if (opportunity) Object.assign(request, {title: name.text.trim(), contact: contact.text,
-            person: person.selected, organisation: company.selected,
+        if (review) Object.assign(request, {evidence: host.evidenceKeys[evidence.currentIndex],
+            reviewed: reviewed.text, source: origin.text, relevance: relevance.text, next: nextStep.text})
+        else if (opportunity) Object.assign(request, {title: name.text.trim(), contact: contact.text,
+            person: person.selected, organisation: company.selected, facility: facility.selected,
             stage: stage.text, type: kind.text, value: value.text})
         else if (card) Object.assign(request, {title: name.text.trim(), email: email.text,
-            phone: phone.text, organisation: operation === "person" ? company.selected : 0})
+            phone: phone.text, organisation: operation === "organisation" ? 0 : company.selected})
         else if (follow) Object.assign(request, {title: name.text.trim(), date: date.text,
             time: clock.text, lead: lead.text})
         else request.text = name.text.trim()
@@ -60,7 +72,10 @@ Basic.Popup {
             if (panel.visible && op === panel.operation) panel.close()
         }
     }
-    onOpened: { name.forceActiveFocus(); name.selectAll() }
+    onOpened: {
+        if (review) origin.forceActiveFocus()
+        else { name.forceActiveFocus(); name.selectAll() }
+    }
     Shortcut { sequence: "Ctrl+S"; enabled: panel.opened; onActivated: panel.save() }
     component Label: Text {
         font.family: panel.host.font.family; font.pixelSize: 14; color: panel.host.muted
@@ -69,14 +84,14 @@ Basic.Popup {
     component Field: Basic.TextField {
         Layout.fillWidth: true; Layout.preferredWidth: 146
         font: panel.host.font; color: panel.host.ink; placeholderTextColor: panel.host.muted
-        padding: 10; selectByMouse: true
+        padding: panel.host.height < 560 ? 5 : 10; selectByMouse: true
         onAccepted: panel.save()
         background: Rectangle { color: panel.host.paper; radius: 5
             border.color: parent.activeFocus ? panel.host.mint : panel.host.edge }
     }
     component DirectoryChoice: Controls.ComboBox {
         id: choice
-        Layout.fillWidth: true; Layout.preferredWidth: 190; Layout.preferredHeight: 42
+        Layout.fillWidth: true; Layout.preferredWidth: 150; Layout.preferredHeight: panel.host.height < 560 ? 32 : 42
         leftPadding: mirrored ? 36 : 10
         rightPadding: mirrored ? 10 : 36
         property var options: []
@@ -104,15 +119,33 @@ Basic.Popup {
         spacing: panel.host.height < 540 ? 6 : 9
         Label {
             color: panel.host.ink; font.family: panel.host.displayFace; font.pixelSize: 24
-            text: panel.operation === "person" ? (panel.original.id ? qsTr("Edit contact") : qsTr("New contact"))
-                : panel.operation === "organisation" ? (panel.original.id ? qsTr("Edit organisation") : qsTr("New organisation"))
+            text: panel.review ? qsTr("Review details")
+                : panel.card && panel.original.id ? panel.host.editLabel(panel.operation)
+                : panel.operation === "person" ? qsTr("New contact")
+                : panel.operation === "organisation" ? qsTr("New organisation")
+                : panel.operation === "facility" ? qsTr("New facility")
+                : panel.operation === "resource" ? qsTr("New resource")
                 : panel.follow ? qsTr("Plan follow-up") : !panel.opportunity ? qsTr("Log contact")
                 : panel.original.opportunity ? qsTr("Edit opportunity")
                 : panel.original.id ? qsTr("Track as opportunity") : qsTr("New opportunity")
         }
         Label { visible: !panel.opportunity && !panel.card; color: panel.host.mint; text: panel.original.title || "" }
-        Label { id: prompt; text: panel.card ? qsTr("Name") : panel.opportunity ? qsTr("Title") : panel.follow ? qsTr("Next action") : qsTr("Add a dated note") }
-        Field { id: name; objectName: "pipelineTitle"; Accessible.name: prompt.text }
+        Label { id: prompt; visible: !panel.review; text: panel.card ? qsTr("Name") : panel.opportunity ? qsTr("Title") : panel.follow ? qsTr("Next action") : qsTr("Add a dated note") }
+        Field { id: name; visible: !panel.review; objectName: "pipelineTitle"; Accessible.name: prompt.text }
+        GridLayout {
+            visible: panel.review; columns: 2; columnSpacing: 12
+            Label { visible: !!panel.original.opportunity; text: qsTr("Evidence") }
+            Label { text: qsTr("Reviewed") }
+            DirectoryChoice { id: evidence; visible: !!panel.original.opportunity; objectName: "crmEvidence"; Accessible.name: qsTr("Evidence") }
+            Field { id: reviewed; objectName: "crmReviewed"; placeholderText: "YYYY-MM-DD"; Accessible.name: qsTr("Reviewed")
+                validator: RegularExpressionValidator { regularExpression: /([0-9]{4}-[0-9]{2}-[0-9]{2})?/ } }
+        }
+        Label { visible: panel.review; text: qsTr("Source") }
+        Field { id: origin; visible: panel.review; objectName: "crmSource"; Accessible.name: qsTr("Source") }
+        Label { visible: panel.review; text: qsTr("Relevance") }
+        Field { id: relevance; visible: panel.review; objectName: "crmRelevance"; Accessible.name: qsTr("Relevance") }
+        Label { visible: panel.review; text: qsTr("Next step") }
+        Field { id: nextStep; visible: panel.review; objectName: "crmNext"; Accessible.name: qsTr("Next step") }
         GridLayout {
             visible: panel.opportunity
             columns: 2; columnSpacing: 14; rowSpacing: 8
@@ -134,13 +167,15 @@ Basic.Popup {
             Field { id: phone; objectName: "contactPhone"; Accessible.name: qsTr("Phone") }
         }
         GridLayout {
-            visible: panel.opportunity || panel.operation === "person"
-            columns: 2; columnSpacing: 14; rowSpacing: 6
+            visible: panel.opportunity || (panel.card && panel.operation !== "organisation")
+            columns: panel.opportunity ? 3 : 1; columnSpacing: 10; rowSpacing: 6
             Label { visible: panel.opportunity; text: qsTr("Linked contact") }
             Label { text: qsTr("Organisation") }
+            Label { visible: panel.opportunity; text: qsTr("Facility") }
             DirectoryChoice { id: person; objectName: "linkedPerson"; visible: panel.opportunity
                 Accessible.name: qsTr("Linked contact") }
             DirectoryChoice { id: company; objectName: "linkedOrganisation"; Accessible.name: qsTr("Organisation") }
+            DirectoryChoice { id: facility; visible: panel.opportunity; objectName: "linkedFacility"; Accessible.name: qsTr("Facility") }
         }
         GridLayout {
             visible: panel.follow

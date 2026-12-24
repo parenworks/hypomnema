@@ -182,7 +182,7 @@
                     (connect note (find key notes :key #'id))
                     (when (and (= key (id root)) (not (gethash (id note) context)))
                       (setf (gethash (id note) context) (link-excerpt block run))))))
-        (dolist (key '("crm/person" "crm/organisation"))
+        (dolist (key hypomnema::*directory-links*)
           (let ((target (gethash (property note key) index)))
             (when target
               (connect note target)
@@ -312,7 +312,12 @@
                   "stage" (or (property note "stage") "")
                   "type" (or (property note "type") "")
                   "value" (or (property note "value") ""))))
-  (dolist (kind '("person" "organisation"))
+  (when (crm-entry-p note)
+    (let ((review (object)))
+      (dolist (field hypomnema::*review-fields*)
+        (setf (gethash (subseq field 4) review) (or (property note field) "")))
+      (setf (gethash "review" data) review)))
+  (dolist (kind '("person" "organisation" "facility"))
     (let* ((key (property note (concatenate 'string "crm/" kind)))
            (target (gethash key index)))
       (when key
@@ -361,6 +366,22 @@
              (set-record-link book row (arg "role") (arg "target") (equal op "record-link")))
             (t (error "Unknown record operation."))))))
 
+(defun project-directories (notes rows next)
+  (let ((entries (remove-if-not #'crm-entry-p notes)))
+    (map 'vector
+         (lambda (p)
+           (object "id" (id p) "entries"
+                   (map 'vector
+                        (lambda (n)
+                          (let ((entry (directory-row n))
+                                (action (gethash (princ-to-string (id n)) next)))
+                            (setf (gethash "next" entry)
+                                  (if action (format nil "~A  ~A" (follow-up-day action) (title action))
+                                      (or (property n "crm/next") "")))
+                            entry))
+                        (project-directory (id p) rows entries))))
+         (when entries (work-scopes rows)))))
+
 (defun workspace (notes request &optional rows)
   (let* ((actions (follow-ups notes))
          (plan (day-plan notes))
@@ -390,6 +411,8 @@
                data)))
       (let ((data (if selected (enrich selected (detail selected notes)) (object))))
         (when selected
+          (when (crm-entry-p selected)
+            (setf (gethash "projects" data) (map 'vector #'brief (crm-projects selected rows))))
           (when (contact-kind selected)
             (setf (gethash "related" data) (map 'vector #'directory-row (related-records selected notes))))
           (when (scheduled selected)
@@ -407,6 +430,7 @@
                                        collect n))))))
         (object "section" (car group) "query" query "today" (today)
                 "records" (map 'vector #'record-data rows)
+                "directories" (project-directories notes rows next)
                 "work" (map 'vector #'work-data (work-plan rows))
                 "workCategories" (coerce hypomnema::*work-categories* 'vector)
                 "recordTypes"
@@ -520,7 +544,7 @@
 
 (defun relationship-options (note request)
   ;; Older clients omit these fields. Only an explicit zero clears a link.
-  (loop for (name option) in '(("person" :person) ("organisation" :organisation))
+  (loop for (name option) in '(("person" :person) ("organisation" :organisation) ("facility" :facility))
         for key = (gethash name request)
         for previous = (when note (property note (concatenate 'string "crm/" name)))
         when (and key (not (equal previous (princ-to-string key))))
@@ -540,7 +564,7 @@
                                             :fields (topic-fields (topic-for notes (arg "section")))))
           ((equal op "topic") (ensure-topic book (arg "name")))
           ((equal op "event") (schedule book notes request))
-          ((member op '("opportunity" "follow-up" "person" "organisation") :test #'equal)
+          ((member op '("opportunity" "follow-up" "person" "organisation" "facility" "resource") :test #'equal)
            (let ((note (find (arg "id") notes :key #'id)))
              (unless (or (and (not (equal op "follow-up")) (eql (arg "id") 0))
                          (and note (eql (revision note) (arg "revision"))))
@@ -589,7 +613,10 @@
                             ((equal (arg "action") "move") :move))
                       (arg "date") (unless (equal (arg "time") "") (arg "time"))))
                    ((equal op "log-contact")
-                    (append-text book note (format nil "~A  ~A" (today) (hypomnema::single-line (arg "text")))))
+                    (log-contact book note (arg "text")))
+                   ((equal op "crm-review")
+                    (review-entry book note (arg "evidence") (arg "reviewed") (arg "source")
+                                  (arg "relevance") (arg "next")))
                    ((equal op "membership")
                     (let* ((other (find (arg "target") notes :key #'id))
                            (member (if (topic-p note) other note))
@@ -717,7 +744,7 @@
                           (setf (gethash "id" request) (gethash "returnId" request)))
                         (when (equal op "opportunity")
                           (setf (gethash "section" request) "pipeline" (gethash "query" request) ""))
-                        (when (member op '("person" "organisation") :test #'equal)
+                        (when (member op '("person" "organisation" "facility" "resource") :test #'equal)
                           (setf (gethash "section" request) "contacts" (gethash "query" request) ""))
                         (when (member op '("extension" "journal") :test #'equal)
                           (setf (gethash "section" request) "all"))

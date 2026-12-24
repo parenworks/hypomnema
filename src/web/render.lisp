@@ -141,7 +141,7 @@
             (when (opportunity-p note)
               (:span (format nil "~{~A~^ / ~}" (remove nil (hypomnema::opportunity-fields note index)))))
             (when (contact-kind note)
-              (:span (if (equal "person" (contact-kind note)) "Contact" "Organisation")
+              (:span (if (equal "person" (contact-kind note)) "Contact" (string-capitalize (contact-kind note)))
                      (format nil "~@[ / ~A~]  #~D" (hypomnema::contact-name note index "organisation") (id note))))
             (when (property note "follow-up")
               (let ((parent (hypomnema::follow-up-parent note (view-notes view)))
@@ -242,18 +242,24 @@
                     :data-param-id (id note) :data-param-rev (revision note)
              (:raw (icon :calendar)) (schedule-label note))))))))
 
-(defun crm-details (note all)
+(defun crm-details (note all rows)
   (let ((index (hypomnema::record-index all)))
     (spinneret:with-html-string
       (:div :class "metadata"
        (loop for field in (hypomnema::opportunity-fields note index)
-             for label in '("Contact" "Stage" "Type" "Potential value" "Organisation")
+             for label in '("Contact" "Stage" "Type" "Potential value" "Organisation" "Facility")
              when field do (:span (format nil "~A: ~A" label field)))
+       (loop for key in hypomnema::*review-fields* for value = (property note key)
+             for label in '("Evidence" "Reviewed" "Source" "Relevance" "Next step")
+             when value do (:span (format nil "~A: ~A" label value)))
        (when (contact-kind note)
          (when (property note "crm/email") (:span (property note "crm/email")))
          (when (property note "crm/phone") (:span (property note "crm/phone")))))
       (:div :class "topic-links"
-       (dolist (record (append (loop for key in '("crm/person" "crm/organisation")
+       (dolist (p (crm-projects note rows))
+         (:button :data-on-click "/act" :data-param-op "section" :data-param-arg (record-key p)
+           (:raw (icon :folder)) (work-label p)))
+       (dolist (record (append (loop for key in hypomnema::*directory-links*
                                      for target = (gethash (property note key) index)
                                      when target collect target)
                                (when (contact-kind note) (related-records note all))))
@@ -280,7 +286,7 @@
      (:div :class "paper"
       (:div :class "writing"
        (:raw (note-heading note))
-       (when (or (opportunity-p note) (contact-kind note)) (:raw (crm-details note all)))
+       (when (crm-entry-p note) (:raw (crm-details note all rows)))
        (let ((parent (hypomnema::follow-up-parent note all)))
          (when parent
            (:button :class "topic-member" :data-on-click "/act" :data-param-op "open" :data-param-arg (id parent)
@@ -454,6 +460,18 @@
           (:button :data-on-click "/act" :data-param-op "work-scope" :data-param-arg (if row (id row) 0)
                    :aria-pressed (if (eql (and row (id row)) scope) "true" "false")
             (if row (format nil "~A / ~A" (record-kind row) (work-label row)) "All work"))))
+       (when scope
+         (let ((entries (project-directory scope (view-records view) (view-notes view)))
+               (actions (follow-ups (view-notes view))))
+           (when entries
+             (:details :class "project-directory"
+              (:summary (format nil "Contacts and opportunities (~D)" (length entries)))
+              (dolist (n entries)
+                (let ((action (hypomnema::next-action n actions)))
+                  (:button :data-on-click "/act" :data-param-op "open" :data-param-arg (id n)
+                    (work-label n)
+                    (:small (if action (format nil "~A  ~A" (follow-up-day action) (title action))
+                                (or (property n "crm/next") ""))))))))))
        (unless items (:p "No work here yet. Add work to a project in the desktop or with hypo work-add."))
        (:div :class (format nil "work-groups ~A" mode)
         (loop for (heading . entries) in (work-groups items mode) do

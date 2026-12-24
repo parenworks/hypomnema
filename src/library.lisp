@@ -69,8 +69,12 @@
                                       (string-downcase path)))))
 
 (defun library-filter (all query)
+  (when (equal query ":contacts") (return-from library-filter (contacts all)))
+  (when (equal query ":pipeline") (return-from library-filter (pipeline all)))
+  (when (equal query ":follow-ups") (return-from library-filter (follow-ups all)))
   (let ((linked (when (equal query ":orphans")
-                  (loop for n in all append (remove (id n) (targets n all))))))
+                  (loop for n in all append (remove (id n) (targets n all)))))
+        (index (unless (and (plusp (length query)) (find (char query 0) ":@#")) (record-index all))))
     (remove-if-not
      (lambda (note)
        (cond ((equal query ":topics") (topic-p note))
@@ -94,7 +98,8 @@
               (some (lambda (tag) (under-path (string-left-trim "#" query) (string-left-trim "#" tag)))
                     (cl-ppcre:split "[ ,]+" (or (property note "tags") ""))))
              (t (or (search query (title note) :test #'char-equal)
-                    (search query (source note) :test #'char-equal)))))
+                    (search query (source note) :test #'char-equal)
+                    (and index (matches-crm note query index))))))
      all)))
 
 (defun visit-path (book) (format nil "~A.recent" (notebook-path book)))

@@ -15,6 +15,7 @@ Basic.Popup {
     readonly property var scopes: (adapter.state.records || []).filter(r => ["project", "programme"].includes(r.kind))
                                      .sort((a, b) => a.id - b.id)
     readonly property var scope: scopes.find(r => r.id === scopeId)
+    readonly property var directory: (adapter.state.directories || []).find(r => r.id === scopeId)?.entries || []
     readonly property var items: (adapter.state.work || []).filter(r => !scopeId || r.scopes.includes(scopeId))
     readonly property var lanes: ["ready", "doing", "blocked", "done"]
     readonly property var labels: [qsTr("Ready"), qsTr("In progress"), qsTr("Blocked"), qsTr("Done")]
@@ -49,6 +50,7 @@ Basic.Popup {
     Shortcut { sequence: "Alt+1"; enabled: plan.visible && !plan.editor.visible; onActivated: plan.mode = 0 }
     Shortcut { sequence: "Alt+2"; enabled: plan.visible && !plan.editor.visible; onActivated: plan.mode = 1 }
     Shortcut { sequence: "Alt+3"; enabled: plan.visible && !plan.editor.visible; onActivated: plan.mode = 2 }
+    Shortcut { sequence: "Alt+4"; enabled: plan.visible && !plan.editor.visible; onActivated: plan.mode = 3 }
     component Label: Text {
         Layout.fillWidth: true; color: plan.host.ink; textFormat: Text.PlainText
         font.family: plan.host.font.family; font.pixelSize: 14; elide: Text.ElideRight
@@ -120,7 +122,7 @@ Basic.Popup {
         RowLayout {
             Label { text: qsTr("Projects"); font.family: plan.host.displayFace; font.pixelSize: 27 }
             Repeater {
-                model: [qsTr("List"), qsTr("Board"), qsTr("Schedule")]
+                model: [qsTr("List"), qsTr("Board"), qsTr("Schedule"), qsTr("Directory")]
                 delegate: Button {
                     required property string modelData
                     required property int index
@@ -152,7 +154,7 @@ Basic.Popup {
             Label { Layout.fillWidth: false; text: plan.completed + " / " + plan.items.length + "   " + qsTr("Done") }
         }
         RowLayout {
-            visible: plan.scope?.kind === "project"
+            visible: plan.mode !== 3 && plan.scope?.kind === "project"
             enabled: !plan.adapter.busy
             Picker { id: kind; model: plan.categories; Layout.preferredWidth: 150; Accessible.name: qsTr("Type") }
             Field { id: name; objectName: "workName"; placeholderText: qsTr("New work item")
@@ -170,12 +172,42 @@ Basic.Popup {
             }
         }
         Label { visible: !!text; text: plan.adapter.error; color: plan.host.gold; wrapMode: Text.Wrap }
-        Label { visible: !plan.items.length; text: plan.scope?.kind === "project" ? qsTr("Add your first work item above.")
+        Label { visible: plan.mode !== 3 && !plan.items.length; text: plan.scope?.kind === "project" ? qsTr("Add your first work item above.")
             : qsTr("Choose a project to add work, or create one with New project.")
             Layout.fillHeight: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; wrapMode: Text.Wrap }
+        Label {
+            visible: plan.mode === 3
+            text: qsTr("Choose a project or programme. Use Edit to link contacts and opportunities as documents.")
+            color: plan.host.muted; wrapMode: Text.Wrap
+        }
+        ListView {
+            id: directoryView
+            visible: plan.mode === 3
+            Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 7
+            model: visible ? plan.directory : []
+            delegate: Basic.AbstractButton {
+                id: entryButton
+                required property var modelData
+                objectName: "directory:" + modelData.id
+                width: directoryView.width - 12; padding: 12
+                Accessible.name: modelData.title
+                onClicked: { plan.close(); plan.host.openNote(modelData.id) }
+                background: Rectangle {
+                    color: entryButton.hovered || entryButton.visualFocus ? plan.host.chosen : plan.host.panel
+                    radius: 6; border.color: plan.host.edge
+                }
+                contentItem: ColumnLayout {
+                    Label { text: plan.host.cardLabel(entryButton.modelData.kind) + "   /   #" + entryButton.modelData.id
+                        color: plan.host.mint; font.pixelSize: 12 }
+                    Label { text: entryButton.modelData.title; font.bold: true; font.pixelSize: 16 }
+                    Label { visible: !!text; text: entryButton.modelData.next; color: plan.host.muted; wrapMode: Text.Wrap }
+                }
+            }
+            Controls.ScrollBar.vertical: Controls.ScrollBar {}
+        }
         ListView {
             id: list
-            visible: plan.mode !== 1 && plan.items.length > 0
+            visible: (plan.mode === 0 || plan.mode === 2) && plan.items.length > 0
             Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 9
             model: visible ? plan.ordered : []
             section.property: plan.mode === 2 ? "due" : ""

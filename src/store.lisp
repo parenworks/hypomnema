@@ -86,7 +86,7 @@
 (defun targets (note all)
   (remove-duplicates
    (append (links note)
-           (loop for key in '("crm/person" "crm/organisation")
+           (loop for key in *directory-links*
                  for value = (property note key)
                  when value collect (parse-integer value))
            (loop for (key) in (properties note)

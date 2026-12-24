@@ -117,15 +117,30 @@ value and the original contact text are strings. A dated interaction
 appends ordinary Org source. There is no second CRM database.
 
 =save-contact= creates or edits an ordinary document with =crm/kind=
-set to person or organisation, plus optional =crm/email= and =crm/phone=.
-An opportunity can refer to one of each by ID in =crm/person= and
-=crm/organisation=. A person can also point to an organisation. The
+set to person, organisation, facility or resource, plus optional
+=crm/email= and =crm/phone=. An opportunity can refer to a person,
+organisation and facility by ID. People, facilities and resources
+can point to an organisation. The
 two organisation links are independent. A selected person takes precedence
 over the opportunity's free text. There is no name matching or bulk rewrite.
 Resolve titles from the same notebook snapshot used to list the records.
 Reverse links are derived, not persisted. The desktop picker holds IDs
 across refreshes. An omitted relationship leaves the existing link intact
 and zero explicitly clears it.
+
+=review-entry= replaces five properties in one revision checked write:
+=crm/evidence=, =crm/reviewed=, =crm/source=, =crm/relevance= and
+=crm/next=. Only opportunities take evidence. Confirmed requires a
+source and date. Evidence does not change the stage or append a claim
+to the correspondence. =log-contact= appends an explicit dated entry.
+
+Project and programme directories reuse the record's =document= links.
+=project-directory= collects member project links and direct links by
+ID before selecting CRM documents. =crm-projects= resolves direct
+memberships in the other direction. Neither operation creates typed
+person records from similarly named contacts. A suggested next step is
+a string, never a scheduled item. Only a real open follow-up takes
+precedence in the directory.
 
 =add-follow-up= creates an independent scheduled document with a
 =follow-up= property holding its parent's numeric ID. An unlabelled Org

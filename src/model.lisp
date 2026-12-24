@@ -24,11 +24,14 @@
            #:change-occurrence #:exceptions #:schedule-item #:item-day #:day-plan #:respond-to-reminder
            #:save-opportunity #:opportunity-p #:pipeline #:add-follow-up #:follow-ups #:follow-up-day
            #:save-contact #:contacts #:contact-kind #:related-records #:set-relationship
+           #:crm-entry-p #:review-entry #:crm-projects #:project-directory #:log-contact
            #:export-calendar #:import-calendar #:reminders #:plan-summary
            #:load-key #:new-key #:backup-notebook #:verify-archive #:restore-copy
            #:attach-file #:attachments #:extract-file #:export-library #:copy-without))
 
 (in-package #:hypomnema)
+
+(defparameter *directory-links* '("crm/person" "crm/organisation" "crm/facility"))
 
 (defclass notebook ()
   ((path :initarg :path :reader notebook-path)

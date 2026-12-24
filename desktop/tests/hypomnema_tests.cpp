@@ -648,6 +648,53 @@ private slots:
         });
     }
 
+    void reviewAndProjectDirectory() {
+        withWindow([](QQuickWindow *window, Backend &backend, const QString &) {
+            auto find = [&](const QString &name) { return item(window->contentItem(), name); };
+            auto note = [&] { return backend.state()["note"].toMap(); };
+            auto *form = window->findChild<QObject *>("pipelineForm");
+            auto *plan = window->findChild<QObject *>("projectPlan");
+            QVERIFY(form && plan);
+            auto save = [&] {
+                QTest::keyClick(window, Qt::Key_S, Qt::ControlModifier);
+                QTRY_VERIFY(!form->property("visible").toBool() && !backend.busy());
+                QVERIFY2(backend.error().isEmpty(), qPrintable(backend.error()));
+            };
+            backend.command("facility", {{"id", 0}, {"title", "North quay"}, {"email", ""}, {"phone", ""}});
+            QTRY_COMPARE(note()["card"].toMap()["kind"].toString(), "facility");
+            QTest::keyClick(window, Qt::Key_N, Qt::ControlModifier | Qt::ShiftModifier);
+            QTRY_VERIFY(form->property("opened").toBool());
+            find("pipelineTitle")->setProperty("text", "Survey post");
+            find("linkedFacility")->setProperty("currentIndex", 1);
+            save();
+            QCOMPARE(note()["facility"].toMap()["title"].toString(), "North quay");
+            const auto id = note()["id"];
+            QTRY_VERIFY(find("reviewEntry") && find("reviewEntry")->isVisible());
+            find("reviewEntry")->forceActiveFocus();
+            QTest::keyClick(window, Qt::Key_Space);
+            QTRY_VERIFY(form->property("opened").toBool());
+            find("crmEvidence")->setProperty("currentIndex", 3);
+            QVERIFY(!form->property("valid").toBool());
+            find("crmSource")->setProperty("text", "Noticeboard");
+            find("crmEvidence")->setProperty("currentIndex", 2);
+            find("crmNext")->setProperty("text", "Check deadline");
+            save();
+            QCOMPARE(note()["review"].toMap()["evidence"].toString(), "listing");
+            backend.command("record-new", {{"kind", "project"}, {"title", "Fieldwork"}});
+            QTRY_VERIFY(!backend.busy());
+            const auto row = backend.state()["records"].toList().value(0).toMap();
+            backend.command("record-link", {{"record", row["id"]}, {"basis", row["revision"]},
+                                             {"role", "document"}, {"target", id}});
+            QTRY_COMPARE(note()["projects"].toList().size(), 1);
+            QTest::keyClick(window, Qt::Key_B, Qt::ControlModifier | Qt::AltModifier);
+            QTRY_VERIFY(plan->property("opened").toBool());
+            QTest::keyClick(window, Qt::Key_4, Qt::AltModifier);
+            QTRY_COMPARE(plan->property("mode").toInt(), 3);
+            QTRY_VERIFY(find("directory:" + id.toString()));
+            QCOMPARE(plan->property("directory").toList().value(0).toMap()["next"].toString(), "Check deadline");
+        });
+    }
+
     void opportunityPipeline() {
         QTemporaryDir dir;
         const auto db = dir.filePath("pipeline.log");
@@ -2111,10 +2158,15 @@ private:
         const auto key = "event:" + current()["id"].toString();
         const auto target = today.addDays(today.day() > 1 ? -1 : 1).toString(Qt::ISODate);
         QTest::keyClick(window, Qt::Key_C, Qt::AltModifier | Qt::ControlModifier);
-        QTRY_VERIFY(item(window->contentItem(), key));
+        // A delegate exists before the month grid has placed it for hit testing.
+        QTRY_VERIFY(!backend.busy() && item(window->contentItem(), key)
+                    && item(window->contentItem(), key)->isVisible());
+        QSignalSpy rendered(window, &QQuickWindow::frameSwapped);
+        window->update();
+        QTRY_VERIFY(!rendered.isEmpty());
         auto *chip = item(window->contentItem(), key);
         auto *day = item(window->contentItem(), "day:" + target);
-        QVERIFY(day);
+        QVERIFY(chip && day && day->isVisible());
         const auto from = chip->mapToScene(chip->boundingRect().center()).toPoint();
         const auto to = day->mapToScene(day->boundingRect().center()).toPoint();
         QTest::mousePress(window, Qt::LeftButton, {}, from);

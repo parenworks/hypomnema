@@ -214,6 +214,26 @@ def exercise(root):
     run("record-set", survey, "state", "done")
     assert "ready  deliverable" in run("work", "board", project)
     print("PASS: programme, project, blockers, assignments and schedule")
+    org = run("organisation", "Coast Works").split()[0]
+    site = run("facility", "Quay", "", "", org).split()[0]
+    notice = run("resource", "Job board", "", "", org).split()[0]
+    lead = run("opportunity", "Survey lead", "", "Research").split()[0]
+    run("relate", lead, "facility", notice, fail=True)
+    run("relate", lead, "facility", site)
+    run("record-link", project, "document", lead)
+    run("record-link", programme, "document", lead)
+    run("crm-review", lead, "listing", "2027-01-01", "Job board", "Local field work", "Check terms")
+    run("log-contact", lead, "Enquiry recorded")
+    run("follow-up", lead, "Confirm dates", "2027-01-02")
+    assert "Survey lead" in run("search", "Local field work")
+    assert "Quay" in run("crm", lead) and "Enquiry recorded" in run("show", lead)
+    directory = run("crm-project", programme)
+    assert directory.count("Survey lead") == 1 and "Confirm dates" in directory
+    archive = run("backup", root).strip().removeprefix("Verified ")
+    run("restore-copy", archive, root / "crm-copy")
+    assert run("crm-project", programme, HYPO_DB=str(root / "crm-copy/book.log"),
+               HYPO_KEY_FILE=str(key)) == directory
+    print("PASS: reviewed listings, facility links, project directory and encrypted recovery")
     print("PASS: library, reminders, CalDAV fixture, NAS fallback, archive integrity, encrypted recovery, export")
 
 

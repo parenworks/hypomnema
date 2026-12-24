@@ -363,6 +363,16 @@ def check_browser(driver, link, cli):
         wait('q(".work-groups.list .work-title")?.textContent.includes("Align telescope")')
         assert "state (text): done" in cli("record", first)
         print("PASS: live project board, scoped work, dependency release, schedule and list")
+        site = cli("facility", "North quay", "", "", org).split()[0]
+        cli("relate", parent, "facility", site)
+        cli("crm-review", parent, "listing", "2027-03-04", "Bulletin", "Local work", "Check terms")
+        wait('q(".project-directory button")?.textContent.includes("Check terms")')
+        click(".project-directory summary")
+        click(".project-directory button")
+        wait('q(".writing")?.innerText.includes("Local work") && q(".writing")?.innerText.includes("North quay")')
+        click(f'.crm-link[data-param-arg="{site.lstrip("#")}"]')
+        wait('q(".writing h1")?.innerText==="North quay" && q(".writing")?.innerText.includes("Harbour Works")')
+        print("PASS: project directory, evidence, next step and facility navigation")
         print("PASS: private launch, themes, checklist, CLI updates, conflicts, mobile capture, calendars, pipeline, contacts and follow-ups")
     finally:
         driver_call(url, method="DELETE")

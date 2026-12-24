@@ -86,6 +86,11 @@ def exercise(env):
         step(b"\r", b"Set state: done")
         step(b"done\r", b"Pack boots: done")
         assert b"1 of 1 done" in subprocess.check_output([APP, "work"], env=env)
+        site = subprocess.check_output([APP, "facility", "Riverside"], env=env, text=True).split()[0]
+        subprocess.check_output([APP, "record-link", project, "document", site], env=env)
+        step(b"\x10project directory\r", b"PROJECT OR PROGRAMME")
+        step(b"weekend\r", b"Riverside")
+        step(b"\r", b"Riverside   /   0 lines")
         step(b"J", b"Journal /")
         step(b"E[[Week\t", b"LINK NOTE")
         step(b"\r", b"[[hypo:1][Weekend]]")

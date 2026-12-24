@@ -9,6 +9,8 @@ ColumnLayout {
     required property var adapter
     required property var editor
     signal reschedule(var row)
+    signal showProject(int key)
+    readonly property var review: note.review || {}
     readonly property var note: host.note
     readonly property var fields: note.opportunity
     readonly property var actions: note.actions || []
@@ -52,6 +54,8 @@ ColumnLayout {
         Label { visible: !panel.note.person && !!text; text: panel.fields?.contact || "" }
         Label { visible: !!panel.note.organisation; text: qsTr("Organisation"); color: panel.host.muted; Layout.fillWidth: false }
         Link { record: panel.note.organisation }
+        Label { visible: !!panel.note.facility; text: qsTr("Facility"); color: panel.host.muted; Layout.fillWidth: false }
+        Link { record: panel.note.facility }
         Label { visible: !!panel.note.card?.email; text: qsTr("Email"); color: panel.host.muted; Layout.fillWidth: false }
         Detail { text: panel.note.card?.email || "" }
         Label { visible: !!panel.note.card?.phone; text: qsTr("Phone"); color: panel.host.muted; Layout.fillWidth: false }
@@ -62,6 +66,17 @@ ColumnLayout {
         Label { visible: !!text; text: panel.fields?.type || "" }
         Label { visible: !!panel.fields?.value; text: qsTr("Potential value"); color: panel.host.muted; Layout.fillWidth: false }
         Label { visible: !!text; text: panel.fields?.value || "" }
+        Label { visible: !!panel.review.evidence; text: qsTr("Evidence"); color: panel.host.muted; Layout.fillWidth: false }
+        Label { visible: !!panel.review.evidence; text: panel.host.evidenceLabels[panel.host.evidenceKeys.indexOf(panel.review.evidence)] || ""
+            color: panel.review.evidence === "confirmed" ? panel.host.mint : panel.host.gold }
+        Label { visible: !!panel.review.reviewed; text: qsTr("Reviewed"); color: panel.host.muted; Layout.fillWidth: false }
+        Detail { text: panel.review.reviewed || "" }
+        Label { visible: !!panel.review.source; text: qsTr("Source"); color: panel.host.muted; Layout.fillWidth: false }
+        Detail { text: panel.review.source || "" }
+        Label { visible: !!panel.review.relevance; text: qsTr("Relevance"); color: panel.host.muted; Layout.fillWidth: false }
+        Detail { text: panel.review.relevance || "" }
+        Label { visible: !!panel.review.next; text: qsTr("Next step"); color: panel.host.muted; Layout.fillWidth: false }
+        Detail { text: panel.review.next || "" }
     }
     Flow {
         Layout.fillWidth: true; spacing: 6
@@ -77,8 +92,12 @@ ColumnLayout {
         }
         Tool {
             objectName: "editCard"; visible: !!panel.note.card
-            text: panel.note.card?.kind === "person" ? qsTr("Edit contact") : qsTr("Edit organisation")
+            text: panel.host.editLabel(panel.note.card?.kind || "")
             onClicked: panel.editor.start(panel.note.card.kind, panel.note)
+        }
+        Tool {
+            visible: !!panel.note.review; objectName: "reviewEntry"; text: qsTr("Review details")
+            onClicked: panel.editor.start("crm-review", panel.note)
         }
         Tool {
             objectName: "editOpportunity"; visible: !!panel.fields; text: qsTr("Edit opportunity")
@@ -94,6 +113,15 @@ ColumnLayout {
             text: panel.note.action?.open ? qsTr("Done") : qsTr("Reopen")
             onClicked: panel.adapter.command("occurrence", {id: panel.note.id, revision: panel.note.revision,
                 occurrence: panel.note.action.date})
+        }
+    }
+    Repeater {
+        model: panel.note.projects || []
+        Tool {
+            required property var modelData
+            text: qsTr("Projects") + " / " + modelData.title + "  #" + modelData.id
+            Layout.maximumWidth: panel.width
+            onClicked: panel.showProject(modelData.id)
         }
     }
     Label {

@@ -151,6 +151,8 @@
                      ("Development notes" . ":dev")
                      ("Browse records" . :records) ("New record" . :new-record)
                      ("Project work" . :work)
+                     ("Contacts" . ":contacts") ("Pipeline" . ":pipeline") ("Follow-ups" . ":follow-ups")
+                     ("Project directory" . :directory)
                      ("Save search" . :save) ("Saved searches" . :searches))
                    (when note
                      '(("Edit document" . #\E) ("Backlinks" . #\b) ("Follow link" . #\L)
@@ -170,6 +172,12 @@
           (t (case key
                (:records (browse-records desk note))
                (:work (project-work desk))
+               (:directory
+                (multiple-value-bind (all rows) (library-snapshot book)
+                  (let* ((group (pick-note (work-scopes rows) "PROJECT OR PROGRAMME"))
+                         (entries (project-directory (id group) rows all)))
+                    (unless entries (error "No directory entries or opportunities linked yet."))
+                    (jump-to desk (pick-note entries "PROJECT DIRECTORY")))))
                (:new-record
                 (let* ((type (choose "RECORD TYPE"
                                (loop for schema in (hypomnema.extensions:record-types)

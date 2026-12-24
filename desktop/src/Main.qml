@@ -123,6 +123,16 @@ ApplicationWindow {
     function heading(key: string): string {
         return headings[key] || backend.state.sections?.find(item => item.key === key)?.label || key.slice(1)
     }
+    function cardLabel(kind: string): string {
+        return kind === "person" ? qsTr("Contact") : kind === "facility" ? qsTr("Facility")
+            : kind === "resource" ? qsTr("Resource") : kind === "opportunity" ? qsTr("Opportunity") : qsTr("Organisation")
+    }
+    function editLabel(kind: string): string {
+        return kind === "person" ? qsTr("Edit contact") : kind === "facility" ? qsTr("Edit facility")
+            : kind === "resource" ? qsTr("Edit resource") : qsTr("Edit organisation")
+    }
+    readonly property var evidenceLabels: [qsTr("Not assessed"), qsTr("Lead"), qsTr("Listing to verify"), qsTr("Confirmed"), qsTr("Closed")]
+    readonly property var evidenceKeys: ["", "lead", "listing", "confirmed", "closed"]
     function actionLabel(row): string {
         if (!row.date) return qsTr("Unscheduled")
         const status = !row.open ? qsTr("Done") : row.date < backend.state.today ? qsTr("Overdue")
@@ -214,6 +224,8 @@ ApplicationWindow {
         {title: qsTr("Contacts"), invoke: () => go("contacts")},
         {title: qsTr("New contact"), invoke: () => pipelineForm.start("person", null)},
         {title: qsTr("New organisation"), invoke: () => pipelineForm.start("organisation", null)},
+        {title: qsTr("New facility"), invoke: () => pipelineForm.start("facility", null)},
+        {title: qsTr("New resource"), invoke: () => pipelineForm.start("resource", null)},
         {title: qsTr("Follow-ups"), invoke: () => go("follow-ups")},
         {title: qsTr("New opportunity"), invoke: () => pipelineForm.start("opportunity", null)},
         {title: qsTr("New topic"), invoke: () => pick("topic")},
@@ -228,7 +240,7 @@ ApplicationWindow {
         invoke: () => backend.command("extension", {name: c.key})}))).concat(hasNote ? [
         {title: qsTr("Export Org"), invoke: () => backend.chooseOrg(true)},
         {title: qsTr("Schedule note"), invoke: () => board.scheduleNote(note)},
-        {title: note.card ? (note.card.kind === "person" ? qsTr("Edit contact") : qsTr("Edit organisation"))
+        {title: note.card ? editLabel(note.card.kind)
                           : note.opportunity ? qsTr("Edit opportunity") : qsTr("Track as opportunity"),
             invoke: () => pipelineForm.start(note.card?.kind || "opportunity", note)},
         {title: qsTr("Plan follow-up"), invoke: () => pipelineForm.start("follow-up", note)},
@@ -338,7 +350,7 @@ ApplicationWindow {
                 win.startToday = false
                 dayPlan.open()
             }
-            if (op === "opportunity" || op === "person" || op === "organisation") {
+            if (["opportunity", "person", "organisation", "facility", "resource"].includes(op)) {
                 search.clear()
                 win.focused = false
                 if (win.compact) win.showRail = false
@@ -822,10 +834,11 @@ ApplicationWindow {
                                 }
                                 Caption { Layout.fillWidth: true; color: win.muted; font.pixelSize: 14
                                     text: entry.modelData.card
-                                        ? [entry.modelData.card.kind === "person" ? qsTr("Contact") : qsTr("Organisation"),
+                                        ? [win.cardLabel(entry.modelData.card.kind),
                                            entry.modelData.organisation?.title].filter(Boolean).join(" / ") + "  #" + entry.modelData.id
                                         : entry.modelData.opportunity
-                                        ? [entry.modelData.opportunity.stage, entry.modelData.person?.title || entry.modelData.opportunity.contact,
+                                        ? [entry.modelData.review?.evidence ? win.evidenceLabels[win.evidenceKeys.indexOf(entry.modelData.review.evidence)] : "",
+                                           entry.modelData.opportunity.stage, entry.modelData.person?.title || entry.modelData.opportunity.contact,
                                            entry.modelData.organisation?.title, entry.modelData.opportunity.type].filter(Boolean).join(" / ") || qsTr("Opportunity")
                                         : entry.modelData.parentNote?.title || (entry.modelData.topic ? qsTr("Topic page")
                                           : entry.modelData.preview || entry.modelData.collection || qsTr("Empty note")) }
@@ -973,7 +986,7 @@ ApplicationWindow {
                                     Layout.fillWidth: true; spacing: 12
                                     RowLayout {
                                         Rectangle { implicitWidth: 21; implicitHeight: 2; color: win.gold }
-                                        Fine { text: win.note.card ? (win.note.card.kind === "person" ? qsTr("Contact") : qsTr("Organisation")) + "  #" + win.note.id
+                                        Fine { text: win.note.card ? win.cardLabel(win.note.card.kind) + "  #" + win.note.id
                                                 : win.note.opportunity ? qsTr("Opportunity") : win.note.action ? qsTr("Follow-up")
                                                 : win.note.topic ? qsTr("Topic page") : win.note.total ? qsTr("CHECKLIST") : win.note.date ? qsTr("EVENT") : qsTr("NOTE")
                                             color: win.gold; font.letterSpacing: 1.6 }
@@ -1013,6 +1026,7 @@ ApplicationWindow {
                                 y: hero.y + hero.height + 16
                                 width: reader.measure; anchors.horizontalCenter: parent.horizontalCenter
                                 host: win; adapter: backend; editor: pipelineForm
+                                onShowProject: key => recordBook.showRecord(key)
                                 onReschedule: row => board.edit(row)
                             }
                             Rectangle { anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom

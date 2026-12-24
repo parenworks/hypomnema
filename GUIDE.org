@@ -631,7 +631,7 @@ number again after moving a line.
 
 [[file:desktop/share/contacts.png]]
 
-Open Contacts with Ctrl-Alt-A. The directory lists people and organisations
+Open Contacts with Ctrl-Alt-A. The directory lists people, organisations, facilities and resources
 in name order. Search with Ctrl-K by name, email, telephone number,
 organisation or note text. The number beside each name is its notebook ID.
 Use it to distinguish people who share a name.
@@ -644,7 +644,7 @@ Use it to distinguish people who share a name.
 3. Open Pipeline with Ctrl-Alt-P and choose *Edit opportunity*, or start
    a new opportunity. Choose a *Linked contact* and an *Organisation*.
    These are independent: a recruiter can represent a different employer.
-   You can link one person and one organisation per opportunity.
+   You can link one person, one organisation and one facility per opportunity.
 4. Click a linked name to open its card. *Linked records* lists the
    people or opportunities pointing directly to this card. Alt-Left
    takes you back. The graph and backlinks also show these relationships.
@@ -673,6 +673,86 @@ hypo relate 17 organisation 4
 hypo backlinks 9
 hypo relate 17 person -
 #+end_src
+
+** Project directories
+
+Use Ctrl-Shift-P and choose *New facility* for a physical site or
+*New resource* for a job board, directory or referral network. Either can
+belong to an organisation. Enter a postal address in the note body and
+use an Org web link for the site. Do not put a URL in the email field.
+Opening a facility shows opportunities linked to that site. Linking a
+facility does not change the employer, customer or contact.
+
+1. Open the card or opportunity. Press Ctrl-Alt-E and select a project.
+2. Under Relationships choose =document= and the entry's ID. Press *Add*.
+   Repeat on another project to share the same entry. A programme may
+   also have direct links. This uses the existing record, not a second
+   copy of the person's name and address.
+3. Close Records. Press Ctrl-Alt-B, choose a project and press Alt-4 for
+   *Directory*. Open an entry to see its correspondence and actions.
+   Programme directories combine direct and member project links once
+   per document. They do not assume that every employee of a company
+   belongs to every one of its projects.
+4. For a scheduled commitment the directory shows the earliest open
+   follow-up. Otherwise it shows the proposed next step, if present.
+   Unlink the document in Records to remove it from that project only.
+
+In the terminal press Ctrl-P for *Contacts*, *Pipeline*, *Follow-ups*
+or *Project directory*. In the browser choose Projects, select a scope
+and expand *Contacts and opportunities*. Use *Linked records* on a
+document to change membership. Edit the review in the desktop or CLI.
+
+** Reviewing a job search
+
+[[file:desktop/share/relationship.png]]
+
+Start with separate topics for listings, speculative approaches and
+research resources. Check existing names, websites and email addresses
+before adding cards. Link several roles to one employer, not one card
+per role. Use the same person ID when a recruiter introduces two roles.
+
+On a card or opportunity choose *Review details*. Record the source,
+review date, relevance and proposed next step. Put the actual job URL
+in the note as a web link. When reviewing again, change the date to
+the date of the new check. Search by any review field with Ctrl-K.
+An opportunity also has an evidence field separate from its workflow
+stage:
+
+| Evidence          | Meaning                                              |
+| Not assessed      | No review classification, including older entries.   |
+| Lead              | Possible fit, no specific opening established.        |
+| Listing to verify | An advert was reported. Check status and eligibility. |
+| Confirmed         | You checked it. A source and review date are required. |
+| Closed            | No longer available or under consideration.          |
+
+Hypomnema does not verify vacancies online. A review never logs contact,
+sends a message or schedules an appointment. Keep speculative interest
+out of the correspondence log. Use *Log contact* for actual exchanges.
+Closing an opportunity does not cancel existing commitments.
+
+The shell example uses fictional data. Replace the IDs with the IDs
+printed locally. The review command replaces all five fields. Use an
+empty string for unused fields, including evidence for directory cards.
+Use the desktop rather than a shell command for private details.
+
+#+begin_src sh
+hypo facility "North quay"
+hypo resource "Survey bulletin"
+hypo opportunity "Field coordinator" "" "Research"
+hypo relate 5 facility 1
+hypo crm-review 5 listing 2027-01-12 "Survey bulletin" "Fieldwork" "Check closing date"
+hypo crm 5
+hypo record-link 14 document 5
+hypo crm-project 14
+hypo log-contact 5 "Received the role description"
+hypo show 5
+#+end_src
+
+=hypo crm= shows the current relationships, review and open actions.
+=hypo show= shows the note body. =hypo search :pipeline=,
+=hypo search :contacts= and =hypo search :follow-ups= work as saved
+searches. Keep sensitive job searches in a separate encrypted notebook
+if you routinely export or present your main notebook.
 
 ** Opportunities and follow-ups
 

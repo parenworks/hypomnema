@@ -72,8 +72,13 @@
   hypo opportunity NAME [CONTACT] [STAGE] [TYPE] [VALUE]
   hypo contact NAME [EMAIL] [PHONE] [ORG_ID]
   hypo organisation NAME [EMAIL] [PHONE]
-  hypo contacts                  List people and organisations with their IDs
-  hypo relate ID person|organisation TARGET_ID|-   Link or clear a directory entry
+  hypo facility NAME [EMAIL] [PHONE] [ORG_ID]
+  hypo resource NAME [EMAIL] [PHONE] [ORG_ID]
+  hypo contacts                  List directory entries with their IDs
+  hypo relate ID person|organisation|facility TARGET_ID|-
+  hypo crm ID | crm-project PROJECT_OR_PROGRAMME_ID
+  hypo crm-review ID EVIDENCE DATE SOURCE RELEVANCE NEXT   Use empty strings to clear
+  hypo log-contact ID TEXT       Record correspondence without sending it
   hypo follow-up ID ACTION DATE [HH:MM] [MINUTES]
   hypo pipeline | follow-ups     Opportunities or outstanding actions, earliest first
   hypo history ID                See previous revisions
@@ -164,6 +169,30 @@ HYPO_KEY_FILE opens an encrypted book. HYPO_BACKUP_KEY_FILE selects an archive k
                     (cond ((string< date day) "Overdue") ((equal date day) "Today") (t "Upcoming"))
                     (safe-text (title action)))
             (write-line "  No open follow-up"))))))
+
+(defun display-crm (book key project-p)
+  (multiple-value-bind (notes rows) (library-snapshot book)
+    (let* ((index (hypomnema::record-index notes)) (actions (follow-ups notes))
+           (entries (if project-p (project-directory key rows notes)
+                        (list (or (find key notes :key #'id) (error "Unknown entry."))))))
+      (dolist (note entries)
+        (unless (crm-entry-p note) (error "Choose a directory entry or opportunity."))
+        (format t "#~D  ~A  ~A~%" (id note) (or (contact-kind note) "opportunity") (safe-text (title note)))
+        (flet ((field (label value)
+                 (when value (format t "  ~A: ~A~%" label (safe-text value)))))
+          (dolist (name hypomnema::*directory-links*)
+            (let ((target (gethash (property note name) index)))
+              (when target (field (subseq name 4) (work-label target)))))
+          (dolist (name '("crm/email" "crm/phone" "stage" "type" "value"))
+            (field name (property note name)))
+          (unless (property note "crm/person") (field "contact" (property note "contact")))
+          (dolist (name hypomnema::*review-fields*) (field (subseq name 4) (property note name)))
+          (unless project-p
+            (dolist (p (crm-projects note rows)) (field (record-kind p) (work-label p)))
+            (dolist (other (related-records note notes)) (field "Linked" (work-label other))))
+          (dolist (action actions)
+            (when (equal (property action "follow-up") (princ-to-string (id note)))
+              (field (follow-up-day action) (work-label action)))))))))
 
 (defun display-source (note &key outline)
   (display-row note)
@@ -352,6 +381,8 @@ HYPO_KEY_FILE opens an encrypted book. HYPO_BACKUP_KEY_FILE selects an archive k
           ((cmd "agenda" 0) (display-list (agenda book)))
           ((cmd "pipeline" 0) (display-pipeline (documents book) nil))
           ((cmd "contacts" 0) (display-contacts (documents book)))
+          ((or (cmd "crm" 1) (cmd "crm-project" 1))
+           (display-crm book (number-arg a) (equal op "crm-project")))
           ((cmd "follow-ups" 0) (display-pipeline (documents book) t))
           ((or (cmd "month" 0 1) (cmd "week" 0 1))
            (mapc (lambda (line) (write-line (safe-text line)))
@@ -393,11 +424,13 @@ HYPO_KEY_FILE opens an encrypted book. HYPO_BACKUP_KEY_FILE selects an archive k
            (display-row
             (cond
               ((cmd "capture" 1) (create-note book a))
-              ((or (cmd "contact" 1 4) (cmd "organisation" 1 3))
-               (save-contact book nil a (if (equal op "contact") "person" "organisation")
+              ((or (cmd "contact" 1 4) (cmd "organisation" 1 3) (cmd "facility" 1 4) (cmd "resource" 1 4))
+               (save-contact book nil a (if (equal op "contact") "person" op)
                              :email (or b "") :phone (or c "")
                              :organisation (and (fifth args) (number-arg (fifth args)))))
               ((cmd "relate" 3) (set-relationship book (note) b (unless (equal c "-") (number-arg c))))
+              ((cmd "crm-review" 6) (apply #'review-entry book (note) (cddr args)))
+              ((cmd "log-contact" 2) (log-contact book (note) b))
               ((cmd "opportunity" 1 5)
                (save-opportunity book nil a :contact (or b "") :stage (or c "")
                                  :type (or (fifth args) "") :value (or (sixth args) "")))

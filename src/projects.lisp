@@ -17,6 +17,24 @@
 (defun work-label (row)
   (format nil "~A #~D" (title row) (id row)))
 
+(defun crm-projects (note rows)
+  (loop for row in (work-scopes rows)
+        when (find (id note) (record-links row "document") :key #'second) collect row))
+
+(defun project-directory (scope rows notes)
+  "Include direct programme links and member projects, never infer an employer's commitments."
+  (let ((seen (make-hash-table)) (scopes (work-scopes rows)))
+    (unless (find scope scopes :key #'id) (error "Choose a project or programme ID."))
+    (dolist (row scopes)
+      (when (or (= (id row) scope)
+                (and (equal "project" (record-kind row))
+                     (find scope (record-links row "programme") :key #'second)))
+        (dolist (link (record-links row "document"))
+          (setf (gethash (second link) seen) t))))
+    (sort (loop for note in notes when (and (gethash (id note) seen) (crm-entry-p note))
+                  collect note)
+          #'string-lessp :key #'title)))
+
 (defun work-plan (rows &optional scope (day (today)))
   "Resolve all links before filtering. One row per item, even in a shared programme."
   (let ((index (make-hash-table)))

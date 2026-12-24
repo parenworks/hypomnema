@@ -113,6 +113,10 @@ main {position:relative}
 :root[data-theme=light] .threads {filter:brightness(.8) invert(1) hue-rotate(180deg) saturate(1.55);mix-blend-mode:multiply}
 .metadata {display:flex;align-items:center;gap:6px 15px;color:var(--muted);font:400 .79rem/1.5 var(--mono);flex-wrap:wrap;margin-top:14px}
 .metadata span+span {border-left:1px solid var(--stroke);padding-left:15px}
+.metadata span,.project-directory button {overflow-wrap:anywhere;min-width:0}
+.project-directory summary {cursor:pointer;color:var(--green);padding-block:8px}
+.project-directory button {display:flex;flex-wrap:wrap;text-align:start;gap:12px;width:100%;border-bottom:1px solid var(--edge)}
+.project-directory small {color:var(--muted)}
 .schedule-link,.plain {color:var(--green);padding:3px 0;min-width:0}
 .schedule-link {grid-column:1/-1;margin-top:13px;justify-self:start;font-size:.95rem}
 .schedule-link svg {width:17px}
