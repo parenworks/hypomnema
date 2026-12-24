@@ -1,4 +1,5 @@
 #include <QClipboard>
+#include <QAccessible>
 #include <QDesktopServices>
 #include <QDir>
 #include <QFile>
@@ -533,8 +534,8 @@ private:
         Backend backend(db);
         backend.setWorkspaceFile(preferences);
 
-        QQmlApplicationEngine engine;
         QStringList warnings;
+        QQmlApplicationEngine engine;
         connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) {
             for (const auto &error : errors)
                 warnings << error.toString();
@@ -732,6 +733,143 @@ private slots:
             backend.browse("pipeline", "sam", 0);
             QTRY_COMPARE(backend.state()["query"].toString(), "sam");
             QCOMPARE(backend.state()["notes"].toList().size(), 1);
+        }, {}, db);
+    }
+
+    void trustedExtensions() {
+        QTemporaryDir dir;
+        const auto file = dir.filePath("tools.lisp");
+        const auto prior = qgetenv("HYPO_EXTENSIONS");
+        auto restore = qScopeGuard([prior] {
+            if (prior.isNull()) qunsetenv("HYPO_EXTENSIONS");
+            else qputenv("HYPO_EXTENSIONS", prior);
+        });
+        const QByteArray tools = R"((in-package #:hypomnema.extensions)
+(define-command collect "Collect sample" (book note)
+  (declare (ignore note))
+  (create-note book "First")
+  (create-note book "Second"))
+(define-sidebar-view second-only "Selected" (notes)
+  (remove-if-not (lambda (n) (equal "Second" (title n))) notes))
+)";
+        QVERIFY(write(file, tools));
+        qputenv("HYPO_EXTENSIONS", file.toUtf8());
+        withWindow([&](QQuickWindow *window, Backend &backend, const QString &) {
+            auto invoke = [&](const QString &text) {
+                QTRY_VERIFY(!backend.busy());
+                QTest::keyClick(window, Qt::Key_P, Qt::ControlModifier | Qt::ShiftModifier);
+                auto *picker = window->findChild<QObject *>("picker");
+                QTRY_VERIFY(picker->property("opened").toBool());
+                for (const auto ch : text) QTest::keyClick(window, ch.toLatin1());
+                QTest::keyClick(window, Qt::Key_Return);
+                QTRY_VERIFY(!picker->property("visible").toBool() && !backend.busy());
+            };
+            invoke("collect sample");
+            QTRY_COMPARE(backend.state()["library"].toList().size(), 2);
+            QCOMPARE(backend.state()["note"].toMap()["title"].toString(), "Second");
+            backend.browse("view/second-only", "");
+            QTRY_COMPARE(backend.state()["notes"].toList().size(), 1);
+            QCOMPARE(backend.state()["note"].toMap()["title"].toString(), "Second");
+            QVERIFY(write(file, tools + tools));
+            invoke("reload lisp");
+            QVERIFY(!backend.error().isEmpty());
+            QCOMPARE(backend.state()["commands"].toList().size(), 1);
+            QVERIFY(write(file, QByteArray(tools).replace("Collect sample", "Collect again")));
+            invoke("reload lisp");
+            QCOMPARE(backend.state()["commands"].toList().value(0).toMap()["title"].toString(), "Collect again");
+        });
+    }
+
+    void personalPlanner() {
+        QTemporaryDir dir;
+        const auto db = dir.filePath("planning.log");
+        const auto today = QDate::currentDate();
+        const auto stamp = today.toString(Qt::ISODate);
+        const auto next = today.addDays(1).toString(Qt::ISODate);
+        const auto ctrlAlt = Qt::ControlModifier | Qt::AltModifier;
+        QString doc, block;
+        withWindow([&](QQuickWindow *window, Backend &backend, const QString &) {
+            backend.command("create", {{"title", "Supplies"}, {"source", "- [ ] Coffee"}});
+            QTRY_VERIFY(!backend.busy());
+            auto note = [&] { return backend.state()["note"].toMap(); };
+            doc = note()["id"].toString();
+            block = note()["blocks"].toList().value(0).toMap()["id"].toString();
+            QVERIFY(!block.isEmpty());
+            auto find = [&](const QString &name) { return item(window->contentItem(), name); };
+            auto click = [&](const QString &name) {
+                for (const auto *key : {"appointment", "taskForm", "occurrenceForm", "dayPlan"}) {
+                    auto *popup = window->findChild<QObject *>(key);
+                    QTRY_VERIFY(!popup->property("visible").toBool() || popup->property("opened").toBool());
+                }
+                QTRY_VERIFY2(!backend.busy() && find(name) && find(name)->isEnabled() && find(name)->isVisible(), qPrintable(name));
+                auto *button = find(name);
+                QSignalSpy pressed(button, SIGNAL(clicked()));
+                QTest::mouseClick(window, Qt::LeftButton, {}, button->mapToScene(button->boundingRect().center()).toPoint());
+                QVERIFY2(!pressed.isEmpty(), qPrintable(name));
+            };
+            auto set = [&](const QString &name, const QString &text) {
+                QTRY_VERIFY(find(name));
+                find(name)->setProperty("text", text);
+            };
+            QTRY_VERIFY(find("checkbox:" + block));
+            auto *checkbox = find("checkbox:" + block);
+            auto *accessible = QAccessible::queryAccessibleInterface(checkbox);
+            QVERIFY(accessible);
+            QCOMPARE(accessible->role(), QAccessible::CheckBox);
+            QCOMPARE(accessible->text(QAccessible::Name), "Coffee");
+            QTest::mouseClick(window, Qt::RightButton, {}, checkbox->mapToScene(checkbox->boundingRect().center()).toPoint());
+            QTRY_VERIFY(window->findChild<QObject *>("passageMenu")->property("opened").toBool());
+            click("planItem");
+            set("taskDate", next);
+            click("taskSave");
+            QTRY_COMPARE(note()["blocks"].toList().value(0).toMap()["date"].toString(), next);
+            QTRY_VERIFY(!window->findChild<QObject *>("taskForm")->property("visible").toBool());
+            QTest::keyClick(window, Qt::Key_T, ctrlAlt);
+            QTRY_VERIFY(find("dateTask:" + block));
+            click("task:" + doc);
+            QTRY_COMPARE(note()["done"].toInt(), 1);
+            QTest::keyClick(window, Qt::Key_Escape);
+            QTRY_VERIFY(!window->findChild<QObject *>("dayPlan")->property("visible").toBool());
+            QTest::keyClick(window, Qt::Key_S, ctrlAlt);
+            set("eventTime", "00:00");
+            set("eventLead", "0");
+            find("eventRepeat")->setProperty("currentIndex", 2);
+            set("eventUntil", today.addDays(14).toString(Qt::ISODate));
+            click("saveEvent");
+            QTRY_COMPARE(note()["appointment"].toMap()["repeat"].toString(), "weekly");
+            QTRY_VERIFY(!window->findChild<QObject *>("appointment")->property("visible").toBool());
+            QCOMPARE(note()["source"].toString(), "- [X] Coffee");
+            QTest::keyClick(window, Qt::Key_T, ctrlAlt);
+            click("snooze:" + doc);
+            QTRY_VERIFY(!backend.busy() && !find("alert:" + doc));
+            QVERIFY(find("today:" + doc));
+            QTest::keyClick(window, Qt::Key_Escape);
+            QTRY_VERIFY(!window->findChild<QObject *>("dayPlan")->property("visible").toBool());
+            QTest::keyClick(window, Qt::Key_S, ctrlAlt);
+            click("editOccurrence");
+            set("moveDate", next);
+            set("moveTime", "13:45");
+            click("moveDateSave");
+            QTRY_COMPARE(note()["appointment"].toMap()["occurrence"].toString(), next);
+            QTRY_VERIFY(!window->findChild<QObject *>("appointment")->property("visible").toBool());
+            QCOMPARE(note()["appointment"].toMap()["time"].toString(), "13:45");
+            QTest::keyClick(window, Qt::Key_S, ctrlAlt);
+            click("editOccurrence");
+            click("restore:" + stamp);
+            QTRY_COMPARE(note()["appointment"].toMap()["occurrence"].toString(), stamp);
+            QTRY_VERIFY(!window->findChild<QObject *>("appointment")->property("visible").toBool());
+            QTest::keyClick(window, Qt::Key_S, ctrlAlt);
+            click("editOccurrence");
+            click("skipDate");
+            QTRY_COMPARE(note()["appointment"].toMap()["occurrence"].toString(), today.addDays(7).toString(Qt::ISODate));
+        }, {}, db);
+        if (QTest::currentTestFailed()) return;
+        withWindow([&](QQuickWindow *, Backend &backend, const QString &) {
+            const auto note = backend.state()["note"].toMap();
+            QCOMPARE(note["id"].toString(), doc);
+            QCOMPARE(note["appointment"].toMap()["date"].toString(), stamp);
+            QCOMPARE(note["appointment"].toMap()["exceptions"].toList().size(), 1);
+            QCOMPARE(note["blocks"].toList().value(0).toMap()["date"].toString(), next);
         }, {}, db);
     }
 

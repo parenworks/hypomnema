@@ -25,10 +25,11 @@ int main(int argc, char *argv[]) {
             return 0;
         }
         if (!std::strcmp(argv[1], "--help")) {
-            std::puts("hypomnema [--capture | FILE.org]   Open the notebook, capture a note or review a file.");
+            std::puts("hypomnema [--today | --capture | FILE.org]   Plan today, capture a note or review a file.");
             return 0;
         }
-        if (argc != 2 || (std::strcmp(argv[1], "--capture") && !QString::fromLocal8Bit(argv[1]).endsWith(".org", Qt::CaseInsensitive)))
+        if (argc != 2 || (std::strcmp(argv[1], "--capture") && std::strcmp(argv[1], "--today")
+                          && !QString::fromLocal8Bit(argv[1]).endsWith(".org", Qt::CaseInsensitive)))
             return 1;
     }
     QGuiApplication app(argc, argv);
@@ -53,7 +54,8 @@ int main(int argc, char *argv[]) {
     Theme theme;
     Backend backend;
     const bool capture = argc == 2 && !std::strcmp(argv[1], "--capture");
-    if (argc == 2 && !capture) backend.setImportFile(QString::fromLocal8Bit(argv[1]));
+    const bool today = argc == 2 && !std::strcmp(argv[1], "--today");
+    if (argc == 2 && !capture && !today) backend.setImportFile(QString::fromLocal8Bit(argv[1]));
     app.setQuitOnLastWindowClosed(false);
     QObject::connect(&app, &QGuiApplication::lastWindowClosed, &backend, &Backend::shutdown);
     // Closing was already confirmed, or the offscreen harness finished.
@@ -70,6 +72,7 @@ int main(int argc, char *argv[]) {
     const auto writing = qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT") ? QVariantMap{} : Writing::load(prefs);
     QVariantMap initial = writing;
     initial["capture"] = capture;
+    initial["startToday"] = today;
     if (remember) {
         backend.setWorkspaceFile(prefs.fileName());
         initial["width"] = qBound(740, prefs.value("width", 1360).toInt(), 8192);

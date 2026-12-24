@@ -78,9 +78,11 @@ function formatSelection(mark) {
 function updateSchedule(editor) {
   const preview = editor.querySelector(".alarm-preview");
   if (!preview) return;
-  const {date, time, lead, repeat, deadline, title, calendar, colour, duration} = editor.elements;
+  const {date, time, lead, repeat, until, deadline, title, calendar, colour, duration} = editor.elements;
   date.required = Boolean(title || time.value || lead.value || repeat.value || deadline.value);
   deadline.min = date.value || "1900-01-01";
+  until.min = deadline.min;
+  until.setCustomValidity(until.value && !repeat.value ? "Choose a repeat interval or clear the last date." : "");
   const start = Date.parse(`${date.value}T${time.value || "09:00"}Z`);
   const finish = new Date(start + duration.valueAsNumber * 60000);
   const end = editor.querySelector(".end-preview");

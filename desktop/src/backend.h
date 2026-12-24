@@ -20,6 +20,7 @@ class Backend : public QObject {
 
 public:
     explicit Backend(const QString &database = {});
+    ~Backend() override;
     QVariantMap state() const { return m_state; }
     bool busy() const { return !m_pending.isEmpty(); }
     bool refreshing() const { return m_pending == "refresh"; }

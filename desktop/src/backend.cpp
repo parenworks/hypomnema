@@ -103,6 +103,16 @@ Backend::Backend(const QString &database) {
     refresh();
 }
 
+Backend::~Backend() {
+    // A failed window startup can bypass shutdown. Do not let process signals
+    // access members that have already been destroyed during unwinding.
+    m_process.disconnect(this);
+    if (m_process.state() != QProcess::NotRunning) {
+        m_process.closeWriteChannel();
+        m_process.waitForFinished(3000);
+    }
+}
+
 void Backend::shutdown() {
     m_stopping = true;
     m_reload.stop();
@@ -240,6 +250,8 @@ void Backend::receive() {
             const auto document = data.value("preview").toObject().toVariantMap();
             if (op == "split-preview") emit splitPreviewReady(document);
             else emit previewReady(document);
+        } else if (op == "reload-extensions" && data.contains("error")) {
+            m_error = tr("Could not reload extensions. Check your Lisp file.");
         } else if (data.value("error") == "stale") {
             if (op == "split-save") m_splitConflict = true;
             else if (op == "save") m_conflict = true;

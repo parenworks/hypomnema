@@ -120,6 +120,31 @@ Floating finish times use wall-clock arithmetic. Reminder lead times
 count back from the local start, or 09:00 for an all-day entry. The
 Common Lisp planner still validates every save.
 
+Each series has one document and at most one occurrence per day.
+=until= is inclusive. An =except/DATE= property on an original date
+contains a skip marker or a replacement date and optional clock. The
+calendar resolves these before sorting, lane assignment, completion
+or reminder calculation. Timed moves reuse the series duration.
+Deadlines are separate from the recurrence limit. =EXDATE= and
+=RDATE= convey the resulting set to iCalendar consumers. A private
+=X-HYPO-MOVE= pairing retains the mapping for editable round trips.
+CalDAV REPORT and file import use the same parser and UID checks.
+
+An individual task date is a property of its containing document,
+keyed by stable block ID. The plan visits current checkboxes only.
+Calendar cards reference the parent revision and block; completion
+edits the original checkbox. There is no copied task document. The
+CLI and Qt consume =day-plan= rows with a group, document, local date
+and optional checklist item. The desktop also uses these rows to
+count distinct documents in Today.
+
+Alert delivery and acknowledgement are separate. The notifier records
+success in the private delivery journal. The document records a snooze
+or acknowledgement keyed by occurrence date and original alarm time.
+A snooze gets a new delivery time. An acknowledgement changes neither
+the schedule nor the completion flag. The test service harness runs
+real D-Bus clients on an isolated session with fixture providers.
+
 The split editor retains its own ID, base revision, line endings and
 conflict flag. Split saves update the Lisp cache and return only the
 saved detail. They cannot replace the main draft's base revision. Each
@@ -192,7 +217,13 @@ the cited note. No graph index is persisted.
 
 An explicitly named Lisp extension file registers commands and sidebar
 views at backend startup. The desktop sends a registered name, not a
-form to evaluate. Extensions are trusted code, not a security boundary.
+form to evaluate. The macros and CLOS subclasses share =invoke= result
+checks. Views receive a copy of the list and may only return members
+of the supplied snapshot. After a command the adapter reloads the
+snapshot, since a command may change multiple documents. Reload builds
+a temporary registry before replacing the old one. This isolates
+registrations, not arbitrary Lisp side effects. Extensions are trusted
+code, not a security boundary.
 
 Migration reads a bounded directory snapshot. Its review code covers
 the source kind, relative names and original bytes. Deterministic IDs

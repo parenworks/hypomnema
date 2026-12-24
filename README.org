@@ -33,6 +33,23 @@ reminder before you save, including dates on either side of midnight.
 
 [[file:desktop/share/week.png]]
 
+Press Ctrl-Alt-S on a saved note to schedule it. Give a weekly lesson
+a last date, skip one lesson or move it without shifting the series.
+Right-click a checkbox to plan that item independently of its note.
+
+* Plan today
+
+Press Ctrl-Alt-T or run =hypo desktop --today=. Review outstanding
+reminders, overdue commitments, today's timetable, deadlines in the
+next week and open tasks. Acknowledge a reminder without completing
+the appointment. Click a task to go directly to its source line.
+
+[[file:desktop/share/today.png]]
+
+The same day plan is available as =hypo today=. The
+[[file:GUIDE.org][guide]] covers calendar interchange, optional notification
+delivery and trusted Lisp commands and sidebar views.
+
 * Keep track of opportunities
 
 Open Pipeline with Ctrl-Alt-P. Create an opportunity with Ctrl-Shift-N,
@@ -153,7 +170,8 @@ to try the browser client. Keep that address private.
 
 For the native app, install CMake, a C++17 compiler, Qt 6 with Quick,
 Quick Controls, QML, DBus, Network and Test, the Qt SVG, WebP and
-Wayland plugins, and =rsvg-convert=. Keep the checkout in place.
+Wayland plugins, =rsvg-convert=, =dbus-run-session= and =notify-send=.
+Keep the checkout in place. Desktop service tests run on a private bus.
 
 #+begin_src sh
 mkdir -p "$HOME/.local/bin"
@@ -193,6 +211,9 @@ environment rather than variables from this shell.
 | Alt-N                    | Toggle Network inside the graph           |
 | Ctrl-Alt-W               | Save and open named workspaces            |
 | Ctrl-Alt-C               | Open the calendar                         |
+| Ctrl-Alt-T               | Plan today                                |
+| Ctrl-Alt-S               | Schedule the current note                 |
+| Ctrl-Alt-R in a series   | Change a single occurrence                |
 | Ctrl-Alt-P               | Open Pipeline                             |
 | Ctrl-Alt-A               | Open Contacts                             |
 | Ctrl-Alt-I               | Create a contact                          |

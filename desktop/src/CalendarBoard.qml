@@ -50,7 +50,15 @@ Popup {
         if (filterName !== null) fields.filter = filterName
         adapter.command("calendar", fields)
     }
-    function edit(row): void { form.edit(row) }
+    readonly property bool editing: form.visible || task.visible || occurrence.visible
+    function edit(row): void {
+        if (row.block) task.edit(row)
+        else form.edit(row)
+    }
+    function scheduleNote(note): void {
+        form.edit(note.appointment || {id: note.id, revision: note.revision, title: note.title,
+                                      date: board.adapter.state.today, unscheduled: true})
+    }
     function dragEntry(row, point): void {
         moving = row
         ghost.x = point.x - 12
@@ -109,11 +117,11 @@ Popup {
         if (d.getFullYear() >= 1900 && d.getFullYear() <= 9999) { current = d; load() }
     }
     onOpened: load()
-    Shortcut { sequence: "Ctrl+W"; enabled: board.visible && !form.visible
+    Shortcut { sequence: "Ctrl+W"; enabled: board.visible && !board.editing
         onActivated: { board.weekly = !board.weekly; board.load() } }
-    Shortcut { sequence: "Ctrl+Alt+N"; enabled: board.visible && !form.visible
+    Shortcut { sequence: "Ctrl+Alt+N"; enabled: board.visible && !board.editing
         onActivated: form.edit({date: board.stamp}) }
-    Shortcut { sequence: "Ctrl+Alt+V"; enabled: board.visible && !form.visible && board.calendars.length > 0
+    Shortcut { sequence: "Ctrl+Alt+V"; enabled: board.visible && !board.editing && board.calendars.length > 0
         onActivated: board.selectCalendar(board.filters[(board.filterIndex + 1) % board.filters.length].name) }
     Connections {
         target: board.adapter
@@ -131,7 +139,13 @@ Popup {
                 board.current = new Date(board.moveDate + "T12:00:00")
                 board.moveDate = ""
             }
-            if (op === "occurrence") form.close()
+            if (op === "exception") {
+                if (occurrence.target) board.current = new Date(occurrence.target + "T12:00:00")
+                occurrence.close()
+                form.close()
+            }
+            if (op === "occurrence" || op === "unschedule") form.close()
+            if (op === "task" || op === "check") task.close()
             if (board.visible) Qt.callLater(board.load)
         }
     }
@@ -285,6 +299,102 @@ Popup {
         color: board.host.ink; placeholderTextColor: board.host.muted; padding: 9
         background: Rectangle { color: board.host.paper; radius: 5; border.color: parent.activeFocus ? board.host.mint : board.host.edge }
     }
+    component SmallForm: Popup {
+        parent: board.host.contentItem
+        anchors.centerIn: Overlay.overlay; modal: true; focus: true; width: 520; padding: 18
+        Overlay.modal: Rectangle { color: "#aa020812" }
+        background: Rectangle { color: board.host.panel; radius: board.host.rounding; border.color: board.host.edge }
+    }
+    SmallForm {
+        id: task
+        objectName: "taskForm"
+        property var row: ({})
+        function edit(data): void {
+            row = data
+            taskDate.text = data.date || board.adapter.state.today
+            open()
+        }
+        function submit(op: string, day: string): void {
+            board.adapter.command(op, {id: row.id, revision: row.revision, block: row.block, date: day})
+        }
+        onOpened: taskDate.forceActiveFocus()
+        contentItem: ColumnLayout {
+            LayoutMirroring.enabled: board.host.rtl; LayoutMirroring.childrenInherit: true
+            spacing: 12
+            LabelText { text: qsTr("Schedule task"); font.pixelSize: 20 }
+            LabelText { Layout.fillWidth: true; text: task.row.title || "" }
+            Input { id: taskDate; objectName: "taskDate"; placeholderText: "YYYY-MM-DD"; Accessible.name: qsTr("Date") }
+            LabelText { Layout.fillWidth: true; visible: !!text; color: board.host.gold; text: board.adapter.error }
+            RowLayout {
+                enabled: !board.adapter.busy
+                ButtonItem { text: qsTr("Cancel"); onClicked: task.close() }
+                ButtonItem { text: qsTr("Clear date"); visible: !!task.row.date; onClicked: task.submit("task", "") }
+                Item { Layout.fillWidth: true }
+                ButtonItem { text: task.row.done ? qsTr("Reopen") : qsTr("Done"); objectName: "taskDone"
+                    onClicked: task.submit("check", "") }
+                ButtonItem { text: qsTr("Save"); objectName: "taskSave"; ink: board.host.mint; fill: board.host.chosen
+                    enabled: !board.adapter.schedulePreview(taskDate.text, "", "", "", "").invalid
+                    onClicked: task.submit("task", taskDate.text) }
+            }
+        }
+    }
+    SmallForm {
+        id: occurrence
+        objectName: "occurrenceForm"
+        property string target: ""
+        readonly property var row: form.original
+        function start(): void {
+            newDay.text = row.occurrence
+            newTime.text = row.time
+            target = ""
+            open()
+        }
+        function submit(action: string, original: string): void {
+            target = action === "restore" ? original : action === "move" ? newDay.text : ""
+            const data = {id: row.id, revision: row.revision, original: original, action: action}
+            if (action === "move") { data.date = newDay.text; data.time = newTime.text }
+            board.adapter.command("exception", data)
+        }
+        contentItem: ColumnLayout {
+            LayoutMirroring.enabled: board.host.rtl; LayoutMirroring.childrenInherit: true
+            spacing: 10
+            LabelText { text: qsTr("This occurrence") + "   " + (occurrence.row.occurrence || ""); font.pixelSize: 19 }
+            LabelText { Layout.fillWidth: true; text: occurrence.row.title || ""; color: board.host.muted }
+            RowLayout {
+                Input { id: newDay; objectName: "moveDate"; placeholderText: "YYYY-MM-DD"; Accessible.name: qsTr("Date") }
+                Input { id: newTime; objectName: "moveTime"; visible: !!occurrence.row.time
+                    placeholderText: "HH:MM"; Accessible.name: qsTr("Time") }
+            }
+            LabelText { Layout.fillWidth: true; visible: !!text; color: board.host.gold; wrapMode: Text.Wrap
+                text: board.adapter.error ? qsTr("Check the series dates, conflicts and revision.") : "" }
+            RowLayout {
+                enabled: !board.adapter.busy
+                ButtonItem { text: qsTr("Cancel"); onClicked: occurrence.close() }
+                Item { Layout.fillWidth: true }
+                ButtonItem { text: qsTr("Skip"); objectName: "skipDate"; ink: board.host.gold
+                    enabled: !occurrence.row.done && !occurrence.row.due
+                    onClicked: occurrence.submit("skip", occurrence.row.originalDate) }
+                ButtonItem { text: qsTr("Move"); objectName: "moveDateSave"; ink: board.host.mint; fill: board.host.chosen
+                    enabled: !occurrence.row.done && !occurrence.row.due && (!newTime.visible || !!newTime.text)
+                        && (newDay.text !== occurrence.row.occurrence || newTime.text !== occurrence.row.time)
+                        && !board.adapter.schedulePreview(newDay.text, newTime.text, "", "", "").invalid
+                    onClicked: occurrence.submit("move", occurrence.row.originalDate) }
+            }
+            ListView {
+                Layout.fillWidth: true; Layout.preferredHeight: Math.min(144, count * 36)
+                visible: count > 0; clip: true; model: occurrence.row.exceptions || []
+                ScrollBar.vertical: ScrollBar {}
+                delegate: RowLayout {
+                    required property var modelData
+                    width: ListView.view.width; height: 36
+                    LabelText { Layout.fillWidth: true; text: modelData[0] + "   /   " + (modelData[1] === "-" ? qsTr("Skipped") : modelData[1]) }
+                    ButtonItem { text: qsTr("Restore"); enabled: !board.adapter.busy
+                        objectName: "restore:" + parent.modelData[0]
+                        onClicked: occurrence.submit("restore", parent.modelData[0]) }
+                }
+            }
+        }
+    }
     Popup {
         id: form
         // An action opened from Follow-ups has no visible calendar parent.
@@ -295,6 +405,8 @@ Popup {
         readonly property string effectiveColour: existing?.colour || colour
         readonly property var preview: board.adapter.schedulePreview(date.text, time.text, duration.text, lead.text, deadline.text)
         readonly property string problem: {
+            if (repeat.currentIndex && until.text && board.adapter.schedulePreview(date.text, "", "", "", until.text).invalid)
+                return qsTr("Check the last date of the series.")
             switch (preview.invalid) {
             case "date": return qsTr("Enter a valid date from 1900 onwards.")
             case "time": return qsTr("Use a 24-hour time such as 09:15.")
@@ -312,7 +424,8 @@ Popup {
             original = row
             name.text = row.title || ""
             date.text = row.date
-            time.text = row.time || ""
+            time.text = row.seriesTime || row.time || ""
+            until.text = row.until || ""
             duration.text = row.duration || ""
             lead.text = row.lead || ""
             deadline.text = row.deadline || ""
@@ -322,31 +435,44 @@ Popup {
             open()
         }
         onOpened: name.forceActiveFocus()
+        Shortcut { sequence: "Ctrl+Alt+R"; enabled: form.opened && !!form.original.repeat && done.enabled && !occurrence.visible
+            onActivated: occurrence.start() }
         contentItem: ColumnLayout {
             LayoutMirroring.enabled: board.host.rtl; LayoutMirroring.childrenInherit: true
             spacing: board.host.height < 560 ? 4 : 8
-            LabelText { font.pixelSize: 21; text: form.original.repeat ? qsTr("Edit series")
-                : form.original.id ? qsTr("Edit event") : qsTr("New event") }
-            Input { id: name; objectName: "eventTitle"; placeholderText: qsTr("Title") }
+            RowLayout {
+                LabelText { Layout.fillWidth: true; font.pixelSize: 20; text: form.original.repeat ? qsTr("Edit series")
+                    : form.original.unscheduled ? qsTr("Schedule note") : form.original.id ? qsTr("Edit event") : qsTr("New event") }
+                ButtonItem { text: qsTr("This occurrence"); objectName: "editOccurrence"; ink: board.host.mint
+                    visible: !!form.original.repeat; enabled: done.enabled; onClicked: occurrence.start() }
+            }
+            Input { id: name; objectName: "eventTitle"; placeholderText: qsTr("Title"); Accessible.name: qsTr("Title") }
             GridLayout {
                 columns: 2; rowSpacing: board.host.height < 560 ? 2 : 5; columnSpacing: 12
                 LabelText { text: qsTr("Date") }
                 LabelText { text: qsTr("Time") }
-                Input { id: date; objectName: "eventDate"; placeholderText: "YYYY-MM-DD" }
-                Input { id: time; objectName: "eventTime"; placeholderText: "HH:MM" }
+                Input { id: date; objectName: "eventDate"; placeholderText: "YYYY-MM-DD"; Accessible.name: qsTr("Date") }
+                Input { id: time; objectName: "eventTime"; placeholderText: "HH:MM"; Accessible.name: qsTr("Time") }
                 LabelText { text: qsTr("Duration (minutes)") }
                 LabelText { text: qsTr("Reminder (minutes before)") }
-                Input { id: duration; objectName: "eventDuration"; placeholderText: qsTr("No end time") }
-                Input { id: lead; objectName: "eventLead"; placeholderText: qsTr("No reminder") }
+                Input { id: duration; objectName: "eventDuration"; placeholderText: qsTr("No end time"); Accessible.name: qsTr("Duration (minutes)") }
+                Input { id: lead; objectName: "eventLead"; placeholderText: qsTr("No reminder"); Accessible.name: qsTr("Reminder (minutes before)") }
+            }
+            GridLayout {
+                Layout.fillWidth: true; columns: 3; rowSpacing: 2; columnSpacing: 12
                 LabelText { text: qsTr("Deadline") }
                 LabelText { text: qsTr("Repeat") }
-                Input { id: deadline; objectName: "eventDeadline"; placeholderText: "YYYY-MM-DD" }
-                ComboBox { id: repeat; Layout.fillWidth: true; Layout.preferredWidth: 180
+                LabelText { text: qsTr("Repeat through") }
+                Input { id: deadline; objectName: "eventDeadline"; placeholderText: "YYYY-MM-DD"; Accessible.name: qsTr("Deadline") }
+                ComboBox { id: repeat; objectName: "eventRepeat"; Layout.fillWidth: true; Layout.preferredWidth: 160
+                    Accessible.name: qsTr("Repeat")
                     readonly property var values: ["", "daily", "weekly", "monthly", "yearly"]
                     model: [qsTr("Once"), qsTr("Daily"), qsTr("Weekly"), qsTr("Monthly"), qsTr("Yearly")] }
+                Input { id: until; objectName: "eventUntil"; placeholderText: "YYYY-MM-DD"; Accessible.name: qsTr("Repeat through")
+                    enabled: repeat.currentIndex > 0; opacity: enabled ? 1 : 0.45 }
             }
             RowLayout {
-                Input { id: calendar; objectName: "eventCalendar"; placeholderText: qsTr("Calendar") }
+                Input { id: calendar; objectName: "eventCalendar"; placeholderText: qsTr("Calendar"); Accessible.name: qsTr("Calendar") }
                 Repeater {
                     model: Object.keys(board.colours)
                     Basic.AbstractButton {
@@ -374,14 +500,18 @@ Popup {
             }
             RowLayout {
                 ButtonItem { text: qsTr("Cancel"); onClicked: form.close() }
+                ButtonItem { text: qsTr("Clear date"); visible: done.visible; enabled: done.enabled
+                    onClicked: board.adapter.command("unschedule", {id: form.original.id, revision: form.original.revision}) }
                 Item { Layout.fillWidth: true }
                 ButtonItem {
+                    id: done
                     objectName: "toggleOccurrence"
-                    visible: !!form.original.id
+                    visible: !!form.original.id && !form.original.unscheduled
                     text: (form.original.done ? qsTr("Reopen") : qsTr("Done")) + "  " + (form.original.occurrence || "")
                     ink: board.host.mint
                     enabled: !board.adapter.busy && name.text === form.original.title && date.text === form.original.date
-                        && time.text === form.original.time && duration.text === form.original.duration
+                        && time.text === form.original.seriesTime && duration.text === form.original.duration
+                        && until.text === form.original.until
                         && lead.text === form.original.lead && deadline.text === form.original.deadline
                         && repeat.values[repeat.currentIndex] === form.original.repeat
                         && calendar.text === form.original.calendar && form.colour === form.original.colour
@@ -393,7 +523,8 @@ Popup {
                     enabled: !board.adapter.busy && !!name.text.trim() && !form.problem
                     onClicked: board.adapter.command("event", {id: form.original.id || 0, revision: form.original.revision || 0,
                         title: name.text, date: date.text, time: time.text, duration: duration.text, lead: lead.text,
-                        deadline: deadline.text, repeat: repeat.values[repeat.currentIndex], calendar: calendar.text.trim(), colour: form.effectiveColour}) }
+                        deadline: deadline.text, repeat: repeat.values[repeat.currentIndex], until: repeat.currentIndex ? until.text : "",
+                        calendar: calendar.text.trim(), colour: form.effectiveColour}) }
             }
         }
     }

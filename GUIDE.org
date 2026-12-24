@@ -204,6 +204,8 @@ For example:
 The date is required. Time, repeat interval, a separate deadline prefixed
 with =!= and a reminder lead in minutes prefixed with a tilde are optional.
 Intervals: daily, weekly, monthly or yearly. Missing month days are skipped.
+Add =until= followed by an equals sign and the last date for a finite
+series. A deadline is a separate commitment, not a recurrence limit.
 The Agenda lists series starts; the day, week and
 month views expand occurrences. Dates and appointments use local wall time.
 Date-only reminders use 09:00 and separate deadlines use 23:59.
@@ -212,6 +214,10 @@ Date-only reminders use 09:00 and separate deadlines use 23:59.
 hypo week
 hypo month 2027-01-12
 hypo schedule 2 '2027-01-12 09:30 weekly ~15'
+hypo schedule 2 2027-01-12 09:30 weekly until=2027-06-30 '~15'
+hypo skip 2 2027-01-19
+hypo reschedule 2 2027-01-26 2027-01-27 14:30
+hypo reset-date 2 2027-01-19
 hypo reminders
 hypo ics > agenda.ics
 hypo import-ics other.ics
@@ -225,9 +231,15 @@ to the server. Imports skip existing UIDs; they are not a two-way sync.
 Supported iCalendar data: VEVENT date or floating local start/end at minute
 precision, summary, description, simple frequency rules and minute alarms.
 Timed appointments use =DTEND= for duration. Hypomnema preserves calendar
-names and colours in =X-HYPO-CALENDAR= and =X-HYPO-COLOUR=. UTC, TZID,
-exception dates, complex rules and the separate =DURATION= property are
-not supported.
+names and colours in =X-HYPO-CALENDAR= and =X-HYPO-COLOUR=. An optional
+=UNTIL= follows =FREQ=. Use a date for all-day events or the start clock
+or 23:59:59 on the final date for floating appointments. =EXDATE= must
+match an original occurrence. A move exports an exclusion and =RDATE=,
+paired by =X-HYPO-MOVE= so that Restore can recover the original date.
+Unpaired additional dates, UTC, TZID, detached recurrence IDs, complex
+rules and separate =DURATION= values are not supported. Individual task
+dates, completed flags and reminder responses are notebook data, not
+events in the exported calendar.
 Other metadata such as attendees and location isn't imported. Keep originals.
 The calendar export includes scheduled notes' bodies and is plain text.
 
@@ -377,6 +389,9 @@ use in the terminal. Do not put key material in the desktop entry.
 | Alt-N                | Toggle Network inside the graph               |
 | Ctrl-Alt-W           | Save or open a named workspace while reading  |
 | Ctrl-Alt-C           | Open Calendar                                 |
+| Ctrl-Alt-S           | Schedule the selected note                    |
+| Ctrl-Alt-T           | Open the personal day plan                   |
+| Ctrl-Alt-R           | Edit one occurrence in an open series         |
 | Ctrl-Alt-V           | Cycle filters in Calendar                     |
 | Ctrl-Alt-N           | Create an event in Calendar                   |
 | Ctrl-Alt-P           | Open Pipeline                                 |
@@ -436,7 +451,43 @@ stops unexpectedly, reopen the same notebook to recover the most recent
 checkpoint as a copy. Open another window for each additional stranded
 draft. Saving or explicitly discarding clears only that pane's draft.
 
-Today and Agenda list events. Calendar provides month and week views.
+** Today
+
+Choose Today, press Ctrl-Alt-T or use the launcher's Plan today action.
+The terminal equivalents are =hypo desktop --today= and =hypo today=
+for a text list. Agenda lists scheduled notes by series start.
+
+[[file:desktop/share/today.png]]
+
+The plan omits empty sections. It shows unacknowledged alerts first,
+then overdue commitments, today's open appointments, deadlines in the
+next seven days and unchecked tasks. A recurring backlog shows the
+oldest outstanding occurrence, not a row for every missed date. Open
+tasks include the coming week and undated work. Later tasks wait until
+they enter that window. A dated task follows its note's calendar.
+
+Click a title or use Up, Down and Return to open the original document.
+For a task, this also reveals the source line. *Done* checks the original
+box or finishes just the dated occurrence. Use the calendar icon beside
+a task to assign a date. Escape closes the plan.
+
+*Snooze 15 min* postpones one alert. *Acknowledge* dismisses it without
+changing the task or appointment. Today refreshes while open. Desktop
+delivery by the optional timer and acknowledgement are distinct: seeing
+a notification does not dismiss the row. The same event can appear once
+as an alert and once on the timetable. On the CLI supply the occurrence
+date, not the day on which the reminder sounded:
+
+#+begin_src sh
+hypo snooze 2 2027-01-12 30
+hypo ack 2 2027-01-12
+#+end_src
+
+These are alternatives for an alert that is currently due. After
+snoozing, wait until it becomes due again to acknowledge it. A snooze
+can be 1 to 1440 minutes and cannot extend past 48 hours after the
+initial alert. An unanswered alert ages out after 24 hours from its
+last due time. The optional timer is not enabled by installing the app.
 
 ** Quick capture and files
 
@@ -526,6 +577,52 @@ instead marks only the occurrence you opened. Click the struck-through
 card and choose *Reopen* to undo that completion. Save or cancel any
 pending edits before changing completion. Check the result from another
 client with =hypo week 2030-04-01=, using the week you changed.
+
+*** Repeat through a date
+
+Choose Weekly, enter the first date under Date and optionally enter
+the last date under *Repeat through*. The last date is inclusive. Leave
+it blank for an open series. Save before changing one occurrence.
+
+1. Click a card, then choose *This occurrence* or press Ctrl-Alt-R.
+2. Choose *Skip* to omit just that day. To move it, change the date
+   or time here and choose *Move*. The original start of the series,
+   its duration, calendar and reminder lead stay unchanged.
+3. Open any card in the series and use *Restore* on a listed exception
+   to reinstate that date. If no card remains, select the note in
+   Agenda and press Ctrl-Alt-S. CLI changes use the original date as
+   the key even after moving an occurrence. Complete it on the new date.
+
+A series has one occurrence per day. Choose an unused date within the
+series, not another original date or its separate deadline. A daily
+series can change time on the same day. Keep all-day entries all day.
+Reopen completed dates before moving or skipping them. Restore conflicting
+exceptions before changing the start, frequency, time type or end date.
+Changing Repeat to Once removes the exceptions from the current schedule.
+
+*** Schedule an existing note or checkbox
+
+While reading, press Ctrl-Alt-S or choose *Schedule note* from the
+command palette. This edits the original note. It opens today's
+occurrence when present, otherwise the earliest unfinished occurrence
+or the original start. *Clear date* removes the schedule, not the note.
+
+Right-click a checklist line and choose *Schedule task*. A date here
+places that checkbox in the all-day row without changing its parent
+note's own schedule. Click the date in the reader or the calendar card
+to change it, clear it or mark it done. The date belongs to the block
+ID, not its position. Removing the block removes it from the plan.
+The browser displays the date alongside the original checkbox.
+
+#+begin_src sh
+hypo show 2
+hypo task 2 1 2027-01-12
+hypo week 2027-01-12
+hypo task 2 1 -
+#+end_src
+
+Here =1= is the current line number reported by =show=. Check the
+number again after moving a line.
 
 ** People and organisations
 
@@ -973,6 +1070,8 @@ Here is a complete extension file:
 #+begin_src sh
 export HYPO_EXTENSIONS="$HOME/hypo-tools.lisp"
 hypo commands
+hypo views
+hypo view papers
 hypo run new-question
 hypo desktop
 #+end_src
@@ -982,8 +1081,32 @@ passed with the notebook. Return one saved document to display it.
 A sidebar view receives a list of current CLOS documents and returns
 a list drawn from it. Keep views fast and free of writes. A failing
 view displays no results. Use unique names across both definitions.
-Extensions load once per desktop backend. Restart to reload, or unset
-=HYPO_EXTENSIONS= before launching to disable them.
+Extensions load in each desktop backend. After editing the same file,
+choose *Reload Lisp extensions* in the command palette. A load error
+keeps the previous registrations. This does not roll back methods,
+file writes or other effects of evaluating Lisp. Restart with
+=HYPO_EXTENSIONS= unset to disable extensions. If a startup file is
+broken, launch without it while you correct the error.
+
+For a reusable CLOS view, add this to the trusted file:
+
+#+begin_src lisp
+(defclass open-lists (sidebar-view) ())
+
+(defmethod select-documents ((view open-lists) notes)
+  (remove-if-not (lambda (note)
+                   (multiple-value-bind (done total) (progress note)
+                     (< done total)))
+                 notes))
+
+(register-extension
+  (make-instance 'open-lists :identifier "unfinished" :label "Unfinished lists"))
+#+end_src
+
+Try =hypo view unfinished=. Similarly, subclass =command= and specialise
+=execute= on the command, book and selected note. The same checks apply
+as for the macros. Use =schedule-item= with an actual checkbox and a
+date or =nil=. Use =day-plan= on a snapshot for the grouped planner rows.
 
 * Moving from Obsidian or Notion
 

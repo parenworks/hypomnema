@@ -15,6 +15,7 @@
            #:in-topic-p #:set-topic #:topic-fields
            #:library-filter #:targets #:reference #:from-template #:save-search #:saved-searches
            #:set-plan #:plan-text #:occurs-p #:day-events #:shift-day #:weekday #:calendar-lines
+           #:change-occurrence #:exceptions #:schedule-item #:item-day #:day-plan #:respond-to-reminder
            #:save-opportunity #:opportunity-p #:pipeline #:add-follow-up #:follow-ups #:follow-up-day
            #:save-contact #:contacts #:contact-kind #:related-records #:set-relationship
            #:export-calendar #:import-calendar #:reminders #:plan-summary

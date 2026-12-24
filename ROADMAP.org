@@ -1,8 +1,9 @@
 #+title: Hypomnema / Delivery order
 
-The current priority is to finish the writing, navigation, planning,
-desktop and extension work in Phase 4 and make migration reliable in
-Phase 5. Later phases describe a direction, not features available today.
+Phase 4 has a local implementation and automated regression baseline.
+Manual acceptance remains separate, particularly for live providers
+and assistive technology. Phase 5 migration reliability is next.
+Later phases describe a direction, not features available today.
 The notebook should remain useful without any project or business modules.
 
 * Current roadmap
@@ -21,17 +22,20 @@ The notebook should remain useful without any project or business modules.
    live updates with a per-run private link. Still to come: remote access
    with identity-based authorization, mobile device testing and browser
    draft recovery. No automatic remote access to personal notes.
-4. Native desktop foundation: Qt Quick presentation, private Common Lisp
-   process, launcher, library, search, reader, checklists, source editor
-   and revision conflict recovery. First local build available.
+4. Native desktop. Implemented locally:
+   - 4A: Qt Quick presentation, private Common Lisp process, launcher,
+     library, search, reader, checklists, source editor and revision
+     conflict recovery.
    - 4B: Source, Rich text and Outline share a draft. Source and Rich
      text retain selections and support find and replace. Heading levels,
      nested emphasis, notebook links, editable checklists, writing statistics,
      folding, preview, subtree moves and crash recovery work. The desktop
      remembers typography, focus aids and the preferred starting editor.
      Lists continue and indent. The reader and preview present horizontal
-     rules, quotations and labelled source blocks. Further work: input
-     methods, accessibility testing and more complex Org markup.
+     rules, quotations and labelled source blocks. Automated checks cover
+     input composition and accessible checkbox names and roles. Use
+     Source for complex Org markup. Verify physical input methods and
+     assistive technology separately.
    - 4C: topic pages, tabs, visit history, contextual backlinks, command
      palette, revision timeline and a graph with title and topic filters
      through three hops. A draggable network, unlinked mentions, block
@@ -44,14 +48,20 @@ The notebook should remain useful without any project or business modules.
      using the keyboard or pointer and drag unfinished one-off events.
      Filter Month and Week by calendar or show unassigned events.
      Preview the finish and first reminder while editing an appointment.
-     Next: recurrence exceptions, end dates, task scheduling and a
-     Today view for appointments, tasks and deadlines.
-     These workflows must work in a notebook with no business records.
+     Schedule existing notes and individual checkboxes. End a series,
+     move, skip or restore an occurrence. Today combines alerts, overdue
+     work, appointments, upcoming deadlines and open tasks. Snooze or
+     acknowledge an alert independently. Calendar interchange supports
+     finite recurrences and exclusions. CalDAV remains read-only.
+     None of these workflows requires a business record.
    - 4E: quick capture, launcher actions, Org file handling, portal
-     selection, window size and appearance. Test live portal and
-     notification providers separately. Global bindings are user choices.
+     selection, window size and appearance. Plan today opens directly
+     from the launcher. Portal and notification clients pass private
+     D-Bus tests. Test live providers separately. Global bindings are
+     user choices.
    - 4F: trusted Common Lisp commands and sidebar views via an explicit
-     extension file. No automatic discovery or sandbox.
+     extension file. CLOS subclasses, palette reload and CLI view
+     execution are available. No automatic discovery or sandbox.
 5. Migration. Reviewed Obsidian vault and Notion Markdown and CSV imports
    into an empty notebook. Originals remain attachments. Broader Markdown
    coverage, database relations and merging batches are future work.

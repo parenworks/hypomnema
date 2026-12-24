@@ -176,12 +176,13 @@
                :data-on-click "/act" :data-param-op "toggle" :data-param-arg (id block)
                :data-param-id (id note) :data-param-rev (revision note)
         (:span (when done (:raw (icon :check)))))
-       (:div :class "task-label" (:raw (inline-html block)))))))
+       (:div :class "task-label" (:raw (inline-html block))
+        (when (item-day note block) (:small (format nil "   /   ~A" (item-day note block)))))))))
 
 (defun schedule-label (note)
   (let ((lead (property note "reminder")))
-    (format nil "~A~@[ at ~A~]~@[ / ~A~]~@[ / due ~A~]~@[ / ~A~]~@[ / ~A~]"
-            (scheduled note) (hypomnema::event-range note) (property note "repeat") (property note "deadline")
+    (format nil "~A~@[ at ~A~]~@[ / ~A~]~@[ through ~A~]~@[ / due ~A~]~@[ / ~A~]~@[ / ~A~]"
+            (scheduled note) (hypomnema::event-range note) (property note "repeat") (property note "until") (property note "deadline")
             (when lead (reminder-label lead)) (property note "calendar"))))
 
 (defun note-heading (note)
@@ -328,6 +329,8 @@
           (dolist (choice '("" "daily" "weekly" "monthly" "yearly"))
             (:option :value choice :selected (equal choice (value "repeat"))
               (if (equal choice "") "Never" (string-capitalize choice))))))
+        (:label "Repeat through (optional)"
+         (:input :name "until" :type "date" :min "1900-01-01" :max "9999-12-31" :value (value "until")))
         (:label "Deadline (optional)"
          (:input :name "deadline" :type "date" :min "1900-01-01" :max "9999-12-31"
                  :value (value "deadline"))))

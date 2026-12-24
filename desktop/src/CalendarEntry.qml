@@ -12,7 +12,7 @@ Rectangle {
     readonly property string clock: entry.due ? qsTr("Deadline") : timed ? entry.range : entry.time
     readonly property string summary: [entry.occurrence, clock, entry.title, entry.calendar,
         entry.done ? qsTr("Done") : ""].filter(Boolean).join("  ")
-    objectName: "event:" + entry.id
+    objectName: entry.block ? "task:" + entry.block : "event:" + entry.id
     radius: 5; clip: true
     opacity: entry.done ? 0.62 : 1
     color: Qt.tint(host.panel, Qt.alpha(accent, pointer.containsMouse ? 0.35 : host.light ? 0.27 : 0.16))
@@ -71,7 +71,7 @@ Rectangle {
             if (!pressed) return
             if (!dragged && Math.hypot(mouse.x - start.x, mouse.y - start.y) < 8) return
             dragged = true
-            if (card.entry.done || card.entry.repeat || card.entry.due) return
+            if (card.entry.block || card.entry.done || card.entry.repeat || card.entry.due) return
             card.planner.dragEntry(card.entry, mapToItem(card.planner.contentItem, mouse.x, mouse.y))
         }
         onReleased: {

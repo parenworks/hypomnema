@@ -19,6 +19,7 @@
   hypo outline ID                List headings
   hypo append ID TEXT|-          Append source
   hypo check ID ITEM             Add a checkbox
+  hypo task ID LINE DATE|-       Schedule one checkbox or clear its date
   hypo toggle ID LINE            Check or uncheck a numbered line
   hypo edit ID LINE TEXT         Replace one line
   hypo rename ID TITLE           Rename without breaking links
@@ -33,6 +34,7 @@
   hypo leave ID TOPIC            Remove membership, keeping the document
   hypo journal [DATE]            Open or create a daily entry
   hypo commands                  List explicitly loaded Lisp commands
+  hypo views | view NAME         List or open a trusted sidebar view
   hypo run COMMAND [ID]          Run a Lisp command with an optional note
   hypo migrate KIND DIR [REVIEW] Preview obsidian or notion, or apply to an empty book
   hypo collection ID PATH        Set nested notebook e.g. Work/Lisp
@@ -42,14 +44,17 @@
   hypo orphans                   Notes with no incoming references
   hypo save-search NAME QUERY    Save a search or #tag or @path
   hypo saved NAME                Run a saved search
-  hypo schedule ID DATE [HH:MM] [weekly] [!YYYY-MM-DD] [~MINUTES]
+  hypo schedule ID DATE [HH:MM] [weekly] [until=DATE] [!YYYY-MM-DD] [~MINUTES]
+  hypo skip ID ORIGINAL_DATE | reset-date ID ORIGINAL_DATE
+  hypo reschedule ID ORIGINAL_DATE NEW_DATE [HH:MM]
   hypo week|month [DATE]         Calendar and scheduled occurrences
   hypo done ID [DATE]            Complete or reopen just this occurrence
   hypo ics                        Write iCalendar to stdout
   hypo import-ics FILE [apply]    Preview first; apply skips known UIDs
   hypo caldav URL [apply]         Read-only HTTPS calendar import
   hypo reminders [notify]         Preview or send due desktop alerts
-  hypo agenda | today            List scheduled notes
+  hypo snooze ID DATE MINUTES | ack ID DATE
+  hypo agenda | today            Scheduled notes or personal day plan
   hypo opportunity NAME [CONTACT] [STAGE] [TYPE] [VALUE]
   hypo contact NAME [EMAIL] [PHONE] [ORG_ID]
   hypo organisation NAME [EMAIL] [PHONE]
@@ -141,7 +146,7 @@ HYPO_KEY_FILE opens an encrypted book. HYPO_BACKUP_KEY_FILE selects an archive k
           (format t "#~D  ~A~{  /  ~A~}~%" (id parent) (safe-text (title parent))
                   (mapcar #'safe-text (remove nil (hypomnema::opportunity-fields parent index)))))
         (if action
-            (format t "  #~D  ~A~@[ ~A~]  ~A  ~A~%" (id action) date (property action "time")
+            (format t "  #~D  ~A~@[ ~A~]  ~A  ~A~%" (id action) date (hypomnema::event-time action date)
                     (cond ((string< date day) "Overdue") ((equal date day) "Today") (t "Upcoming"))
                     (safe-text (title action)))
             (write-line "  No open follow-up"))))))
@@ -193,11 +198,14 @@ HYPO_KEY_FILE opens an encrypted book. HYPO_BACKUP_KEY_FILE selects an archive k
           ((cmd "desktop-stdio" 0) (hypomnema.desktop:serve book))
           ((cmd "migrate" 2 3)
            (hypomnema::migrate book a b c (lambda (line) (write-line (safe-text line)))))
-          ((cmd "commands" 0)
+          ((or (cmd "commands" 0) (cmd "views" 0))
            (hypomnema.extensions:load-extensions)
-           (dolist (entry (hypomnema.extensions:commands))
+           (dolist (entry (if (equal op "views") (hypomnema.extensions:views) (hypomnema.extensions:commands)))
              (format t "~A  ~A~%" (safe-text (hypomnema.extensions:identifier entry))
                      (safe-text (hypomnema.extensions:label entry)))))
+          ((cmd "view" 1)
+           (hypomnema.extensions:load-extensions)
+           (display-list (hypomnema.extensions:invoke (hypomnema.extensions:find-view a) (documents book))))
           ((cmd "run" 1 2)
            (hypomnema.extensions:load-extensions)
            (display-row (hypomnema.extensions:invoke (hypomnema.extensions:find-command a)
@@ -237,10 +245,12 @@ HYPO_KEY_FILE opens an encrypted book. HYPO_BACKUP_KEY_FILE selects an archive k
            (dolist (text (reminders book :notify (and a #'notify-reminder)))
              (unless a (write-line (safe-text text)))))
           ((cmd "today" 0)
-           (let* ((day (today)) (notes (agenda book :day day)))
-             (if notes (dolist (item notes)
-                         (format t "#~D  ~A~%" (id item) (safe-text (plan-summary item day))))
-                 (write-line "Nothing scheduled for today."))))
+           (let ((plan (day-plan (documents book))))
+             (unless plan (write-line "Nothing scheduled for today."))
+             (loop for (group doc date item) in plan
+                   do (format t "~A  #~D  ~A  ~A~%" group (id doc) (or date "")
+                              (safe-text (if item (format nil "~A / ~A" (title doc) (source item))
+                                             (plan-summary doc date)))))))
           ((cmd "history" 1) (display-list (history book (number-arg a))))
           ((cmd "backlinks" 1) (display-list (backlinks book (note))))
           ((cmd "topics" 0 1)
@@ -278,6 +288,13 @@ HYPO_KEY_FILE opens an encrypted book. HYPO_BACKUP_KEY_FILE selects an archive k
               ((cmd "detach" 2) (update-properties book (note) (list (concatenate 'string "attachment/" b) nil)))
               ((cmd "journal" 0 1) (daily-note book (or a (today))))
               ((cmd "done" 1 2) (hypomnema::toggle-occurrence book (note) (or b (today))))
+              ((cmd "task" 3)
+               (let ((doc (note))) (schedule-item book doc (line doc) (unless (equal c "-") c))))
+              ((cmd "ack" 2) (respond-to-reminder book (note) b nil))
+              ((cmd "snooze" 3) (respond-to-reminder book (note) b (number-arg c)))
+              ((cmd "skip" 2) (hypomnema::change-occurrence book (note) b :skip))
+              ((cmd "reset-date" 2) (hypomnema::change-occurrence book (note) b :reset))
+              ((cmd "reschedule" 3 4) (hypomnema::change-occurrence book (note) b :move c (fifth args)))
               ((cmd "from" 2) (from-template book (note) b))
               ((or (cmd "tags" 2) (cmd "collection" 2))
                (update-properties book (note) (list op (unless (equal "-" b) b))))
@@ -289,7 +306,7 @@ HYPO_KEY_FILE opens an encrypted book. HYPO_BACKUP_KEY_FILE selects an archive k
               ((cmd "append" 2) (append-text book (note) (input b)))
               ((cmd "check" 2) (add-item book (note) b))
               ((cmd "rename" 2) (rename-note book (note) b))
-              ((cmd "schedule" 2 6)
+              ((cmd "schedule" 2 7)
                (set-plan book (note) (if (equal b "-") "" (format nil "~{~A~^ ~}" (cddr args)))))
               ((and (cmd "link" 2 3) (or c (find #\: b)))
                (append-text book (note) (web-reference b c)))

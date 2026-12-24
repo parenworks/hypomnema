@@ -146,13 +146,14 @@ def check_browser(driver, link, cli):
         click(".new-event")
         wait('q(".fields [name=title]")')
         js('q("[name=title]").value="Planning call";q("[name=date]").value="2030-01-20";'
-           'q("[name=time]").value="00:15";q("[name=repeat]").value="weekly"')
+           'q("[name=time]").value="00:15";q("[name=repeat]").value="weekly";q("[name=until]").value="2030-01-27"')
         click("[data-minutes='30']")
         wait('q(".alarm-preview").innerText.includes("2030-01-19 at 23:45")')
         js('q(".editor").requestSubmit()')
         wait('q(".schedule-link")?.innerText.includes("Reminder 30 min before")')
         row, = cli("agenda").splitlines()
-        assert "2030-01-20 00:15 weekly ~30  Planning call" in row
+        assert "2030-01-20 00:15 weekly until=2030-01-27 ~30  Planning call" in row
+        assert "Planning call" not in cli("week", "2030-02-03")
         assert len(cli("history", row.split()[0][1:]).splitlines()) == 1
         assert js('return q(".directory-title h1").innerText') == "Agenda"
         click("[data-param-arg=Calendar]")
@@ -229,6 +230,13 @@ def check_browser(driver, link, cli):
         click("[data-param-arg=week]")
         wait('q(".week-grid .repeats")?.innerText.includes("00:15")')
         assert not js('return q(".week-grid .repeats").draggable')
+        series = row.split()[0][1:]
+        cli("reschedule", series, "2030-01-27", "2030-01-25", "11:45")
+        wait('q(".week-grid .repeats")?.innerText.includes("11:45")')
+        cli("skip", series, "2030-01-27")
+        wait('!q(".week-grid .repeats")')
+        cli("reset-date", series, "2030-01-27")
+        wait('q(".week-grid .repeats")?.innerText.includes("00:15")')
         click(".slot-add[data-param-arg='2030-01-24'][data-param-time='13:00']")
         wait('q("[name=date]")?.value==="2030-01-24" && q("[name=time]")?.value==="13:00"')
         click("[data-param-op=cancel]")

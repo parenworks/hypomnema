@@ -92,7 +92,8 @@
         (lead (field params "lead" 5)) (duration (field params "duration" 10))
         (name (string-trim '(#\Space #\Tab) (field params "calendar" 80)))
         (colour (field params "colour" 10)) (note (view-original view)))
-    (hypomnema::schedule-fields note (calendar-options view) day time repeat deadline lead duration name colour)))
+    (hypomnema::schedule-fields note (calendar-options view) day time repeat deadline lead duration name colour
+                                 (field params "until" 10))))
 
 (defun save-form (view book params)
   (let ((note (view-original view)))

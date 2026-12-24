@@ -98,18 +98,14 @@
 
 (defun follow-up-day (note)
   "Earliest outstanding occurrence. A subsequent calendar edit can add recurrence."
-  (when (and (property note "follow-up") (scheduled note))
-    (loop for day = (scheduled note) then (shift-day day 1)
-          while (= 10 (length day))
-          when (and (scheduled-on-p note day) (not (completed-on-p note day))) return day
-          unless (property note "repeat") return nil)))
+  (when (property note "follow-up") (first-open-day note)))
 
 (defun follow-ups (notes)
   ;; Compute the date once per action rather than during comparisons.
   (mapcar #'cdr
           (stable-sort
            (loop for note in notes for day = (follow-up-day note)
-                 when day collect (cons (concatenate 'string day (or (property note "time") "")) note))
+                 when day collect (cons (concatenate 'string day (event-time note day)) note))
            #'string< :key #'car)))
 
 (defun pipeline (notes &optional (actions (follow-ups notes)))

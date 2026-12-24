@@ -30,6 +30,12 @@ add_executable(hypomnema_tests tests/hypomnema_tests.cpp src/resources.qrc)
 target_link_libraries(hypomnema_tests PRIVATE hypomnema_core Qt6::Test)
 add_test(NAME hypomnema_tests COMMAND hypomnema_tests)
 set_tests_properties(hypomnema_tests PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
+find_program(DBUS_SESSION dbus-run-session REQUIRED)
+find_program(NOTIFY_SEND notify-send REQUIRED)
+add_executable(hypomnema_services tests/services.cpp)
+target_link_libraries(hypomnema_services PRIVATE hypomnema_core Qt6::Test)
+add_test(NAME hypomnema_services COMMAND ${DBUS_SESSION} -- ${CMAKE_COMMAND} -E env
+    HYPO_PRIVATE_TEST_BUS=1 $<TARGET_FILE:hypomnema_services>)
 
 # `cmake --install build --prefix ~/.local` puts the app in the launcher
 # before it is packaged; a package installs the same files under /usr.

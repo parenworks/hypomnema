@@ -8,6 +8,7 @@ import QtQuick.Layouts
 ApplicationWindow {
     id: win
     property bool capture: false
+    property bool startToday: false
     property bool captureStarted: false
     width: capture ? 740 : 1360; height: capture ? 510 : 850
     minimumWidth: 740; minimumHeight: 480
@@ -160,6 +161,7 @@ ApplicationWindow {
     property int visit: -1
     property int travelling: -1
     readonly property bool navigating: reading && (available || backend.refreshing) && !splitDraft.typing && !graph.visible &&
+        !dayPlan.visible && !board.editing &&
         !picker.visible && !help.visible && !board.visible && !pipelineForm.visible && !preferences.visible && !splitDraft.confirming && !layouts.visible
     readonly property bool layoutReady: reading && available && !backend.splitEditing && !capture && hasNote
     function rememberVisit(): void {
@@ -203,6 +205,7 @@ ApplicationWindow {
     readonly property var commands: [
         {title: qsTr("Import Org"), invoke: () => backend.chooseOrg(false)},
         {title: qsTr("Calendar"), invoke: () => board.open()},
+        {title: qsTr("Today"), invoke: () => dayPlan.open()},
         {title: qsTr("New note"), invoke: () => begin(true)},
         {title: qsTr("Pipeline"), invoke: () => go("pipeline")},
         {title: qsTr("Contacts"), invoke: () => go("contacts")},
@@ -216,9 +219,12 @@ ApplicationWindow {
         {title: qsTr("Switch appearance"), invoke: () => appearance = light ? 2 : 1},
         {title: qsTr("Writing preferences"), invoke: () => preferences.open()},
         {title: qsTr("Shortcuts"), invoke: () => help.open()}
-    ].concat((backend.state.commands || []).map(c => ({title: c.title,
+    ].concat(backend.state.extensionsEnabled ? [{title: qsTr("Reload Lisp extensions"),
+        invoke: () => backend.command("reload-extensions", {})}] : [])
+      .concat((backend.state.commands || []).map(c => ({title: c.title,
         invoke: () => backend.command("extension", {name: c.key})}))).concat(hasNote ? [
         {title: qsTr("Export Org"), invoke: () => backend.chooseOrg(true)},
+        {title: qsTr("Schedule note"), invoke: () => board.scheduleNote(note)},
         {title: note.card ? (note.card.kind === "person" ? qsTr("Edit contact") : qsTr("Edit organisation"))
                           : note.opportunity ? qsTr("Edit opportunity") : qsTr("Track as opportunity"),
             invoke: () => pipelineForm.start(note.card?.kind || "opportunity", note)},
@@ -324,6 +330,10 @@ ApplicationWindow {
         }
         function onExported() { exported.open() }
         function onWorkspaceUpdated(op) {
+            if (win.startToday && win.reading) {
+                win.startToday = false
+                dayPlan.open()
+            }
             if (op === "opportunity" || op === "person" || op === "organisation") {
                 search.clear()
                 win.focused = false
@@ -470,13 +480,15 @@ ApplicationWindow {
     }
     onCompactChanged: showRail = !compact
     Shortcut { sequence: "Ctrl+Q"; onActivated: win.close() }
-    Shortcut { sequence: "Ctrl+W"; enabled: !board.visible; onActivated: win.close() }
-    Shortcut { sequence: "Ctrl+N"; enabled: win.reading; onActivated: win.begin(true) }
+    Shortcut { sequence: "Ctrl+W"; enabled: !board.visible && !board.editing; onActivated: dayPlan.visible ? dayPlan.close() : win.close() }
+    Shortcut { sequence: "Ctrl+N"; enabled: win.navigating; onActivated: win.begin(true) }
     Shortcut { sequence: "Ctrl+Shift+T"; enabled: win.reading; onActivated: win.pick("topic") }
     Shortcut { sequence: "Ctrl+T"; enabled: win.reading && win.hasNote; onActivated: win.pick("membership") }
-    Shortcut { sequence: "Ctrl+Shift+P"; enabled: win.reading; onActivated: win.pick("commands") }
-    Shortcut { sequence: "Ctrl+Alt+C"; enabled: win.reading; onActivated: board.open() }
+    Shortcut { sequence: "Ctrl+Shift+P"; enabled: win.navigating; onActivated: win.pick("commands") }
+    Shortcut { sequence: "Ctrl+Alt+C"; enabled: win.navigating; onActivated: board.open() }
     Shortcut { sequence: "Ctrl+Alt+P"; enabled: win.navigating; onActivated: { win.focused = false; win.go("pipeline") } }
+    Shortcut { sequence: "Ctrl+Alt+T"; enabled: win.navigating; onActivated: dayPlan.open() }
+    Shortcut { sequence: "Ctrl+Alt+S"; enabled: win.navigating && win.hasNote; onActivated: board.scheduleNote(win.note) }
     Shortcut { sequence: "Ctrl+Alt+A"; enabled: win.navigating; onActivated: { win.focused = false; win.go("contacts") } }
     Shortcut { sequence: "Ctrl+Alt+I"; enabled: win.navigating; onActivated: pipelineForm.start("person", null) }
     Shortcut { sequence: "Ctrl+Alt+O"; enabled: win.navigating; onActivated: pipelineForm.start("organisation", null) }
@@ -486,7 +498,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+Shift+F"; enabled: win.navigating; onActivated: { win.focused = false; win.go("follow-ups") } }
     Timer {
         interval: 30000; repeat: true; running: win.reading && !win.capture
-        onTriggered: if (win.available && backend.state.today !== Qt.formatDate(new Date(), "yyyy-MM-dd"))
+        onTriggered: if (win.available && (dayPlan.visible || backend.state.today !== Qt.formatDate(new Date(), "yyyy-MM-dd")))
             backend.refresh()
     }
     Shortcut { sequence: "Alt+Left"; enabled: win.navigating && win.visit > 0; onActivated: win.travel(-1) }
@@ -510,7 +522,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+Shift+O"; enabled: win.reading && win.hasNote; onActivated: win.pinTab() }
     Shortcut { sequence: "Ctrl+Tab"; enabled: win.reading && win.tabs.length > 0
         onActivated: win.openNote(win.tabs[(win.tabs.indexOf(win.note.id) + 1) % win.tabs.length]) }
-    Shortcut { sequence: "Ctrl+E"; enabled: win.reading; onActivated: win.begin(false) }
+    Shortcut { sequence: "Ctrl+E"; enabled: win.navigating; onActivated: win.begin(false) }
     Shortcut { sequence: "Ctrl+S"; enabled: (splitDraft.typing ? splitDraft.canSave : win.canSave)
         && !discard.visible && !linkDialog.visible && !preferences.visible && !splitDraft.confirming
         onActivated: splitDraft.typing ? splitDraft.save() : win.save() }
@@ -544,7 +556,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+?"; onActivated: help.open() }
     Shortcut {
         sequence: "Escape"
-        enabled: !help.visible && !discard.visible && !linkDialog.visible && !picker.visible && !pipelineForm.visible && !board.visible && !graph.visible && !headingMenu.visible && !preferences.visible && !splitDraft.confirming && !passage.visible && !layouts.visible
+        enabled: !dayPlan.visible && !board.editing && !help.visible && !discard.visible && !linkDialog.visible && !picker.visible && !pipelineForm.visible && !board.visible && !graph.visible && !headingMenu.visible && !preferences.visible && !splitDraft.confirming && !passage.visible && !layouts.visible
         onActivated: {
             if (splitDraft.typing) splitDraft.cancel(false)
             else if (finder.visible) finder.close()
@@ -662,7 +674,7 @@ ApplicationWindow {
                             width: parent.width; height: 43
                             hoverEnabled: true
                             Accessible.name: win.heading(nav.key)
-                            onClicked: nav.key === "calendar" ? board.open() : win.go(nav.key)
+                            onClicked: nav.key === "calendar" ? board.open() : nav.key === "today" ? dayPlan.open() : win.go(nav.key)
                             background: Rectangle {
                                 color: nav.active ? "#244650" : link.hovered ? "#182f40" : "transparent"
                                 radius: win.rounding
@@ -1061,6 +1073,10 @@ ApplicationWindow {
                             }
                             Basic.AbstractButton {
                                 visible: block.check; anchors.fill: parent; enabled: win.available && win.reading
+                                objectName: block.check ? "checkbox:" + block.modelData.id : ""
+                                Accessible.role: Accessible.CheckBox
+                                Accessible.checked: !!block.modelData.checked
+                                Accessible.onToggleAction: backend.action("check", block.modelData.id)
                                 Accessible.name: block.modelData.text
                                 onClicked: backend.action("check", block.modelData.id)
                             }
@@ -1090,6 +1106,11 @@ ApplicationWindow {
                                     color: block.modelData.checked ? win.mint : "transparent"
                                     border.color: block.modelData.checked ? win.mint : win.muted
                                     Glyph { anchors.centerIn: parent; name: "check"; visible: !!block.modelData.checked; ink: win.paper; size: 16 }
+                                }
+                                Tool {
+                                    visible: block.check && win.reading && !!block.modelData.date
+                                    text: block.modelData.date || ""; ink: win.mint; hint: qsTr("Schedule task")
+                                    onClicked: win.planItem(block.modelData)
                                 }
                                 Caption {
                                     id: blockText
@@ -1427,14 +1448,19 @@ ApplicationWindow {
             }
         }
     }
+    function planItem(row): void {
+        board.edit({id: note.id, revision: note.revision, block: row.id, title: row.text, date: row.date, done: row.checked})
+    }
     ToolTip { id: missingPassage; text: qsTr("Passage no longer present"); timeout: 3500; anchors.centerIn: Overlay.overlay }
     Popup {
         id: passage
         objectName: "passageMenu"
+        property var blockRow: ({})
         property string reference: ""
         property int sourceId: 0
         modal: true; focus: true; padding: 8
         function show(row, point): void {
+            blockRow = row
             sourceId = win.note.id
             const label = win.note.title.replace(/\[/g, "(").replace(/\]/g, ")")
             reference = "[[hypo:" + sourceId + "#" + row.id + "][" + label + "]]"
@@ -1450,9 +1476,12 @@ ApplicationWindow {
                 onClicked: { backend.copyReference(passage.reference); passage.close() } }
             Tool { text: qsTr("Annotate passage"); glyph: "edit"; objectName: "annotate"
                 onClicked: { passage.close(); win.startDraft(true, passage.reference) } }
+            Tool { text: qsTr("Schedule task"); glyph: "calendar"; visible: passage.blockRow.kind === "check"
+                objectName: "planItem"; onClicked: { passage.close(); win.planItem(passage.blockRow) } }
         }
     }
     CalendarBoard { id: board; host: win; adapter: backend }
+    DayPlan { id: dayPlan; host: win; adapter: backend; calendar: board }
     PipelineForm { id: pipelineForm; host: win; adapter: backend }
     Popup {
         id: graph
@@ -1822,6 +1851,7 @@ ApplicationWindow {
                 model: [["Ctrl+N", qsTr("New note")], ["Ctrl+K", backend.editing ? qsTr("Insert link") : qsTr("Search notes")], ["Ctrl+E", qsTr("Edit")],
                     ["Ctrl+Shift+P", qsTr("Command palette")], ["Ctrl+Alt+C", qsTr("Calendar")],
                     ["Ctrl+Alt+V", qsTr("Cycle calendar filters")], ["Ctrl+Alt+N", qsTr("New event")],
+                    ["Ctrl+Alt+S", qsTr("Schedule note")], ["Ctrl+Alt+T", qsTr("Today")],
                     ["Ctrl+Alt+P", qsTr("Pipeline")], ["Ctrl+Shift+N", qsTr("New opportunity")],
                     ["Ctrl+Alt+A", qsTr("Contacts")], ["Ctrl+Alt+I", qsTr("New contact")],
                     ["Ctrl+Alt+O", qsTr("New organisation")],

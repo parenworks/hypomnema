@@ -76,12 +76,17 @@ def exercise(root):
     (root / "reply.xml").write_text(
         '<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">'
         '<c:calendar-data>BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:example@cal\n'
-        'DTSTART:20300123T100000\nSUMMARY:Remote entry\nEND:VEVENT\nEND:VCALENDAR'
+        'DTSTART:20300123T100000\nSUMMARY:Remote entry\n'
+        'RRULE:FREQ=WEEKLY;UNTIL=20300206T100000\nEXDATE:20300130T100000\nEND:VEVENT\nEND:VCALENDAR'
         '</c:calendar-data></d:multistatus>')
     assert "Remote entry" in run("caldav", "https://example.invalid/")
     assert "Remote entry" not in run("list")
     run("caldav", "https://example.invalid/", "apply")
     assert "Remote entry" in run("list")
+    assert "Remote entry" not in run("week", "2030-01-30")
+    assert "Remote entry" in run("week", "2030-02-06")
+    assert "Remote entry" not in run("week", "2030-02-13")
+    assert not run("caldav", "https://example.invalid/").strip()
     data = root / "sample.bin"
     data.write_bytes(bytes(range(256)) * 3)
     run("attach", "1", data)
@@ -124,8 +129,20 @@ def exercise(root):
 (define-sidebar-view papers "Papers" (notes) (library-filter notes "#work"))''')
     assert "Related" not in run("commands")
     assert "related" in run("commands", HYPO_EXTENSIONS=str(ext))
+    assert "papers" in run("views", HYPO_EXTENSIONS=str(ext))
+    assert not run("views").strip()
+    run("views", HYPO_EXTENSIONS="tools.lisp", fail=True)
     run("run", "related", "1", HYPO_EXTENSIONS=str(ext))
     assert "Related" in run("backlinks", "1")
+    ext.write_text('''(in-package #:hypomnema.extensions)
+(defclass linked (sidebar-view) ())
+(defmethod select-documents ((v linked) notes)
+  (remove-if-not (lambda (n) (links n)) notes))
+(register-extension (make-instance 'linked :identifier "linked" :label "Links"))''')
+    assert "Related" in run("view", "linked", HYPO_EXTENSIONS=str(ext))
+    ext.write_text('''(in-package #:hypomnema.extensions)
+(define-sidebar-view invalid "Invalid" (notes) (declare (ignore notes)) (list 7))''')
+    run("view", "invalid", HYPO_EXTENSIONS=str(ext), fail=True)
     print("PASS: library, reminders, CalDAV fixture, NAS fallback, archive integrity, encrypted recovery, export")
 
 

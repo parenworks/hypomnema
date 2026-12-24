@@ -58,7 +58,7 @@
 
 (defun event-clock (note date)
   (if (hypomnema::scheduled-on-p note date)
-      (or (hypomnema::event-range note) "All day")
+      (or (hypomnema::event-range note date) "All day")
       "23:59"))
 
 (defun event-style (note date)
