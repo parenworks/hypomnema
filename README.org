@@ -40,6 +40,14 @@ The original notes and completed actions stay with the opportunity.
 
 [[file:desktop/share/pipeline.png]]
 
+Press Ctrl-Alt-A for Contacts. Create an organisation with Ctrl-Alt-O
+and a person with Ctrl-Alt-I. Choose either or both when editing an
+opportunity. Each record has its own notes, correspondence and follow-ups.
+Renaming a contact updates the name shown on every linked opportunity.
+Existing contact text is kept until you choose to change it.
+
+[[file:desktop/share/contacts.png]]
+
 * A place to write
 
 Start a draft in Source, Rich text or Outline. All three edit the same
@@ -183,6 +191,9 @@ environment rather than variables from this shell.
 | Ctrl-Alt-W               | Save and open named workspaces            |
 | Ctrl-Alt-C               | Open the calendar                         |
 | Ctrl-Alt-P               | Open Pipeline                             |
+| Ctrl-Alt-A               | Open Contacts                             |
+| Ctrl-Alt-I               | Create a contact                          |
+| Ctrl-Alt-O               | Create an organisation                    |
 | Ctrl-Shift-N             | Create an opportunity                     |
 | Ctrl-Alt-F               | Plan a follow-up for the selected note    |
 | Ctrl-Shift-F             | Show outstanding follow-ups               |

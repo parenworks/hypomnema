@@ -2,12 +2,13 @@
 
 (defparameter *sections*
   '(("All notes" :notes) ("Today" :sun) ("Calendar" :calendar) ("Agenda" :agenda)
-    ("Follow-ups" :event) ("Pipeline" :folder)
+    ("Follow-ups" :event) ("Pipeline" :folder) ("Contacts" :contacts)
     ("Checklists" :list) ("Favorites" :star) ("Journal" :journal)))
 
 (defun icon (name)
   (let ((path (ecase name
                 (:notes "M5 3h14v18H5z M8 3v18 M11 8h5 M11 12h4")
+                (:contacts "M15 8a3 3 0 1 1-6 0 3 3 0 1 1 6 0M5 20a7 7 0 0 1 14 0")
                 (:sun "M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1")
                 (:moon "M20.8 14A9 9 0 0 1 10 3.2 9 9 0 1 0 20.8 14Z")
                 (:calendar "M3 6h18v15H3zM3 10h18M7 3v5m10-5v5M7 14h2m3 0h2m-7 3h2")
@@ -85,7 +86,7 @@
       (format nil "Reminder ~A min before" lead)))
 
 (defun directory-html (view notes selected)
-  (let ((section (view-section view)))
+  (let ((section (view-section view)) (index (hypomnema::record-index (view-notes view))))
     (spinneret:with-html-string
       (:section :class "directory" :aria-label "Notes"
        (:header
@@ -107,7 +108,10 @@
                    :data-on-click "/act" :data-param-op "open" :data-param-arg (id note)
             (:strong (when (property note "pin") (:raw (icon :pin))) (title note))
             (when (opportunity-p note)
-              (:span (format nil "~{~A~^ / ~}" (remove nil (hypomnema::opportunity-fields note)))))
+              (:span (format nil "~{~A~^ / ~}" (remove nil (hypomnema::opportunity-fields note index)))))
+            (when (contact-kind note)
+              (:span (if (equal "person" (contact-kind note)) "Contact" "Organisation")
+                     (format nil "~@[ / ~A~]  #~D" (hypomnema::contact-name note index "organisation") (id note))))
             (when (property note "follow-up")
               (let ((parent (hypomnema::follow-up-parent note (view-notes view)))
                     (day (follow-up-day note)))
@@ -206,6 +210,28 @@
                     :data-param-id (id note) :data-param-rev (revision note)
              (:raw (icon :calendar)) (schedule-label note))))))))
 
+(defun crm-details (note all)
+  (let ((index (hypomnema::record-index all)))
+    (spinneret:with-html-string
+      (:div :class "metadata"
+       (loop for field in (hypomnema::opportunity-fields note index)
+             for label in '("Contact" "Stage" "Type" "Potential value" "Organisation")
+             when field do (:span (format nil "~A: ~A" label field)))
+       (when (contact-kind note)
+         (when (property note "crm/email") (:span (property note "crm/email")))
+         (when (property note "crm/phone") (:span (property note "crm/phone")))))
+      (:div :class "topic-links"
+       (dolist (record (append (loop for key in '("crm/person" "crm/organisation")
+                                     for target = (gethash (property note key) index)
+                                     when target collect target)
+                               (when (contact-kind note) (related-records note all))))
+         (:button :class "crm-link" :data-on-click "/act" :data-param-op "open" :data-param-arg (id record)
+           (:raw (icon (if (contact-kind record) :contacts :folder))) (title record) (format nil " #~D" (id record))))
+       (loop for action in (follow-ups all)
+             when (equal (princ-to-string (id note)) (property action "follow-up")) do
+               (:button :data-on-click "/act" :data-param-op "open" :data-param-arg (id action)
+                 (:raw (icon :calendar)) (follow-up-day action) " " (title action)))))))
+
 (defun reading-pane (note calendar all)
   (spinneret:with-html-string
     (:article :id (format nil "reading-~D" (id note))
@@ -222,16 +248,7 @@
      (:div :class "paper"
       (:div :class "writing"
        (:raw (note-heading note))
-       (when (opportunity-p note)
-         (:div :class "metadata"
-          (loop for field in (hypomnema::opportunity-fields note)
-                for label in '("Contact" "Stage" "Type" "Potential value")
-                when field do (:span (format nil "~A: ~A" label field))))
-         (:div :class "topic-links"
-          (loop for action in (follow-ups all)
-                when (equal (princ-to-string (id note)) (property action "follow-up")) do
-                  (:button :data-on-click "/act" :data-param-op "open" :data-param-arg (id action)
-                    (:raw (icon :calendar)) (follow-up-day action) " " (title action)))))
+       (when (or (opportunity-p note) (contact-kind note)) (:raw (crm-details note all)))
        (let ((parent (hypomnema::follow-up-parent note all)))
          (when parent
            (:button :class "topic-member" :data-on-click "/act" :data-param-op "open" :data-param-arg (id parent)

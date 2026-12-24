@@ -62,7 +62,11 @@ Rectangle {
         cursorShape: card.planner.moving ? Qt.ClosedHandCursor : Qt.PointingHandCursor
         property point start
         property bool dragged
-        onPressed: mouse => { start = Qt.point(mouse.x, mouse.y); dragged = false }
+        onPressed: mouse => {
+            card.planner.holdingEntry = true
+            start = Qt.point(mouse.x, mouse.y)
+            dragged = false
+        }
         onPositionChanged: mouse => {
             if (!pressed) return
             if (!dragged && Math.hypot(mouse.x - start.x, mouse.y - start.y) < 8) return
@@ -73,7 +77,11 @@ Rectangle {
         onReleased: {
             if (card.planner.moving) card.planner.finishDrag(false)
             else if (!dragged) card.planner.edit(card.entry)
+            card.planner.holdingEntry = false
         }
-        onCanceled: if (card.planner.moving) card.planner.finishDrag(true)
+        onCanceled: {
+            if (card.planner.moving) card.planner.finishDrag(true)
+            card.planner.holdingEntry = false
+        }
     }
 }

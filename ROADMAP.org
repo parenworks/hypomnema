@@ -45,6 +45,9 @@ The notebook should remain useful without any project or business modules.
      The first CRM workflow is available here: track opportunities,
      contacts, stages and values, record dated interactions and schedule
      linked actions. Review overdue work across the desktop, CLI and web.
+     People and organisations have reusable cards, direct relationships
+     and their own correspondence and appointments. Next: combine due
+     follow-ups, deadlines and appointments in Today.
      Calendar filtering and reminder previews remain web features.
    - 4E: quick capture, launcher actions, Org file handling, portal
      selection, window size and appearance. Test live portal and
@@ -72,9 +75,9 @@ Show the same work in a list, on a board or on a schedule. A project
 should not require a source repository or a software development workflow.
 
 ** 9. Contacts and customer relationship management
-Build on the Phase 4D opportunity pipeline. Give people, organisations
-and facilities independent identities shared across projects. Connect
-them to correspondence and commitments without duplicating contact data.
+Build on the Phase 4D pipeline and directory. Support multiple people
+and roles per opportunity, facilities, shared interaction histories and
+reporting across projects.
 
 ** 10. Workflow automation and correspondence integration
 Turn an incoming request into a proposed record for review. Support

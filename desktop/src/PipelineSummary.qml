@@ -12,7 +12,7 @@ ColumnLayout {
     readonly property var note: host.note
     readonly property var fields: note.opportunity
     readonly property var actions: note.actions || []
-    visible: host.reading && (!!fields || !!note.action || actions.length > 0)
+    visible: host.reading && (!!fields || !!note.card || !!note.action || actions.length > 0)
     spacing: 9
     component Label: Text {
         font.family: panel.host.font.family; font.pixelSize: 14
@@ -25,10 +25,37 @@ ColumnLayout {
         implicitWidth: contentItem.implicitWidth + 18
         enabled: panel.host.available
     }
+    component Link: Basic.AbstractButton {
+        id: link
+        required property var record
+        objectName: "record:" + (record?.id || 0)
+        Layout.fillWidth: true
+        visible: !!record
+        enabled: !record?.missing && panel.host.available
+        Accessible.name: record?.title || ""
+        onClicked: panel.host.openNote(record.id)
+        contentItem: Label {
+            text: link.record ? link.record.title + "  #" + link.record.id : ""
+            color: link.enabled ? panel.host.mint : panel.host.muted
+            font.underline: link.hovered || link.visualFocus
+        }
+    }
+    component Detail: TextEdit {
+        Layout.fillWidth: true; visible: !!text; readOnly: true; selectByMouse: true
+        textFormat: TextEdit.PlainText; wrapMode: TextEdit.Wrap
+        color: panel.host.ink; font.family: panel.host.font.family; font.pixelSize: 14
+    }
     GridLayout {
-        visible: !!panel.fields; columns: 2; columnSpacing: 16; rowSpacing: 6
-        Label { visible: !!panel.fields?.contact; text: qsTr("Contact"); color: panel.host.muted; Layout.fillWidth: false }
-        Label { visible: !!text; text: panel.fields?.contact || "" }
+        visible: !!panel.fields || !!panel.note.card; columns: 2; columnSpacing: 16; rowSpacing: 6
+        Label { visible: !!panel.fields?.contact || !!panel.note.person; text: qsTr("Contact"); color: panel.host.muted; Layout.fillWidth: false }
+        Link { record: panel.note.person }
+        Label { visible: !panel.note.person && !!text; text: panel.fields?.contact || "" }
+        Label { visible: !!panel.note.organisation; text: qsTr("Organisation"); color: panel.host.muted; Layout.fillWidth: false }
+        Link { record: panel.note.organisation }
+        Label { visible: !!panel.note.card?.email; text: qsTr("Email"); color: panel.host.muted; Layout.fillWidth: false }
+        Detail { text: panel.note.card?.email || "" }
+        Label { visible: !!panel.note.card?.phone; text: qsTr("Phone"); color: panel.host.muted; Layout.fillWidth: false }
+        Detail { text: panel.note.card?.phone || "" }
         Label { visible: !!panel.fields?.stage; text: qsTr("Stage"); color: panel.host.muted; Layout.fillWidth: false }
         Label { visible: !!text; text: panel.fields?.stage || ""; color: panel.host.mint }
         Label { visible: !!panel.fields?.type; text: qsTr("Type"); color: panel.host.muted; Layout.fillWidth: false }
@@ -45,8 +72,13 @@ ColumnLayout {
             onClicked: panel.editor.start("follow-up", panel.note)
         }
         Tool {
-            objectName: "logContact"; visible: !!panel.fields; text: qsTr("Log contact")
+            objectName: "logContact"; visible: !!panel.fields || !!panel.note.card; text: qsTr("Log contact")
             onClicked: panel.editor.start("log-contact", panel.note)
+        }
+        Tool {
+            objectName: "editCard"; visible: !!panel.note.card
+            text: panel.note.card?.kind === "person" ? qsTr("Edit contact") : qsTr("Edit organisation")
+            onClicked: panel.editor.start(panel.note.card.kind, panel.note)
         }
         Tool {
             objectName: "editOpportunity"; visible: !!panel.fields; text: qsTr("Edit opportunity")
@@ -62,6 +94,20 @@ ColumnLayout {
             text: panel.note.action?.open ? qsTr("Done") : qsTr("Reopen")
             onClicked: panel.adapter.command("occurrence", {id: panel.note.id, revision: panel.note.revision,
                 occurrence: panel.note.action.date})
+        }
+    }
+    Label {
+        visible: !!panel.note.related?.length; text: qsTr("Linked records")
+        color: panel.host.muted; Layout.topMargin: 5
+    }
+    Repeater {
+        model: panel.note.related || []
+        RowLayout {
+            id: relation
+            required property var modelData
+            Layout.fillWidth: true; spacing: 9
+            Glyph { name: relation.modelData.kind === "person" ? "contacts" : "pipeline"; ink: panel.host.muted; size: 17 }
+            Link { record: relation.modelData }
         }
     }
     Label {

@@ -115,7 +115,7 @@ ApplicationWindow {
     readonly property bool canSave: backend.editing && available && !!titleField.text.trim() && (dirty || backend.conflict)
     readonly property var headings: ({
         all: qsTr("All notes"), today: qsTr("Today"), calendar: qsTr("Calendar"), agenda: qsTr("Agenda"),
-        pipeline: qsTr("Pipeline"), "follow-ups": qsTr("Follow-ups"),
+        pipeline: qsTr("Pipeline"), "follow-ups": qsTr("Follow-ups"), contacts: qsTr("Contacts"),
         lists: qsTr("Checklists"), favorites: qsTr("Favorites"), journal: qsTr("Journal")
     })
     function heading(key: string): string {
@@ -205,6 +205,9 @@ ApplicationWindow {
         {title: qsTr("Calendar"), invoke: () => board.open()},
         {title: qsTr("New note"), invoke: () => begin(true)},
         {title: qsTr("Pipeline"), invoke: () => go("pipeline")},
+        {title: qsTr("Contacts"), invoke: () => go("contacts")},
+        {title: qsTr("New contact"), invoke: () => pipelineForm.start("person", null)},
+        {title: qsTr("New organisation"), invoke: () => pipelineForm.start("organisation", null)},
         {title: qsTr("Follow-ups"), invoke: () => go("follow-ups")},
         {title: qsTr("New opportunity"), invoke: () => pipelineForm.start("opportunity", null)},
         {title: qsTr("New topic"), invoke: () => pick("topic")},
@@ -216,8 +219,9 @@ ApplicationWindow {
     ].concat((backend.state.commands || []).map(c => ({title: c.title,
         invoke: () => backend.command("extension", {name: c.key})}))).concat(hasNote ? [
         {title: qsTr("Export Org"), invoke: () => backend.chooseOrg(true)},
-        {title: note.opportunity ? qsTr("Edit opportunity") : qsTr("Track as opportunity"),
-            invoke: () => pipelineForm.start("opportunity", note)},
+        {title: note.card ? (note.card.kind === "person" ? qsTr("Edit contact") : qsTr("Edit organisation"))
+                          : note.opportunity ? qsTr("Edit opportunity") : qsTr("Track as opportunity"),
+            invoke: () => pipelineForm.start(note.card?.kind || "opportunity", note)},
         {title: qsTr("Plan follow-up"), invoke: () => pipelineForm.start("follow-up", note)},
         {title: qsTr("Edit"), invoke: () => begin(false)},
         {title: qsTr("Keep in tab"), invoke: () => pinTab()},
@@ -320,7 +324,7 @@ ApplicationWindow {
         }
         function onExported() { exported.open() }
         function onWorkspaceUpdated(op) {
-            if (op === "opportunity") {
+            if (op === "opportunity" || op === "person" || op === "organisation") {
                 search.clear()
                 win.focused = false
                 if (win.compact) win.showRail = false
@@ -473,6 +477,9 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+Shift+P"; enabled: win.reading; onActivated: win.pick("commands") }
     Shortcut { sequence: "Ctrl+Alt+C"; enabled: win.reading; onActivated: board.open() }
     Shortcut { sequence: "Ctrl+Alt+P"; enabled: win.navigating; onActivated: { win.focused = false; win.go("pipeline") } }
+    Shortcut { sequence: "Ctrl+Alt+A"; enabled: win.navigating; onActivated: { win.focused = false; win.go("contacts") } }
+    Shortcut { sequence: "Ctrl+Alt+I"; enabled: win.navigating; onActivated: pipelineForm.start("person", null) }
+    Shortcut { sequence: "Ctrl+Alt+O"; enabled: win.navigating; onActivated: pipelineForm.start("organisation", null) }
     Shortcut { sequence: "Ctrl+Shift+N"; enabled: win.navigating; onActivated: pipelineForm.start("opportunity", null) }
     Shortcut { sequence: "Ctrl+Alt+F"; enabled: win.navigating && win.hasNote
         onActivated: pipelineForm.start("follow-up", win.note) }
@@ -537,7 +544,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+?"; onActivated: help.open() }
     Shortcut {
         sequence: "Escape"
-        enabled: !help.visible && !discard.visible && !linkDialog.visible && !picker.visible && !board.visible && !graph.visible && !headingMenu.visible && !preferences.visible && !splitDraft.confirming && !passage.visible && !layouts.visible
+        enabled: !help.visible && !discard.visible && !linkDialog.visible && !picker.visible && !pipelineForm.visible && !board.visible && !graph.visible && !headingMenu.visible && !preferences.visible && !splitDraft.confirming && !passage.visible && !layouts.visible
         onActivated: {
             if (splitDraft.typing) splitDraft.cancel(false)
             else if (finder.visible) finder.close()
@@ -742,6 +749,18 @@ ApplicationWindow {
                     ink: win.mint; fill: win.chosen; hint: text + "   Ctrl+Shift+N"
                     onClicked: pipelineForm.start("opportunity", null)
                 }
+                Tool {
+                    visible: win.section === "contacts" && win.reading
+                    Layout.fillWidth: true; glyph: "plus"; text: qsTr("New contact")
+                    ink: win.mint; fill: win.chosen; hint: text + "   Ctrl+Alt+I"
+                    onClicked: pipelineForm.start("person", null)
+                }
+                Tool {
+                    visible: win.section === "contacts" && win.reading
+                    Layout.fillWidth: true; glyph: "plus"; text: qsTr("New organisation")
+                    ink: win.mint; edge: win.edge; hint: text + "   Ctrl+Alt+O"
+                    onClicked: pipelineForm.start("organisation", null)
+                }
                 ListView {
                     id: directory
                     objectName: "directory"
@@ -780,9 +799,12 @@ ApplicationWindow {
                                     Glyph { visible: !!entry.modelData.pin; name: "pin"; size: 15; ink: win.mint }
                                 }
                                 Caption { Layout.fillWidth: true; color: win.muted; font.pixelSize: 14
-                                    text: entry.modelData.opportunity
-                                        ? [entry.modelData.opportunity.stage, entry.modelData.opportunity.contact,
-                                           entry.modelData.opportunity.type].filter(Boolean).join(" / ") || qsTr("Opportunity")
+                                    text: entry.modelData.card
+                                        ? [entry.modelData.card.kind === "person" ? qsTr("Contact") : qsTr("Organisation"),
+                                           entry.modelData.organisation?.title].filter(Boolean).join(" / ") + "  #" + entry.modelData.id
+                                        : entry.modelData.opportunity
+                                        ? [entry.modelData.opportunity.stage, entry.modelData.person?.title || entry.modelData.opportunity.contact,
+                                           entry.modelData.organisation?.title, entry.modelData.opportunity.type].filter(Boolean).join(" / ") || qsTr("Opportunity")
                                         : entry.modelData.parentNote?.title || (entry.modelData.topic ? qsTr("Topic page")
                                           : entry.modelData.preview || entry.modelData.collection || qsTr("Empty note")) }
                                 Caption {
@@ -901,8 +923,9 @@ ApplicationWindow {
                                 ? qsTr("No open follow-up") : qsTr("No matching notes") }
                         Primary { Layout.alignment: Qt.AlignHCenter; Layout.topMargin: 8; enabled: win.available
                             readonly property bool crm: win.section === "pipeline" || win.section === "follow-ups"
-                            text: crm ? qsTr("New opportunity") : qsTr("New note"); glyph: "plus"
-                            onClicked: crm ? pipelineForm.start("opportunity", null) : win.begin(true) }
+                            text: crm ? qsTr("New opportunity") : win.section === "contacts" ? qsTr("New contact") : qsTr("New note"); glyph: "plus"
+                            onClicked: crm ? pipelineForm.start("opportunity", null)
+                                : win.section === "contacts" ? pipelineForm.start("person", null) : win.begin(true) }
                     }
                     ListView {
                         id: reader
@@ -928,7 +951,8 @@ ApplicationWindow {
                                     Layout.fillWidth: true; spacing: 12
                                     RowLayout {
                                         Rectangle { implicitWidth: 21; implicitHeight: 2; color: win.gold }
-                                        Fine { text: win.note.opportunity ? qsTr("Opportunity") : win.note.action ? qsTr("Follow-up")
+                                        Fine { text: win.note.card ? (win.note.card.kind === "person" ? qsTr("Contact") : qsTr("Organisation")) + "  #" + win.note.id
+                                                : win.note.opportunity ? qsTr("Opportunity") : win.note.action ? qsTr("Follow-up")
                                                 : win.note.topic ? qsTr("Topic page") : win.note.total ? qsTr("CHECKLIST") : win.note.date ? qsTr("EVENT") : qsTr("NOTE")
                                             color: win.gold; font.letterSpacing: 1.6 }
                                     }
@@ -1314,7 +1338,8 @@ ApplicationWindow {
                             Caption {
                                 Layout.fillWidth: true; visible: !!text
                                 objectName: text ? "backlinkContext" : ""
-                                text: referenceRow.modelData.context || (referenceRow.modelData.membership ? qsTr("Topic membership") : "")
+                                text: referenceRow.modelData.context || (referenceRow.modelData.relationship ? qsTr("Linked record")
+                                    : referenceRow.modelData.membership ? qsTr("Topic membership") : "")
                                 wrapMode: Text.Wrap; maximumLineCount: 4; color: win.muted; font.pixelSize: 14
                             }
                         }
@@ -1797,6 +1822,8 @@ ApplicationWindow {
                 model: [["Ctrl+N", qsTr("New note")], ["Ctrl+K", backend.editing ? qsTr("Insert link") : qsTr("Search notes")], ["Ctrl+E", qsTr("Edit")],
                     ["Ctrl+Shift+P", qsTr("Command palette")], ["Ctrl+Alt+C", qsTr("Calendar")],
                     ["Ctrl+Alt+P", qsTr("Pipeline")], ["Ctrl+Shift+N", qsTr("New opportunity")],
+                    ["Ctrl+Alt+A", qsTr("Contacts")], ["Ctrl+Alt+I", qsTr("New contact")],
+                    ["Ctrl+Alt+O", qsTr("New organisation")],
                     ["Ctrl+Alt+F", qsTr("Plan follow-up")], ["Ctrl+Shift+F", qsTr("Follow-ups")],
                     ["Ctrl+Shift+T", qsTr("New topic")], ["Ctrl+T", qsTr("Topics")],
                     ["Ctrl+1 / 2 / 3", qsTr("Source") + " / " + qsTr("Rich text") + " / " + qsTr("Outline")],

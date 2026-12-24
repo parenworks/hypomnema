@@ -61,6 +61,7 @@
           ((equal section "Calendar") (day-events all (calendar-date view)))
           ((equal section "Agenda") (hypomnema::scheduled-events all))
           ((equal section "Pipeline") (pipeline all))
+          ((equal section "Contacts") (contacts all))
           ((equal section "Follow-ups") (follow-ups all))
           ((equal section "Checklists") (remove-if-not #'checklist-p all))
           ((equal section "Favorites") (library-filter all ":favorites"))
@@ -71,10 +72,11 @@
           (t (stable-sort (copy-list all) (lambda (a b) (and (property a "pin") (not (property b "pin")))))))))
 
 (defun matching-notes (view)
-  (let ((query (view-query view)) (notes (section-notes view (view-section view))))
+  (let* ((query (view-query view)) (notes (section-notes view (view-section view)))
+         (index (unless (equal query "") (hypomnema::record-index (view-notes view)))))
     (if (equal query "") notes
         (remove-if-not (lambda (n)
-                         (or (hypomnema::matches-opportunity n query)
+                         (or (hypomnema::matches-crm n query index)
                              (some (lambda (s) (and s (search query s :test #'char-equal)))
                                    (list (title n) (source n) (property n "tags") (property n "collection")))))
                        notes))))

@@ -13,6 +13,9 @@ Popup {
     property bool fullDay: false
     property date current: new Date()
     property var days: []
+    property bool holdingEntry: false
+    property var deferredDays: null
+    property var pendingDrop: null
     property var moving: null
     property string moveDate: ""
     readonly property var colours: ({ mint:"#69dfc6", blue:"#89b6ff", amber:"#ffc778",
@@ -26,7 +29,7 @@ Popup {
     background: Rectangle { color: board.host.paper; border.color: board.host.edge; radius: board.host.rounding }
     Overlay.modal: Rectangle { color: "#a0000814" }
     function load(): void {
-        if (visible && !adapter.busy) adapter.command("calendar", {date: stamp, period: weekly ? "week" : "month"})
+        if (visible && !adapter.busy && !pendingDrop) adapter.command("calendar", {date: stamp, period: weekly ? "week" : "month"})
     }
     function edit(row): void { form.edit(row) }
     function dragEntry(row, point): void {
@@ -41,12 +44,32 @@ Popup {
         moving = null
     }
     function moveTo(day: string, time: string): void {
-        if (!moving || adapter.busy || day.length !== 10 || (moving.date === day && moving.time === time)) return
+        if (!moving || pendingDrop || day.length !== 10 || (moving.date === day && moving.time === time)) return
         const fields = {id: moving.id, revision: moving.revision, date: day}
         if (time) fields.time = time
-        moveDate = day
+        pendingDrop = fields
+        sendDrop()
+    }
+    function sendDrop(): void {
+        if (!pendingDrop || adapter.busy) return
+        // Submit once, with the revision grabbed by the pointer, even if a read was in flight.
+        const fields = pendingDrop
+        pendingDrop = null
+        moveDate = fields.date
         adapter.command("move", fields)
     }
+    function acceptDays(rows): void {
+        // Replacing the model destroys the delegate that owns the pointer grab.
+        if (holdingEntry) { deferredDays = rows; return }
+        deferredDays = null
+        const expected = weekly ? stamp : stamp.slice(0,8) + "01"
+        if (rows.length !== (weekly ? 7 : 42) || !rows.some(d => d.date === expected))
+            Qt.callLater(load)
+        else days = rows
+    }
+    onHoldingEntryChanged: if (!holdingEntry && deferredDays) Qt.callLater(function() {
+        if (board.deferredDays) board.acceptDays(board.deferredDays)
+    })
     function title(): string {
         const locale = Qt.locale(host.language)
         if (!weekly || days.length !== 7) return current.toLocaleDateString(locale, "MMMM yyyy")
@@ -73,12 +96,8 @@ Popup {
         onActivated: form.edit({date: board.stamp}) }
     Connections {
         target: board.adapter
-        function onCalendarReady(days) {
-            const expected = board.weekly ? board.stamp : board.stamp.slice(0,8) + "01"
-            if (days.length !== (board.weekly ? 7 : 42) || !days.some(d => d.date === expected))
-                Qt.callLater(board.load)
-            else board.days = days
-        }
+        function onCalendarReady(days) { board.acceptDays(days) }
+        function onChanged() { if (board.pendingDrop && !board.adapter.busy) Qt.callLater(board.sendDrop) }
         function onWorkspaceUpdated(op) {
             if (op === "event" && form.visible) {
                 if (form.original.date !== date.text || !form.original.id)
@@ -158,7 +177,7 @@ Popup {
                         keys: ["appointment"]
                         onDropped: event => {
                             const item = board.moving
-                            if (!item || board.adapter.busy || day.modelData.date === item.date) return
+                            if (!item || day.modelData.date === item.date) return
                             board.moveTo(day.modelData.date, item.time)
                             event.acceptProposedAction()
                         }

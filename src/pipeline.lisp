@@ -3,26 +3,88 @@
 (defun opportunity-p (note)
   (property note "opportunity"))
 
-(defun opportunity-fields (note)
-  (when (opportunity-p note)
-    (loop for name in '("contact" "stage" "type" "value")
-          collect (property note name))))
+(defun contact-kind (note)
+  (property note "crm/kind"))
 
-(defun save-opportunity (book note name &key (contact "") (stage "") (type "") (value ""))
-  "Create an opportunity or add the fields to an existing note in one revision."
+(defun contacts (notes)
+  (stable-sort (loop for note in notes when (contact-kind note) collect note)
+               #'string-lessp :key #'title))
+
+(defun record-index (notes)
+  (let ((table (make-hash-table :test #'equal)))
+    (dolist (note notes table)
+      (setf (gethash (princ-to-string (id note)) table) note))))
+
+(defun related-records (note notes)
+  "Direct inbound relationships only. A person's employer need not be the client."
+  (let ((key (princ-to-string (id note))))
+    (loop for other in notes
+          when (or (equal key (property other "crm/person"))
+                   (equal key (property other "crm/organisation")))
+            collect other)))
+
+(defun contact-name (note index kind)
+  (let* ((key (property note (concatenate 'string "crm/" kind)))
+         (record (gethash key index)))
+    (cond (record (title record))
+          (key (format nil "#~A" key))
+          ((equal kind "person") (property note "contact")))))
+
+(defun opportunity-fields (note index)
+  (when (opportunity-p note)
+    (list (contact-name note index "person") (property note "stage")
+          (property note "type") (property note "value") (contact-name note index "organisation"))))
+
+(defun relationship-field (book kind target)
+  (unless (member kind '("person" "organisation") :test #'equal)
+    (error "Choose person or organisation."))
+  (when (and target (not (equal kind (contact-kind (find-note book target)))))
+    (error "Choose a matching entry from Contacts."))
+  (list (concatenate 'string "crm/" kind) (when target (princ-to-string target))))
+
+(defun set-relationship (book note kind target)
+  (unless (or (opportunity-p note)
+              (and (equal (contact-kind note) "person") (equal kind "organisation")))
+    (error "Choose an opportunity or a person and their organisation."))
+  (update-properties book note (relationship-field book kind target)))
+
+(defun optional-text (field)
+  (let ((text (string-trim '(#\Space #\Tab) (single-line field :empty t))))
+    (unless (equal text "") text)))
+
+(defun save-record (book note name fields)
   (single-line name)
-  (let ((fields (cons (list "opportunity" "yes")
-                      (loop for key in '("contact" "stage" "type" "value")
-                            for field in (list contact stage type value)
-                            for text = (string-trim '(#\Space #\Tab) (single-line field :empty t))
-                            collect (list key (unless (equal text "") text))))))
-    (if note
-        (change-note book note
-          (lambda (current)
-            (append (unless (equal name (title current))
-                      (list (d:make-datom (id current) :note/title name)))
-                    (property-changes (id current) (properties current) fields))))
-        (create-note book name :fields fields))))
+  (if note
+      (change-note book note
+        (lambda (current)
+          (append (unless (equal name (title current))
+                    (list (d:make-datom (id current) :note/title name)))
+                  (property-changes (id current) (properties current) fields))))
+      (create-note book name :fields fields)))
+
+(defun save-contact (book note name kind &key (email "") (phone "") (organisation nil supplied))
+  (unless (and (member kind '("person" "organisation") :test #'equal)
+               (or (null note) (equal kind (contact-kind note)))
+               (or (null organisation) (equal kind "person")))
+    (error "Invalid contact type or organisation."))
+  (save-record book note name
+               (append (list (list "crm/kind" kind)
+                             (list "crm/email" (optional-text email))
+                             (list "crm/phone" (optional-text phone)))
+                       (when supplied (list (relationship-field book "organisation" organisation))))))
+
+(defun save-opportunity (book note name &key (contact "") (stage "") (type "") (value "")
+                                         (person nil person-p) (organisation nil organisation-p))
+  "Keep the original free text separate from any explicit directory selection."
+  (when (and note (contact-kind note)) (error "Choose a separate opportunity note."))
+  (save-record book note name
+               (append (list (list "opportunity" "yes")
+                             (list "contact" (optional-text contact))
+                             (list "stage" (optional-text stage))
+                             (list "type" (optional-text type))
+                             (list "value" (optional-text value)))
+                       (when person-p (list (relationship-field book "person" person)))
+                       (when organisation-p (list (relationship-field book "organisation" organisation))))))
 
 (defun add-follow-up (book parent action day &key (time "") (lead ""))
   "Keep each commitment on its own schedule, with a live reference to the original."
@@ -68,5 +130,9 @@
   (let ((key (property note "follow-up")))
     (when key (find (parse-integer key) notes :key #'id))))
 
-(defun matches-opportunity (note query)
-  (some (lambda (s) (and s (search query s :test #'char-equal))) (opportunity-fields note)))
+(defun matches-crm (note query index)
+  (some (lambda (s) (and s (search query s :test #'char-equal)))
+        (cond ((opportunity-p note) (opportunity-fields note index))
+              ((contact-kind note)
+               (list (property note "crm/email") (property note "crm/phone")
+                     (contact-name note index "organisation"))))))

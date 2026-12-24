@@ -9,6 +9,7 @@ Item {
     implicitWidth: size
     implicitHeight: size
     readonly property var paths: ({
+        contacts: "M15 8A3 3 0 1 1 9 8A3 3 0 1 1 15 8M5 20A7 7 0 0 1 19 20",
         pipeline: "M3 7H21V20H3Z M8 7V4H16V7 M3 12L12 14L21 12 M12 13V16",
         "follow-ups": "M4 13A8 8 0 1 0 6 6L3 9 M3 4V9H8 M12 8V13L15 15",
         calendar: "M3 5H21V21H3Z M3 10H21 M7 3V7 M17 3V7 M8 13V18 M16 13V18 M4 15H20",

@@ -310,7 +310,20 @@ def check_browser(driver, link, cli):
         cli("done", action, "2000-01-02")
         wait('q(".entries")?.innerText.includes("No matching notes")')
         assert "No open follow-up" in cli("pipeline")
-        print("PASS: private launch, themes, checklist, CLI updates, conflicts, mobile capture, calendars, pipeline and follow-ups")
+        org = cli("organisation", "Harbour Works").split()[0]
+        contact = cli("contact", "Sam", "sam@example.org", "0123", org).split()[0]
+        cli("relate", parent, "person", contact)
+        cli("rename", contact, "Sam Reed")
+        assert "Sam Reed" in cli("pipeline") and "Harbour Works" in cli("contacts")
+        click('nav [data-param-arg="Contacts"]')
+        wait('q(".entries")?.innerText.includes("Sam Reed")')
+        click(".entry")
+        wait('q(".writing h1")?.innerText==="Harbour Works" && q(".crm-link")?.innerText.includes("Sam Reed")')
+        click(".crm-link")
+        wait('q(".writing")?.innerText.includes("sam@example.org")')
+        click(f'.crm-link[data-param-arg="{parent.lstrip("#")}"]')
+        wait('q(".writing h1")?.innerText==="Harbour" && q(".writing")?.innerText.includes("Sam Reed")')
+        print("PASS: private launch, themes, checklist, CLI updates, conflicts, mobile capture, calendars, pipeline, contacts and follow-ups")
     finally:
         driver_call(url, method="DELETE")
 

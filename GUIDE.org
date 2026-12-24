@@ -378,6 +378,9 @@ use in the terminal. Do not put key material in the desktop entry.
 | Ctrl-Alt-W           | Save or open a named workspace while reading  |
 | Ctrl-Alt-C           | Open Calendar                                 |
 | Ctrl-Alt-P           | Open Pipeline                                 |
+| Ctrl-Alt-A           | Open Contacts                                 |
+| Ctrl-Alt-I           | New contact                                   |
+| Ctrl-Alt-O           | New organisation                              |
 | Ctrl-Shift-N         | New opportunity                               |
 | Ctrl-Alt-F           | Plan a follow-up for the selected note        |
 | Ctrl-Shift-F         | List outstanding follow-ups                   |
@@ -497,13 +500,60 @@ card and choose *Reopen* to undo that completion. Save or cancel any
 pending edits before changing completion. Check the result from another
 client with =hypo week 2030-04-01=, using the week you changed.
 
+** People and organisations
+
+[[file:desktop/share/contacts.png]]
+
+Open Contacts with Ctrl-Alt-A. The directory lists people and organisations
+in name order. Search with Ctrl-K by name, email, telephone number,
+organisation or note text. The number beside each name is its notebook ID.
+Use it to distinguish people who share a name.
+
+1. Press Ctrl-Alt-O. Enter an organisation name and optionally its main
+   email address and telephone number. Press Ctrl-S.
+2. Press Ctrl-Alt-I. Enter the person's name and contact details. Choose
+   an organisation if appropriate. Save. You can select and copy email
+   addresses and phone numbers directly from the reader.
+3. Open Pipeline with Ctrl-Alt-P and choose *Edit opportunity*, or start
+   a new opportunity. Choose a *Linked contact* and an *Organisation*.
+   These are independent: a recruiter can represent a different employer.
+   You can link one person and one organisation per opportunity.
+4. Click a linked name to open its card. *Linked records* lists the
+   people or opportunities pointing directly to this card. Alt-Left
+   takes you back. The graph and backlinks also show these relationships.
+5. Use *Edit contact* or *Edit organisation* to change the details once.
+   Use *Log contact* for a dated entry and Ctrl-Alt-F to plan a call.
+   Keep each conversation and task on the record it concerns. A call
+   scheduled on a contact appears in Follow-ups, not as the next action
+   of every linked opportunity.
+
+*Contact text* is for a name you do not need in the directory. Existing
+text is never matched or converted automatically. Linking a person hides
+that text in the reader. Choose *Not linked* to use the text again.
+Unlinking never deletes the card or its correspondence.
+
+The browser includes a Contacts directory and clickable linked records.
+Create and link cards on the desktop or with the CLI. In this example
+replace 4, 9 and 17 with the organisation, person and opportunity IDs
+in your notebook. The last command removes only the person link.
+
+#+begin_src sh
+hypo organisation "Coastal Survey"
+hypo contact "Alex Rivera" "alex@example.org" "01234" 4
+hypo contacts
+hypo relate 17 person 9
+hypo relate 17 organisation 4
+hypo backlinks 9
+hypo relate 17 person -
+#+end_src
+
 ** Opportunities and follow-ups
 
 [[file:desktop/share/pipeline.png]]
 
 1. Press Ctrl-Shift-N. Give the opportunity a title that distinguishes
    the organisation and the work, for example =Harbour / Survey lead=.
-   Contact, Stage, Type and Potential value are optional text. Use
+   Contact text, Stage, Type and Potential value are optional. Use
    stages such as Research, Applied, Interview or Proposal. Include the
    currency and period if they matter, for example =EUR 600 per day=.
    Press Ctrl-S. Use *Edit opportunity* to change these fields later.
@@ -546,7 +596,7 @@ hypo done 23 2030-04-02
 
 Use the desktop for private details rather than shell history. These
 records use the same storage and encryption settings as other notes.
-Ordinary Org exports do not include opportunity fields. A full export
+Ordinary Org exports omit contact and opportunity fields. A full export
 includes them in plain text in =index.json=. Use a verified encrypted
 backup for recovery. Calendar exports and notifications can expose
 action titles. Setting a reminder alone does not run the notifier.
@@ -965,6 +1015,10 @@ encrypted backup and restore before switching notebooks. Treat exports,
 including the JSON index, as sensitive plain text.
 
 * Development
+
+Indent source with spaces. Follow Lisp form alignment, normally two
+spaces for a body. Use four spaces per level in C++, QML and Python.
+Makefile recipe lines start with a literal tab.
 
 Use SBCL with Quicklisp loaded by the user init, sibling checkouts of
 Kairos, Organon and Parsector, and Linux for the terminal. Run =bin/hypo=

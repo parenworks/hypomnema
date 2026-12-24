@@ -51,6 +51,10 @@
   hypo reminders [notify]         Preview or send due desktop alerts
   hypo agenda | today            List scheduled notes
   hypo opportunity NAME [CONTACT] [STAGE] [TYPE] [VALUE]
+  hypo contact NAME [EMAIL] [PHONE] [ORG_ID]
+  hypo organisation NAME [EMAIL] [PHONE]
+  hypo contacts                  List people and organisations with their IDs
+  hypo relate ID person|organisation TARGET_ID|-   Link or clear a directory entry
   hypo follow-up ID ACTION DATE [HH:MM] [MINUTES]
   hypo pipeline | follow-ups     Opportunities or outstanding actions, earliest first
   hypo history ID                See previous revisions
@@ -115,8 +119,17 @@ HYPO_KEY_FILE opens an encrypted book. HYPO_BACKUP_KEY_FILE selects an archive k
 (defun display-list (notes)
   (if notes (mapc #'display-row notes) (write-line "No matching notes.")))
 
+(defun display-contacts (notes)
+  (let ((index (hypomnema::record-index notes)))
+    (dolist (note (contacts notes))
+      (format t "#~D  ~A  ~A~{  /  ~A~}~%" (id note) (safe-text (contact-kind note)) (safe-text (title note))
+              (mapcar #'safe-text
+                      (remove nil (list (hypomnema::contact-name note index "organisation")
+                                        (property note "crm/email") (property note "crm/phone"))))))))
+
 (defun display-pipeline (notes actions-only)
   (let* ((actions (follow-ups notes))
+         (index (hypomnema::record-index notes))
          (rows (if actions-only actions (pipeline notes actions)))
          (day (today)))
     (unless rows (write-line "No matching notes."))
@@ -126,7 +139,7 @@ HYPO_KEY_FILE opens an encrypted book. HYPO_BACKUP_KEY_FILE selects an archive k
              (date (when action (follow-up-day action))))
         (when parent
           (format t "#~D  ~A~{  /  ~A~}~%" (id parent) (safe-text (title parent))
-                  (mapcar #'safe-text (remove nil (hypomnema::opportunity-fields parent)))))
+                  (mapcar #'safe-text (remove nil (hypomnema::opportunity-fields parent index)))))
         (if action
             (format t "  #~D  ~A~@[ ~A~]  ~A  ~A~%" (id action) date (property action "time")
                     (cond ((string< date day) "Overdue") ((equal date day) "Today") (t "Upcoming"))
@@ -208,6 +221,7 @@ HYPO_KEY_FILE opens an encrypted book. HYPO_BACKUP_KEY_FILE selects an archive k
                                                (error "No such search.")))))
           ((cmd "agenda" 0) (display-list (agenda book)))
           ((cmd "pipeline" 0) (display-pipeline (documents book) nil))
+          ((cmd "contacts" 0) (display-contacts (documents book)))
           ((cmd "follow-ups" 0) (display-pipeline (documents book) t))
           ((or (cmd "month" 0 1) (cmd "week" 0 1))
            (mapc (lambda (line) (write-line (safe-text line)))
@@ -247,6 +261,11 @@ HYPO_KEY_FILE opens an encrypted book. HYPO_BACKUP_KEY_FILE selects an archive k
            (display-row
             (cond
               ((cmd "capture" 1) (create-note book a))
+              ((or (cmd "contact" 1 4) (cmd "organisation" 1 3))
+               (save-contact book nil a (if (equal op "contact") "person" "organisation")
+                             :email (or b "") :phone (or c "")
+                             :organisation (and (fifth args) (number-arg (fifth args)))))
+              ((cmd "relate" 3) (set-relationship book (note) b (unless (equal c "-") (number-arg c))))
               ((cmd "opportunity" 1 5)
                (save-opportunity book nil a :contact (or b "") :stage (or c "")
                                  :type (or (fifth args) "") :value (or (sixth args) "")))

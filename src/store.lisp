@@ -78,6 +78,9 @@
 (defun targets (note all)
   (remove-duplicates
    (append (links note)
+           (loop for key in '("crm/person" "crm/organisation")
+                 for value = (property note key)
+                 when value collect (parse-integer value))
            (loop for (key) in (properties note)
                  when (cl-ppcre:scan "^topic/[0-9]+\\z" key)
                    collect (parse-integer key :start 6))

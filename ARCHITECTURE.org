@@ -51,9 +51,20 @@ not a second copy of the storage protocol.
 * Opportunities and commitments
 
 =save-opportunity= creates a document or updates its title and opportunity
-properties in one revision-checked transaction. Contact, stage, type and
-potential value are text, not references to separate entities. A dated
-interaction appends ordinary Org source. There is no second CRM database.
+properties in one revision-checked transaction. Stage, type, potential
+value and the original contact text are strings. A dated interaction
+appends ordinary Org source. There is no second CRM database.
+
+=save-contact= creates or edits an ordinary document with =crm/kind=
+set to person or organisation, plus optional =crm/email= and =crm/phone=.
+An opportunity can refer to one of each by ID in =crm/person= and
+=crm/organisation=. A person can also point to an organisation. The
+two organisation links are independent. A selected person takes precedence
+over the opportunity's free text. There is no name matching or bulk rewrite.
+Resolve titles from the same notebook snapshot used to list the records.
+Reverse links are derived, not persisted. The desktop picker holds IDs
+across refreshes. An omitted relationship leaves the existing link intact
+and zero explicitly clears it.
 
 =add-follow-up= creates an independent scheduled document with a
 =follow-up= property holding its parent's numeric ID. An unlabelled Org
@@ -63,6 +74,11 @@ follow-up changes only the child. =follow-ups= selects the first open
 scheduled occurrence per action, excluding deadline-only occurrences.
 =pipeline= orders parents by those actions, retaining parents with none.
 The CLI, desktop and Fluxion read these same projections.
+
+The desktop calendar defers replacing its delegates while an appointment
+has the pointer grab. A drop during a read waits for the adapter to become
+idle, then submits the original ID and revision once. A conflicting edit
+still invalidates the move.
 
 * Native Qt Quick workspace
 The Qt client launches =hypo desktop-stdio= as an asynchronous child

@@ -562,6 +562,91 @@ private:
     }
 
 private slots:
+    void contactDirectory() {
+        withWindow([](QQuickWindow *window, Backend &backend, const QString &db) {
+            auto *form = window->findChild<QObject *>("pipelineForm");
+            QVERIFY(form);
+            auto note = [&] { return backend.state()["note"].toMap(); };
+            auto find = [&](const QString &name) { return item(window->contentItem(), name); };
+            const auto ctrlAlt = Qt::AltModifier | Qt::ControlModifier;
+            auto save = [&] {
+                QTRY_VERIFY(!backend.busy());
+                QTest::keyClick(window, Qt::Key_S, Qt::ControlModifier);
+                QTRY_VERIFY(!form->property("visible").toBool());
+                QVERIFY2(backend.error().isEmpty(), qPrintable(backend.error()));
+            };
+            auto chooseFirst = [&](const QString &name) {
+                auto *choice = find(name);
+                QVERIFY(choice && choice->isVisible());
+                choice->forceActiveFocus();
+                QTest::keyClick(window, Qt::Key_Down);
+            };
+            QTest::keyClick(window, Qt::Key_O, ctrlAlt);
+            QTRY_VERIFY(form->property("opened").toBool());
+            find("pipelineTitle")->setProperty("text", "Workshop");
+            save();
+            QCOMPARE(backend.state()["section"].toString(), "contacts");
+            const auto org = note()["id"];
+            QTest::keyClick(window, Qt::Key_I, ctrlAlt);
+            QTRY_VERIFY(form->property("opened").toBool());
+            find("pipelineTitle")->setProperty("text", "Sam");
+            find("contactEmail")->setProperty("text", "sam@example.org");
+            chooseFirst("linkedOrganisation");
+            save();
+            QCOMPARE(note()["organisation"].toMap()["id"], org);
+            const auto person = note()["id"];
+            QTest::keyClick(window, Qt::Key_N, Qt::ControlModifier | Qt::ShiftModifier);
+            QTRY_VERIFY(form->property("opened").toBool());
+            find("pipelineTitle")->setProperty("text", "Proposal");
+            find("contact")->setProperty("text", "Original text");
+            chooseFirst("linkedPerson");
+            chooseFirst("linkedOrganisation");
+            QVERIFY(!find("contact")->isEnabled());
+
+            // Insert an earlier entry while the form is open. The old index now denotes a different person.
+            QProcess cli;
+            auto env = QProcessEnvironment::systemEnvironment();
+            env.insert("HYPO_DB", db);
+            env.remove("HYPO_KEY_FILE");
+            cli.setProcessEnvironment(env);
+            cli.start(QFINDTESTDATA("../../bin/hypo"), {"contact", "Alex"});
+            QVERIFY(cli.waitForFinished());
+            QCOMPARE(cli.exitCode(), 0);
+            QTRY_COMPARE(backend.state()["contacts"].toList().size(), 3);
+            save();
+            QCOMPARE(note()["person"].toMap()["id"], person);
+            QCOMPARE(note()["organisation"].toMap()["id"], org);
+            const auto opportunity = note()["id"];
+            auto click = [&](const QString &name) {
+                QSignalSpy frame(window, &QQuickWindow::frameSwapped);
+                window->update();
+                QVERIFY(frame.wait());
+                auto *button = find(name);
+                QVERIFY(button && button->isVisible() && button->isEnabled());
+                QTest::mouseClick(window, Qt::LeftButton, {},
+                                  button->mapToScene(button->boundingRect().center()).toPoint());
+            };
+            click("record:" + person.toString());
+            QTRY_COMPARE(note()["id"], person);
+            QCOMPARE(note()["card"].toMap()["email"].toString(), "sam@example.org");
+            click("editCard");
+            QTRY_VERIFY(form->property("opened").toBool());
+            find("pipelineTitle")->setProperty("text", "Sam Reed");
+            save();
+            click("record:" + opportunity.toString());
+            QTRY_COMPARE(note()["id"], opportunity);
+            QCOMPARE(note()["person"].toMap()["title"].toString(), "Sam Reed");
+            click("editOpportunity");
+            QTRY_VERIFY(form->property("opened").toBool());
+            QCOMPARE(find("linkedPerson")->property("currentIndex").toInt(), 2);
+            find("linkedPerson")->setProperty("currentIndex", 0);
+            save();
+            QVERIFY(!note().contains("person"));
+            QCOMPARE(note()["opportunity"].toMap()["contact"].toString(), "Original text");
+            QCOMPARE(note()["organisation"].toMap()["id"], org);
+        });
+    }
+
     void opportunityPipeline() {
         QTemporaryDir dir;
         const auto db = dir.filePath("pipeline.log");
@@ -688,8 +773,14 @@ private slots:
             QTRY_VERIFY(find(key) && find(key)->height() >= hour);
             const auto from = point(find(key)), to = slot(tuesday, 645);
             QTest::mousePress(window, Qt::LeftButton, {}, from);
-            for (int i = 1; i <= 10; ++i)
+            for (int i = 1; i <= 5; ++i)
                 QTest::mouseMove(window, from + (to - from) * i / 10, 10);
+            QSignalSpy duringDrag(&backend, &Backend::calendarReady);
+            backend.refresh();
+            QTRY_VERIFY(!duringDrag.isEmpty());
+            for (int i = 6; i <= 10; ++i)
+                QTest::mouseMove(window, from + (to - from) * i / 10, 10);
+            backend.refresh();
             QTest::mouseRelease(window, Qt::LeftButton, {}, to);
             QTRY_COMPARE(backend.state()["note"].toMap()["date"].toString(), tuesday);
             QTRY_COMPARE(backend.state()["note"].toMap()["time"].toString(), "10:45-12:15");
