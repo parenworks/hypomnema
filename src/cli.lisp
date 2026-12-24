@@ -9,6 +9,12 @@
   "Hypomnema  /  A personal notebook
   hypo desktop                   Open the native Qt Quick workspace
   hypo web                       Start private loopback web workspace
+  hypo portal-grant PERSON ORG reader|reviewer THROUGH
+  hypo portal-preview NOTE        Check the exact text and revision before sharing
+  hypo portal-share GUEST NOTE REVISION THROUGH
+  hypo portal-list | portal-log [GUEST]
+  hypo portal-withdraw RELEASE | portal-revoke GUEST
+  hypo portal GUEST               Temporary local guest view. Dates use YYYY-MM-DD.
 
   hypo                           Open the terminal notebook
   hypo capture TEXT              Save a quick thought
@@ -369,6 +375,20 @@ HYPO_KEY_FILE opens an encrypted book. HYPO_BACKUP_KEY_FILE selects an archive k
                (display-request note)
                (when work (display-record work t))))))))
 
+(defun portal-list (book)
+  (loop for g across (gethash "guests" (portal-register book)) do
+    (format t "Guest ~D  ~A #~D / ~A #~D  ~A  ~A through ~A~%"
+            (gethash "id" g) (safe-text (gethash "name" g)) (gethash "person" g)
+            (safe-text (gethash "company" g)) (gethash "organisation" g)
+            (gethash "role" g) (gethash "status" g) (gethash "through" g))
+    (loop for r across (gethash "releases" g) for review = (gethash "review" r) do
+      (format t "  Release ~D  #~D b~D  ~A  ~A through ~A~%"
+              (gethash "id" r) (gethash "note" r) (gethash "revision" r)
+              (safe-text (gethash "title" r)) (gethash "status" r) (gethash "through" r))
+      (when review
+        (format t "    ~A  ~A: ~A~%" (gethash "day" review) (gethash "decision" review)
+                (safe-text (gethash "comment" review)))))))
+
 (defun main (args)
   (let ((op (first args)) (a (second args)) (b (third args)) (c (fourth args)))
     (when (member op '("help" "--help" "-h") :test #'equal)
@@ -382,6 +402,26 @@ HYPO_KEY_FILE opens an encrypted book. HYPO_BACKUP_KEY_FILE selects an archive k
                  (or (nth (1- (number-arg b)) (blocks doc)) (error "No such line."))))
         (cond
           ((null args) (hypomnema.extensions:load-extensions) (hypomnema.tui:run book))
+          ((cmd "portal-list" 0) (portal-list book))
+          ((cmd "portal-log" 0 1)
+           (let ((guest (and a (number-arg a))))
+             (loop for row across (gethash "events" (portal-register book))
+                   when (or (not guest) (eql guest (gethash "guest" row))) do (write-line (json row)))))
+          ((cmd "portal-preview" 1)
+           (let ((doc (note)))
+             (format t "#~D b~D  ~A~%" (id doc) (revision doc) (safe-text (title doc)))
+             (dolist (block (blocks doc)) (write-line (safe-text (source block))))))
+          ((cmd "portal-grant" 4)
+           (let ((g (portal-grant book (number-arg a) (number-arg b) c (fifth args))))
+             (format t "Guest ~D  ~A / ~A  ~A through ~A~%" (gethash "id" g) (safe-text (gethash "name" g))
+                     (safe-text (gethash "company" g)) c (fifth args))))
+          ((cmd "portal-share" 4)
+           (let ((r (portal-share book (number-arg a) (number-arg b) (number-arg c) (fifth args))))
+             (format t "Release ~D  guest ~D  #~D b~D  through ~A~%"
+                     (gethash "id" r) (gethash "guest" r) (gethash "note" r)
+                     (gethash "revision" r) (gethash "through" r))))
+          ((cmd "portal-revoke" 1) (portal-revoke book (number-arg a)) (write-line "Access revoked."))
+          ((cmd "portal-withdraw" 1) (portal-withdraw book (number-arg a)) (write-line "Release withdrawn."))
           ((or (cmd "report" 0 3) (cmd "report-json" 0 3))
            (let ((report (read-report book :scope (and a (not (equal a "all")) (number-arg a))
                                       :at b :compare c)))

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Review room | Hypomnema</title>
+  <link rel="icon" href="/mark.svg">
+  <link rel="stylesheet" href="/portal.css">
+  <script src="/portal.js" defer></script>
+</head>
+<body>
+  <header>
+    <div class="brand"><img src="/mark.svg" width="32" height="32" alt="">Hypomnema</div>
+    <button id="refresh" hidden>Refresh</button>
+    <button id="close" hidden>End session</button>
+  </header>
+  <main>
+    <p class="eyebrow">Private review room</p>
+    <h1>Shared documents</h1>
+    <p id="access"></p>
+    <p id="notice" role="status">Opening your invitation...</p>
+    <div id="room" hidden>
+      <nav aria-label="Shared documents"></nav>
+      <article></article>
+    </div>
+  </main>
+</body>
+</html>

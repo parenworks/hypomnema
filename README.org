@@ -96,6 +96,21 @@ terminal report use =hypo report= or =hypo report-json=.
 
 [[file:desktop/share/reports.png]]
 
+* Share a revision, not the notebook
+
+Press Ctrl-Alt-G to grant a contact reader or reviewer access. Preview
+the exact text, choose the last day of access and approve that revision.
+Subsequent edits stay private. A reviewer can accept the revision or
+ask for changes without editing the original.
+
+[[file:desktop/share/review-room.png]]
+
+=hypo portal GUEST= starts a separate local review room for one guest.
+Only the approved titles and source text are shared. The invitation
+is single-use and the server runs for at most 30 minutes. It does not
+send mail, verify a remote identity or expose a public site. The
+ordinary =hypo web= link is for the owner only.
+
 * Connect a development note
 
 Press Ctrl-Alt-D on a saved note. Add a Sextant location or review a
@@ -281,6 +296,7 @@ environment rather than variables from this shell.
 | Ctrl-Alt-B               | Projects, programmes and work             |
 | Ctrl-Alt-R in notebook   | Review incoming requests                  |
 | Ctrl-Alt-L               | Reports and comparisons                   |
+| Ctrl-Alt-G               | Guest access and review responses         |
 | Ctrl-Alt-C               | Open the calendar                         |
 | Ctrl-Alt-T               | Plan today                                |
 | Ctrl-Alt-S               | Schedule the current note                 |

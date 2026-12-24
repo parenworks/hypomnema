@@ -151,7 +151,7 @@
                      ("Development notes" . ":dev")
                      ("Browse records" . :records) ("New record" . :new-record)
                      ("Project work" . :work)
-                     ("Reports" . :reports) ("Requests" . :requests)
+                     ("Reports" . :reports) ("Requests" . :requests) ("Guest access" . :guests)
                      ("Contacts" . ":contacts") ("Pipeline" . ":pipeline") ("Follow-ups" . ":follow-ups")
                      ("Project directory" . :directory)
                      ("Save search" . :save) ("Saved searches" . :searches))
@@ -173,6 +173,23 @@
           (t (case key
                (:records (browse-records desk note))
                (:work (project-work desk))
+               (:guests
+                (let* ((guests (gethash "guests" (portal-register book)))
+                       (guest (choose "GUEST ACCESS"
+                                (loop for g across guests
+                                      collect (cons (fmt "#~D  ~A / ~A  ~A  ~A  ~A"
+                                                         (gethash "id" g) (gethash "name" g) (gethash "company" g)
+                                                         (gethash "role" g) (gethash "status" g) (gethash "through" g))
+                                                    g))))
+                       (rows (loop for r across (gethash "releases" guest)
+                                   for review = (gethash "review" r)
+                                   for text = (fmt "#~D  ~A  b~D  ~A  ~A  ~A  ~A"
+                                                   (gethash "id" r) (gethash "title" r) (gethash "revision" r)
+                                                   (gethash "status" r) (gethash "through" r)
+                                                   (if review (gethash "decision" review) "")
+                                                   (if review (gethash "comment" review) ""))
+                                   collect (cons text text))))
+                  (setf (message desk) (if rows (choose "RELEASES" rows) "No shared revisions."))))
                (:reports
                 (let* ((scope (choose "REPORT SCOPE" (cons '("All work" . nil)
                                  (loop for row in (work-scopes (records book))

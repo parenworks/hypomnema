@@ -101,6 +101,41 @@ Historical rows are not editable. A Fluxion session keeps a requested
 snapshot separate from its live catalogue until the user returns to
 live results. The terminal palette reads both points on demand.
 
+* Guest access boundary
+
+The owner controls the notebook file, extensions and normal interfaces.
+Those are trusted and are not protected from one another by guest
+permissions. The customer interface is a separate loopback Fluxion
+process with no owner routes, notebook component or extension loading.
+It serves static assets and four POST operations for entry, viewing,
+one response and closing. A per-process ticket is exchanged once for
+an in-memory pass. The browser removes the fragment and does not store
+the pass in a cookie or local storage. The server fixes the grant and
+its unique identity at startup, rather than accepting an actor from
+the client. Possession of the ticket is not proof of personal identity.
+
+Each access event is a separate Kairos entity of kind =portal=.
+Its transaction number identifies it in the notebook. Folding these
+events gives the current grants, releases, withdrawals, responses and
+revocations. No editing or restore operation on ordinary documents
+replays an access event. The guest receives only an explicit projection:
+their name, organisation, role and expiry, active releases with title,
+literal text, revision and expiry, and their own responses. The portal
+never renders an owner document, resolves a link or walks a project.
+
+All guest reads check current policy before using historical data.
+The current CRM relationship and both names must still match the grant.
+Each response checks role, ownership, expiry and previous response
+inside the same writer snapshot used to record it. Revocation stops
+subsequent reads and decisions, not copies already delivered. Decisions
+are feedback, not signatures or internal workflow transitions.
+
+Access events are retained in full backups. Current-state copies and
+ordinary Org and JSON library exports exclude the entire access ledger.
+Use =portal-log= for an explicit private audit export. Restoring an
+earlier backup also restores earlier policy, never the running server
+or an invitation. Recheck the register before starting a guest session.
+
 * Source, outline and rich views
 One document owns an ordered sequence of identified blocks. Start with
 one source line per block, including empty lines. Headings and checklist

@@ -7,6 +7,7 @@ test:
 
 test-web:
 	python3 tests/web.py
+	python3 tests/portal.py
 
 image:
 	bin/build-image

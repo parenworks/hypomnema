@@ -393,6 +393,7 @@ use in the terminal. Do not put key material in the desktop entry.
 | Ctrl-Alt-T           | Open the personal day plan                   |
 | Ctrl-Alt-R           | Requests, or one occurrence in a series form  |
 | Ctrl-Alt-L           | Reports and comparisons                       |
+| Ctrl-Alt-G           | Guest access and review responses             |
 | Ctrl-Alt-V           | Cycle filters in Calendar                     |
 | Ctrl-Alt-N           | Create an event in Calendar                   |
 | Ctrl-Alt-P           | Open Pipeline                                 |
@@ -1512,6 +1513,128 @@ snapshot holds both endpoints fixed until you choose *Live*, change
 scope or leave Reports. JSON includes the item rows and, if requested,
 the earlier report under =before=. It omits the original message but
 contains titles and task text. Treat saved output as private data.
+
+* Guest access and customer review
+
+Suppose two clients belong to one survey programme. You want Sam to
+check a particular map description without seeing your working notes,
+the other client, or your next draft. Share a saved note with Sam,
+not the project. The new grant starts empty. Even a second person at
+the same organisation needs a separate grant and separate releases.
+
+[[file:desktop/share/guest-access.png]]
+
+** Owner workflow
+
+1. In Contacts, create an organisation and link a person to it.
+   Confirm the names and IDs. Save a note containing only the material
+   intended for that person. A short dedicated delivery note is safest.
+2. With the note open in the reader, press Ctrl-Alt-G and choose
+   *New guest*. Select the person and organisation. Choose *Reader*
+   for viewing or *Reviewer* for viewing and responding. The default
+   is Reader with access ending today. Set a real last day of access
+   and choose *Grant access*. No link is sent or server started.
+3. Select the guest, then *Share current note*. Read the title and
+   full text. All literal text, including comments, URLs, link labels,
+   source blocks and internal references, will be visible. Links do
+   not open other documents. The portal does not load attachments,
+   properties, message metadata, project membership or other revisions.
+4. Set the last day for this release. It cannot outlast the guest's
+   access. Dates are inclusive in the notebook machine's local time.
+   Choose *Approve and share*. If the note changed since preview,
+   refresh and read the new version before trying again.
+5. The guest number shown in the launch command is the grant ID,
+   not the contact or organisation ID. In a terminal using the same
+   notebook and key, run the command shown, for example =hypo portal 3=.
+   For a separate notebook use its own launcher or environment.
+6. After review, choose *Refresh* in Guest access. You can also use
+   =hypo portal-list= or Ctrl-P then Guest access in the terminal
+   notebook to inspect decisions. To publish a correction, withdraw
+   the earlier release first, then approve the new revision.
+
+** Guest experience
+
+[[file:desktop/share/review-room.png]]
+
+The terminal prints a private single-use link for a session on this
+machine only. Use a separate browser profile without access to your
+owner workspace. Do not give a guest your shell, desktop account,
+notebook files, encryption key or the link printed by =hypo web=.
+Do not forward the local link to a remote customer. It points to
+127.0.0.1 and will not open your notebook on another computer.
+
+The guest sees the organisation, their name and role, and a list of
+released revisions. A reviewer can *Accept revision* or *Request
+changes*. A request for changes needs an explanation. A response
+is a single line of up to 1000 characters. The response is final for
+that release. It does not edit the note, change a work item, approve a
+Phase 10 request, or send a reply. Readers have no response controls.
+
+Use the page's *Refresh* button, not browser reload. Reloading the tab
+loses its pass. Choose *End session* to clear the view and invalidate
+the pass. Ctrl-C stops the portal server. A new run is needed for
+another invitation. Only one run can use a port at a time. The default
+port is 5231. Set =HYPO_PORTAL_PORT= to use another local port.
+
+The server runs for at most 30 minutes from launch, including the
+time before opening the link. Whoever opens the invitation first
+can act as the named guest. Attribution records that grant, not a
+verified human identity or legal signature. This mode is for local
+review, not unattended remote access, shared editing or public hosting.
+
+** Command line
+
+Use a disposable notebook for this example. It creates a guest and
+prints a preview, but starts no server. The IDs are from a new notebook.
+
+#+begin_src sh
+(
+  export HYPO_DB="$(mktemp -d)/book.log"
+  unset HYPO_KEY_FILE HYPO_EXTENSIONS
+  LAST=$(date -d '+7 days' +%F)
+  hypo organisation "Estuary Works"
+  hypo contact "Sam Lee" "" "" 1
+  hypo portal-grant 3 1 reviewer "$LAST"
+  hypo note "Site visit" "Meet by the north quay."
+  hypo portal-preview 7
+  hypo portal-share 3 7 b4 "$LAST"
+  hypo portal-list
+  hypo append 7 "Private planning note"
+  hypo portal-log 3
+  hypo portal-withdraw 5
+  hypo portal-revoke 3
+)
+#+end_src
+
+In this example guest 3 and contact 3 happen to have the same number.
+Use the guest ID printed by =portal-grant=, the note ID and basis
+printed by =portal-preview= and the release ID printed by =portal-share=.
+The preview is a terminal rendering, so control characters are displayed
+as spaces. Review unusual source in the desktop before approving it.
+
+** Access and retention
+
+| Action             | Result                                                   |
+| Withdraw           | Removes one release from that guest's next view.         |
+| Revoke access      | Ends the entire grant, including all current releases.   |
+| Change role        | Revoke and issue a fresh grant. Nothing carries over.    |
+| Change CRM details | A changed name or organisation link suspends access.     |
+| Expiry             | Further access stops after the specified local day.     |
+
+Suspension is reversible if the original names and link return. Revoke
+the grant when someone leaves an organisation. Check all grants for
+that person. Revoking one does not affect another. Refresh checks the
+current rules, as does every submitted response. Previously delivered
+text can remain on screen or in copies. Withdrawal cannot recall it.
+
+The notebook keeps grants, releases, dates, comments, decisions and
+closures in its history. This is access expiry, not automatic erasure.
+=hypo portal-log= prints the private audit history as one JSON event
+per line. It is not included in =export-all= or =copy-without=.
+Encrypted backup and restore preserve the register as of that backup.
+An old backup can predate a revocation. Check =hypo portal-list= and
+revoke obsolete grants before starting a new session after recovery.
+No session pass or invitation is restored.
 
 * Programming the notebook
 

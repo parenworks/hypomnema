@@ -648,6 +648,57 @@ private slots:
         });
     }
 
+    void guestAccess() {
+        withWindow([](QQuickWindow *window, Backend &backend, const QString &) {
+            auto *panel = window->findChild<QObject *>("guestAccess");
+            QVERIFY(panel);
+            auto find = [&](const QString &name) { return item(window->contentItem(), name); };
+            auto press = [&](const QString &name) {
+                QTRY_VERIFY(find(name) && find(name)->isVisible() && find(name)->isEnabled());
+                find(name)->forceActiveFocus();
+                QTest::keyClick(window, Qt::Key_Space);
+                QTRY_VERIFY(!backend.busy());
+                QVERIFY2(backend.error().isEmpty(), qPrintable(backend.error()));
+            };
+            auto guest = [&] { return panel->property("guest").toMap(); };
+            backend.command("organisation", {{"id", 0}, {"title", "Estuary Works"}, {"email", ""}, {"phone", ""}});
+            QTRY_VERIFY(!backend.busy());
+            auto org = backend.state()["note"].toMap()["id"];
+            backend.command("person", {{"id", 0}, {"title", "Sam Lee"}, {"email", ""}, {"phone", ""},
+                                       {"organisation", org}});
+            QTRY_VERIFY(!backend.busy());
+            backend.command("create", {{"title", "Survey"}, {"source", "Only this version"}});
+            QTRY_VERIFY(!backend.busy());
+            const auto original = backend.state()["note"].toMap();
+            QTest::keyClick(window, Qt::Key_G, Qt::ControlModifier | Qt::AltModifier);
+            QTRY_VERIFY(panel->property("opened").toBool());
+            press("addGuest");
+            auto *role = find("guestRole");
+            QVERIFY(role);
+            QCOMPARE(role->property("currentIndex").toInt(), 0);
+            role->setProperty("currentIndex", 1);
+            press("confirmGuest");
+            QTRY_COMPARE(guest()["role"].toString(), "reviewer");
+            QCOMPARE(guest()["organisation"], org);
+            QVERIFY(guest()["releases"].toList().isEmpty());
+            press("shareNote");
+            QCOMPARE(panel->property("mode").toString(), "share");
+            QCOMPARE(panel->property("original").toMap()["source"], original["source"]);
+            press("confirmGuest");
+            QTRY_COMPARE(guest()["releases"].toList().size(), 1);
+            const auto release = guest()["releases"].toList().front().toMap();
+            QCOMPARE(release["revision"], original["revision"]);
+            QVERIFY(!find("shareNote")->isEnabled());
+            press("withdraw:" + release["id"].toString());
+            press("confirmGuest");
+            QTRY_COMPARE(guest()["releases"].toList().front().toMap()["status"].toString(), "withdrawn");
+            press("revokeGuest");
+            press("confirmGuest");
+            QTRY_COMPARE(guest()["status"].toString(), "revoked");
+            QCOMPARE(backend.state()["note"].toMap()["revision"], original["revision"]);
+        });
+    }
+
     void requestsAndReports() {
         withWindow([](QQuickWindow *window, Backend &backend, const QString &) {
             auto find = [&](const QString &name) { return item(window->contentItem(), name); };

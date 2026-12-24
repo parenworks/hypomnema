@@ -7,12 +7,12 @@
   :in-order-to ((test-op (test-op "hypomnema/tests"))))
 
 (asdf:defsystem "hypomnema/core"
-  :depends-on ("kairos" "organon" "cl-ppcre" "yason" "babel" "cl-base64" "sb-posix")
+  :depends-on ("kairos" "organon" "cl-ppcre" "yason" "babel" "cl-base64" "sb-posix" "alexandria" "ironclad")
   :serial t
   :components ((:file "src/model") (:file "src/inline") (:file "src/store") (:file "src/revisions")
                (:file "src/development") (:file "src/library") (:file "src/calendar") (:file "src/pipeline") (:file "src/ical")
                (:file "src/extensions") (:file "src/records") (:file "src/projects")
-               (:file "src/requests") (:file "src/reports") (:file "src/protection")))
+               (:file "src/requests") (:file "src/reports") (:file "src/sharing") (:file "src/protection")))
 
 (asdf:defsystem "hypomnema/tui"
   :depends-on ("hypomnema/core" "sb-posix")
@@ -30,7 +30,7 @@
                "spinneret" "ironclad" "bordeaux-threads")
   :serial t
   :components ((:file "src/web/workspace") (:file "src/web/render")
-               (:file "src/web/planner") (:file "src/web/server")))
+               (:file "src/web/planner") (:file "src/web/server") (:file "src/web/portal")))
 
 (asdf:defsystem "hypomnema/tests"
   :depends-on ("hypomnema/tui" "fiveam")

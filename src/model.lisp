@@ -19,6 +19,8 @@
            #:add-work #:work-plan #:work-groups #:work-label #:work-scopes
            #:propose-request #:review-request #:request-stage #:request-work #:requests
            #:read-report #:snapshot-report #:report-lines
+           #:portal-grant #:portal-share #:portal-revoke #:portal-withdraw
+           #:portal-register #:portal-view #:portal-review #:portal-denied
            #:topics #:ensure-topic #:topic-key #:topic-members #:topic-p #:topic-for
            #:in-topic-p #:set-topic #:topic-fields
            #:library-filter #:targets #:reference #:from-template #:save-search #:saved-searches

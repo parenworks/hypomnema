@@ -11,7 +11,12 @@
   (setf *random-state* (sb-ext:seed-random-state t))
   (handler-case
       (let ((args (if image-p (cdr sb-ext:*posix-argv*) (uiop:command-line-arguments))))
-        (cond ((equal args '("web"))
+        (cond ((and (equal "portal" (first args)) (= (length args) 2))
+               (ql:quickload :hypomnema/web :silent t)
+               (uiop:symbol-call :hypomnema.web :start-portal
+                                 (uiop:symbol-call :hypomnema :open-notebook)
+                                 (parse-integer (second args))))
+              ((equal args '("web"))
                (ql:quickload :hypomnema/web :silent t)
                (uiop:symbol-call :hypomnema.web :start
                                  (uiop:symbol-call :hypomnema :open-notebook)))

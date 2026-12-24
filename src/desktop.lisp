@@ -709,6 +709,32 @@
                (when (= attempt 6) (error condition))
                (sleep (* 0.015 (1+ attempt)))))))
 
+(defun guest-panel (book notes op request)
+  (flet ((arg (key) (gethash key request)))
+    (let ((event
+            (cond ((equal op "guest-list") nil)
+                  ((equal op "guest-grant")
+                   (portal-grant book (arg "person") (arg "organisation") (arg "role") (arg "through")
+                                 :person-revision (arg "personRevision")
+                                 :organisation-revision (arg "organisationRevision")))
+                  ((equal op "guest-share")
+                   (portal-share book (arg "guest") (arg "id") (arg "revision") (arg "through")))
+                  ((equal op "guest-revoke") (portal-revoke book (arg "guest")))
+                  ((equal op "guest-withdraw") (portal-withdraw book (arg "release")))
+                  (t (error "Unknown guest operation.")))))
+      (object "guests" (gethash "guests" (portal-register book))
+              "updated" (when event (gethash "guest" event))
+              "people"
+              (coerce (loop with index = (hypomnema::record-index notes)
+                            for person in (contacts notes)
+                            for org = (gethash (property person "crm/organisation") index)
+                            when (and (equal "person" (contact-kind person)) org
+                                      (equal "organisation" (contact-kind org)))
+                              collect (object "person" (id person) "personRevision" (revision person)
+                                              "organisation" (id org) "organisationRevision" (revision org)
+                                              "label" (format nil "~A / ~A" (work-label person) (work-label org))))
+                      'vector)))))
+
 (defun serve-window (book draft split-draft)
   ;; One private child per window. Only JSON records go to the parent pipe.
   (let ((out *standard-output*) (*standard-output* *error-output*) notes rows (initial t))
@@ -737,6 +763,8 @@
                                        collect (object "project" project "decision" decision
                                                        "text" (second (mnemosyne-reference catalog project decision)))))
                                'vector))))))
+                     ((uiop:string-prefix-p "guest-" op)
+                      (return-from dispatch (object "panel" (guest-panel book notes op request))))
                      ((equal op "report")
                       (let ((scope (gethash "scope" request)))
                         (return-from dispatch

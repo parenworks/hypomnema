@@ -18,7 +18,7 @@ fi
 
 # Tests and development runs load source. Never retry a command after a
 # saved image has started: the command may already have committed a note.
-if [ "${1:-}" != test ] && [ "${1:-}" != web ] && [ "${HYPO_SOURCE:-0}" != 1 ] && [ -x "$image" ]; then
+if [ "${1:-}" != test ] && [ "${1:-}" != web ] && [ "${1:-}" != portal ] && [ "${HYPO_SOURCE:-0}" != 1 ] && [ -x "$image" ]; then
     changed=$(find "$root/src" "$root/bin" "$root/hypomnema.asd" \
         "$root/../kairos/src" "$root/../kairos/kairos.asd" \
         "$root/../organon/src" "$root/../organon/organon.asd" \

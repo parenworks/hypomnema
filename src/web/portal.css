@@ -1,0 +1,35 @@
+@font-face {font-family:Manrope;src:url(/manrope.woff2);font-weight:300 800}
+@font-face {font-family:Space;src:url(/space.woff2);font-weight:300 700}
+:root {
+  --paper:#0b1420; --edge:#2c4156; --mint:#62e6cc; --ink:#edf5fb;
+  --muted:#adc0d3; --active:#10333b;
+  color-scheme:dark; color:var(--ink); font:500 16px/1.55 Manrope,sans-serif;
+  background:radial-gradient(ellipse at 78% 0,#10303c,transparent 58%),#07111e;
+}
+* {box-sizing:border-box}
+body {margin:auto;max-width:1120px;padding:0 clamp(18px,5vw,60px);min-height:100vh}
+header,.brand {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header {padding:24px 0;border-bottom:1px solid var(--edge)}
+.brand {margin-right:auto;font:600 20px Space,sans-serif}
+main {margin:clamp(30px,6vw,72px) 0;overflow-wrap:anywhere}
+h1,h2,h3 {font-family:Space,sans-serif;line-height:1.1;margin:12px 0}
+h1 {font-size:clamp(2rem,5vw,3.7rem);letter-spacing:-.04em}
+h2 {font-size:clamp(1.6rem,3vw,2.25rem)}
+.eyebrow {color:var(--mint);font-size:.8rem;letter-spacing:.08em;text-transform:uppercase;margin:0}
+#access,small {color:var(--muted)}
+#notice {color:#ffc181}
+#room:not([hidden]) {display:grid;grid-template-columns:minmax(170px,27%) 1fr;gap:24px;margin-top:38px}
+nav button,article {width:100%;border:1px solid var(--edge);border-radius:10px;min-width:0}
+article {padding:clamp(18px,4vw,42px);background:var(--paper)}
+pre {white-space:pre-wrap;font:inherit;font-size:1.08rem;line-height:1.7;margin:30px 0}
+button,input {font:inherit;border:1px solid var(--edge);border-radius:6px;background:transparent;padding:8px 14px;color:inherit}
+button {cursor:pointer;font-size:.92rem;font-weight:700;overflow-wrap:anywhere}
+button:hover,button[aria-pressed=true] {background:var(--active);border-color:var(--mint);color:var(--mint)}
+button:disabled {opacity:.5;cursor:default}
+button.primary {background:var(--mint);color:#082926}
+nav button {text-align:left;padding:16px;margin-bottom:10px;font-size:1rem}
+small {display:block;margin-top:6px;font-weight:500}
+form {border-top:1px solid var(--edge);padding-top:24px}
+input {width:100%;margin-top:8px}
+form button {margin:18px 8px 0 0}
+@media(max-width:680px){#room:not([hidden]){grid-template-columns:100%;gap:8px}.brand{width:100%}}

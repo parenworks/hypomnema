@@ -16,6 +16,7 @@
         <file>ProjectPlan.qml</file>
         <file>RequestInbox.qml</file>
         <file>ReportBook.qml</file>
+        <file>GuestAccess.qml</file>
         <file>DevelopmentLinks.qml</file>
         <file>CalendarEntry.qml</file>
         <file>WeekGrid.qml</file>

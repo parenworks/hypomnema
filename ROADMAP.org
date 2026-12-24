@@ -1,8 +1,8 @@
 #+title: Hypomnema / Delivery order
 
-Phases 4 and 6 through 11 have local implementations. Phase 5 is on hold.
+Phases 4 and 6 through 12 have local implementations. Phase 5 is on hold.
 Manual acceptance remains separate, particularly for live providers
-and assistive technology. Phase 12 is next. Later phases describe
+and assistive technology. Phase 13 is next. Later phases describe
 a direction, not features available today.
 The notebook should remain useful without any project or business modules.
 
@@ -99,13 +99,15 @@ The notebook should remain useful without any project or business modules.
     Review open work, blockers, overdue actions, pending requests and
     milestone progress. Compare dates or Kairos revisions without
     changing the notebook. Export a report as JSON on standard output.
+12. Collaboration, permissions and customer portals (local review).
+    Bind a reader or reviewer grant to a person and organisation.
+    Approve individual document revisions with expiry. Record attributed
+    acceptance or requested changes. Withdraw a release or revoke a
+    grant without deleting history. Give a single guest a separate
+    loopback session. Remote identity verification, hosted access and
+    shared editing are not part of this local implementation.
 
 * Future modules
-
-** 12. Collaboration, permissions and customer portals
-Establish identity, access controls, customer isolation, attribution and
-retention rules before sharing operational records. Allow customers to
-review only the material approved for them.
 
 ** 13. Specialised operational modules
 An inspection programme is one example. Link a request to a customer

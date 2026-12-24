@@ -1,6 +1,6 @@
 (defpackage #:hypomnema.web
   (:use #:cl #:hypomnema)
-  (:export #:start))
+  (:export #:start #:start-portal))
 
 (in-package #:hypomnema.web)
 
