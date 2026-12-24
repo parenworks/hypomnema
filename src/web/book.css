@@ -263,6 +263,10 @@ textarea {flex:1;resize:vertical;line-height:1.65;min-height:270px;padding:0;fon
 .report-counts strong {display:block;font-size:1.65rem;color:var(--heading)}
 .report-counts [data-metric=overdue] strong {color:var(--accent)}
 #report-dates input {flex:1 1 155px;min-width:0;width:auto}
+.app-grid {margin:22px 0 36px;overflow-wrap:anywhere}
+.app-grid h2 {font:600 1.4rem var(--display);color:var(--heading)}
+.app-grid .work-end {flex-wrap:wrap;gap:8px}
+#app-new input,#app-new select {flex:1 1 140px;min-width:0;width:auto}
 .request-copy pre {white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;background:var(--sheet)}
 #workspace[data-calendar] .back,#workspace[data-calendar] article .appearance {display:flex}
 .planner {flex:1;min-height:0;overflow:auto;background:radial-gradient(ellipse at 82% 0,var(--aura),transparent 45%)}

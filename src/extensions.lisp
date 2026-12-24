@@ -33,7 +33,7 @@
       (loop for (name kind target . extra) in fields for key = (field-name name) collect
         (progn
           (when (or extra (member key seen :test #'equal) (equal key "document")
-                    (not (member kind '(:text :integer :date :boolean :relation)))
+                    (not (member kind '(:text :integer :date :boolean :relation :money :quantity :minutes)))
                     (if (eq kind :relation) (not target) target))
             (error "Invalid or duplicate field: ~A" key))
           (push key seen)

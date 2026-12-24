@@ -1636,6 +1636,215 @@ An old backup can predate a revocation. Check =hypo portal-list= and
 revoke obsolete grants before starting a new session after recovery.
 No session pass or invitation is restored.
 
+* Applications in one notebook
+
+An application adds a set of record types, forms and rules. It does
+not make a new notebook. A project, a note and a person can each be
+linked from several applications. Disabling one does not move or
+delete the underlying records. Start with the [[file:APPLICATIONS.org][catalogue]].
+
+** Home and the register
+
+Press Ctrl-Alt-M or choose Applications from Ctrl-Shift-P. Type in
+Filter, then press Return to open the first match. Alt-1 also opens
+the first result. Inspect the record types, stages, fields and required
+applications before choosing Enable. Dependencies become active too.
+The notebook starts with an empty Home. Pin to Home or Hide from Home
+changes the shared dashboard, not access rights or the saved window
+layouts available on Ctrl-Alt-W.
+
+Choose an enabled application. *Open work* counts records not in
+their final stage, including records without deadlines. Overdue means
+open and due before the report day. Choose a type, then New record.
+With All records selected, the first type is the default. Give it a
+title, save, enter its properties and add links. The document role
+links an ordinary note, including notes with attachments or a
+calendar schedule. A due field does not book a calendar event.
+
+Use Register for the whole list, Schedule for dated rows, By stage
+to group like states, Relationships for linked rows, Grid for a
+single type or Hierarchy for parents and children. Select a grid row
+to edit it. A hierarchy shows one parent path per row. The other
+links remain on the record. Use Previous and Next for one step at a
+time. A missing condition appears on the row. Refresh after another
+window changes a record or an application.
+
+Choose Draft report to create a private Org note. Check its entire
+contents, including the titles of linked documents, before releasing
+any revision in Guest access. No workflow stage, including published,
+released, paid or approved, sends anything or grants access.
+
+In the terminal, press Ctrl-P and choose Application home. Choose
+Home or an enabled application, then type to filter the report.
+Use New record and Browse records for creation and document links.
+The owner's browser has an Applications section with Home, application
+tabs, record creation and forward steps. Open a title to see fields
+and linked notes. Use the desktop or CLI for lifecycle changes and
+the full property and relationship editor.
+
+** Try Development and Research
+
+Run this example in a fresh Bash subshell. The data is fictional.
+The first check describes a plan, not an installation.
+
+#+begin_src sh
+bash
+unset HYPO_KEY_FILE HYPO_EXTENSIONS
+export HYPO_DB="$(mktemp -d)/book.log"
+hypo modules
+hypo module-check research
+hypo module-enable research
+hypo module-enable development
+project=$(hypo record-new project "Estuary" | awk '{print $1}')
+repo=$(hypo record-new repository "Tide tables" | awk '{print $1}')
+hypo record-link "$repo" project "$project"
+paper=$(hypo record-new publication "Estuary currents" \
+  authors="Sam Lee" year=2026 journal="Survey notes" | awk '{print $1}')
+question=$(hypo record-new question "When does flow reverse?" | awk '{print $1}')
+hypo record-link "$question" project "$project"
+claim=$(hypo record-new claim "Flow reverses before noon" | awk '{print $1}')
+hypo record-link "$claim" question "$question"
+hypo record-link "$claim" supports "$paper"
+hypo module-report research
+hypo module-csl
+hypo home
+#+end_src
+
+The repository and question point at one project. A second paper can
+contradict or qualify a claim using =contradicts= or =qualifies=.
+The evidence counts are links, not votes or a calculated conclusion.
+For a quotation, supply the excerpt and page and link the original
+publication or book. The CSL JSON export uses the publication's
+authors field as a literal name. It is not a bibliography formatter.
+
+To check an existing trusted checkout, run the following *from that
+checkout*. Git must be installed. The notebook stores the branch,
+commit, local tracking name, counts and dirty flag. It does not
+store the checkout path, filenames, remote URL or diff. Submodules
+are ignored. A new observed commit clears the previous test result.
+Set =tests= to =pass= only after checking that version yourself.
+
+#+begin_src sh
+rev=$(hypo record "$repo" | awk 'NR==1 {print $2}')
+hypo module-git "$repo" "$rev" "$PWD"
+hypo module-report development
+#+end_src
+
+Update means behind the locally known upstream, Publish means ahead,
+and Diverged means both. Review edits takes priority. Check upstream
+means the comparison is incomplete. A local comparison cannot tell
+whether someone has since pushed to a server. Refresh tracking refs
+yourself when appropriate. No application runs Git in the background.
+
+** Lifecycle, reports and history
+
+Continue in the disposable shell. The past report reads the book
+before the workflow step and the later dashboard changes.
+
+#+begin_src sh
+rev=$(hypo record "$claim" | awk 'NR==1 {print $2}')
+hypo module-move "$claim" "$rev" assessed
+hypo module-report research "$rev"
+hypo module-json research
+hypo module-draft research
+hypo module-hide research
+hypo module-pin research
+hypo module-disable research
+hypo record "$claim"
+hypo module-remove research
+hypo module-history research
+hypo module-enable research
+hypo module-info research
+exit
+#+end_src
+
+An outdated revision fails instead of overwriting newer work.
+Disable dependants first. Disable leaves the definition visible and
+the records readable in Records, history and export. Remove requires
+a disabled application and removes its card. It retains ownership,
+history and the pinned definition, so the same ID can be enabled
+again. Neither action erases data. A fresh current-state copy retains
+the current definitions, not the old event history. A verified archive
+preserves both. Plain export includes =applications.json= when there
+are definitions. Treat it and any report output as private data.
+
+** Design a field register
+
+[[file:desktop/share/designer.png]]
+
+Open Designer in Applications or press Ctrl-N inside the panel. Try
+Name =Survey desk=, Application ID =survey=, no dependencies, Record
+type =station=, and the stages =draft review complete=. Use
+=depth:quantity due:date= for fields, =review:depth= for the stage
+condition and ={title} at {depth}= for the report template. Choose
+Add type. Check the row or use Edit to return it to the form. Choose
+Create application. The resulting application belongs to this book.
+Enter =8.25 m= for depth, then move the station to review.
+
+The equivalent JSON definition is:
+
+#+begin_src json
+{
+  "id": "survey", "label": "Survey desk", "version": 1, "requires": "",
+  "entities": [
+    {"kind": "station", "states": "draft review complete",
+     "fields": "depth:quantity due:date", "gates": "review:depth",
+     "template": "{title} at {depth}"}
+  ]
+}
+#+end_src
+
+Use =hypo module-info survey= to export the installed definition.
+Use =hypo module-preview FILE= to check a local JSON file and see the
+planned definitions, then =hypo module-install FILE= to apply them.
+For a second version, increment version and append an optional field
+such as =observer:@person=. Existing readings remain intact and the
+new field starts empty. For a newer bundled definition, inspect
+=hypo module-check NAME upgrade= before =hypo module-upgrade NAME=.
+Changing an existing field type, workflow, requirement or dependency
+is refused rather than guessing a conversion.
+
+IDs start with a lower case ASCII letter, followed by lower case
+letters, digits or hyphens, up to 64 characters. Entity IDs are
+unique throughout a notebook. For instance, the fieldwork example
+also owns =station=, so try it in a separate book.
+
+- Separate field declarations, stages and dependencies with spaces.
+  The first stage is the initial state. The last is complete.
+- A bare name means text. Other scalar types are =integer=, =boolean=,
+  =date=, =money=, =quantity= and =minutes=. Use =due:date= for the
+  workspace schedule. Enter dates as YYYY-MM-DD, booleans as true or
+  false and minutes as nonnegative whole numbers.
+- Use =amount:money= with =12.50 GBP= or =depth:quantity= with
+  =0.125 m=. Totals group by record type, field and literal unit.
+  There is no exchange rate, automatic unit conversion or balance
+  reconciliation. See [[file:APPLICATIONS.org][the catalogue]] for precision limits.
+- Use =site:@site= for a relationship. Targets must be built in, part
+  of the definition or declared by a direct dependency. The roles
+  =parent=, =broader= and =depends= reject circular paths.
+- Prefix a field with an exclamation mark to require it before every
+  forward step. Use a stage condition such as =review:depth= for a
+  single entry check or ~filed:station=installed~ to test all linked
+  stations. Conditions are checked on entry, not continuous locks on
+  related records. An approval gate on a work item checks the final
+  decision of its originating request. See Change management in the
+  catalogue for the distinction from signing a document.
+- Templates substitute ={title}=, ={id}=, ={state}= and declared
+  fields. A relation prints target numbers. Templates are not Lisp.
+
+For a trusted Common Lisp definition, inspect the
+[[file:examples/fieldwork/fieldwork.lisp][fieldwork system]] and its [[file:examples/fieldwork/load.lisp][loader]] first. From the checkout in a
+disposable book, run:
+
+#+begin_src sh
+HYPO_EXTENSIONS="$PWD/examples/fieldwork/load.lisp" hypo module-check fieldwork
+HYPO_EXTENSIONS="$PWD/examples/fieldwork/load.lisp" hypo module-enable fieldwork
+hypo module-info fieldwork
+#+end_src
+
+The last command uses only stored data. The loader itself runs local
+code with your permissions. Never point it at an unreviewed file.
+
 * Programming the notebook
 
 Extensions are ordinary trusted Common Lisp code. They run with your

@@ -3,6 +3,7 @@ test:
 	bin/hypo test
 	python3 tests/terminal.py
 	python3 tests/workflows.py
+	python3 tests/applications.py
 	python3 tests/migration.py
 
 test-web:

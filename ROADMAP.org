@@ -1,9 +1,9 @@
 #+title: Hypomnema / Delivery order
 
-Phases 4 and 6 through 12 have local implementations. Phase 5 is on hold.
+Phases 4 and 6 through 13 have local implementations. Phase 5 is on hold.
 Manual acceptance remains separate, particularly for live providers
-and assistive technology. Phase 13 is next. Later phases describe
-a direction, not features available today.
+and assistive technology. Phase 13 delivers the shared framework and
+initial workflows, not a complete vertical product for every domain.
 The notebook should remain useful without any project or business modules.
 
 * Current roadmap
@@ -107,9 +107,21 @@ The notebook should remain useful without any project or business modules.
     loopback session. Remote identity verification, hosted access and
     shared editing are not part of this local implementation.
 
-* Future modules
+13. Application workspaces (implemented locally).
+    Enable versioned definitions per notebook. Use Home, typed forms,
+    workflow checks, relationship views and historical reports.
+    Track development against local Git refs and research claims
+    against publications. Design new registers as data or load a
+    trusted Lisp system. See the [[file:APPLICATIONS.org][catalogue and boundaries]].
 
-** 13. Specialised operational modules
+* Further specialist work
+
+The catalogue supplies working starter registers. Domain-specific
+revision migrations beyond additive changes, new authenticated roles,
+resource levelling, specialist document layouts, formal certification
+and accounting controls are future work.
+
+** Inspection management
 An inspection programme is one example. Link a request to a customer
 and site, assign a team, schedule the visit and track findings. Keep the
 approved report revision connected to delivery and any corrective work.

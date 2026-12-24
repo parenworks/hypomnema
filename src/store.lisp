@@ -11,9 +11,19 @@
     (:line/ordinal :db.type/integer)
     (:line/text :db.type/string)))
 
+(defun open-store (book)
+  ;; All clients briefly take the writer lock, even for a snapshot. Retry
+  ;; acquisition only, before invoking any caller or submitting any facts.
+  (loop for attempt from 0
+        do (handler-case
+               (return (kairos/checkpoint:make-transactor-with-checkpoint
+                        (notebook-path book) :schema (schema) :encryption-key (notebook-key book)))
+             (kairos/storage/wal::writer-busy (condition)
+               (when (= attempt 6) (error condition))
+               (sleep (* 0.015 (1+ attempt)))))))
+
 (defmacro with-store ((writer view book) &body body)
-  `(let* ((,writer (kairos/checkpoint:make-transactor-with-checkpoint
-                    (notebook-path ,book) :schema (schema) :encryption-key (notebook-key ,book)))
+  `(let* ((,writer (open-store ,book))
           (,view (tx:transactor-db ,writer)))
      (unwind-protect (progn ,@body)
        (kairos/storage/wal:wal-close (tx:transactor-wal ,writer)))))
@@ -77,7 +87,7 @@
 (defun library-snapshot (book &key basis)
   (with-store (writer current book)
     (let ((view (at-basis current basis)))
-      (values (snapshot-items view nil) (snapshot-items view t)))))
+      (values (snapshot-items view nil) (snapshot-items view t) (module-events view)))))
 
 (defmethod documents ((book notebook) &key query basis)
   (with-store (writer view book)

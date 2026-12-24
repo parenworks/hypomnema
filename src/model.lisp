@@ -14,6 +14,8 @@
            #:development-links #:link-development #:unlink-development
            #:mnemosyne-catalog #:mnemosyne-reference #:sextant-location #:caline-excerpt
            #:typed-record #:record-kind #:records #:find-record #:create-record #:rename-record
+           #:define-module #:module-definition #:module-plan #:module-change #:module-history
+           #:module-workspace #:module-report #:module-action #:module-schemas #:module-events
            #:record-value #:set-record-value #:record-links #:set-record-link
            #:record-documents #:record-history #:restore-record #:library-snapshot
            #:add-work #:work-plan #:work-groups #:work-label #:work-scopes

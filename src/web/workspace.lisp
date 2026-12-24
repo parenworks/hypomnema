@@ -6,7 +6,8 @@
 
 (defstruct view notes records (section "All notes") (query "") selected reading
   editor original (form-id 0) notice conflict (day (today))
-  calendar-date weekly event-time calendar-filter (work-mode "board") work-scope frozen-report)
+  calendar-date weekly event-time calendar-filter (work-mode "board") work-scope frozen-report
+  app-events app-key)
 
 (defparameter *colours* hypomnema::*calendar-colours*)
 
@@ -54,7 +55,7 @@
   (let ((all (view-notes view)))
     (cond ((equal section "Today") (day-events all (view-day view)))
           ((equal section "Calendar") (day-events all (calendar-date view)))
-          ((member section '("Projects" "Reports") :test #'equal) nil)
+          ((member section '("Projects" "Reports" "Applications") :test #'equal) nil)
           ((equal section "Requests") (requests all))
           ((equal section "Agenda") (hypomnema::scheduled-events all))
           ((equal section "Pipeline") (pipeline all))
@@ -144,7 +145,22 @@
                  (view-section view) (topic-key saved) (view-query view) ""))
           ((equal op "section")
            (setf (view-section view) (field params "arg") (view-query view) "" (view-frozen-report view) nil
-                 (view-selected view) nil (view-reading view) nil))
+                 (view-selected view) nil (view-reading view) nil (view-app-key view) nil))
+          ((and (equal (view-section old) "Applications") (equal op "app-view"))
+           (setf (view-app-key view) (unless (equal arg "0") arg)))
+          ((and (equal (view-section old) "Applications") (equal op "app-step"))
+           (let ((row (find number (view-records old) :key #'id)))
+             (unless (and row (property row "module")
+                          (eql (revision row) (fx:action-field params "basis" :type :integer)))
+               (error 'stale-edit))
+             (setf saved (set-record-value book row "state" (field params "state" 64)))))
+          ((and (equal (view-section old) "Applications") (equal op "app-new"))
+           (let* ((event (find (view-app-key old) (hypomnema::active-modules (view-app-events old))
+                               :key #'hypomnema::module-key :test #'equal))
+                  (kind (field params "kind" 64)))
+             (unless (and event (hypomnema::module-entity (gethash "definition" event) kind))
+               (error "Choose an active application."))
+             (setf saved (create-record book kind (field params "title" 300)))))
           ((and (equal (view-section old) "Reports") (equal op "report"))
            (handler-case
                (setf (view-frozen-report view)
@@ -229,7 +245,7 @@
                   "Could not save. Check the fields and whether the notebook is busy."))))
     (when (typep saved 'typed-record)
       (setf (view-records view) (cons saved (remove (id saved) (view-records old) :key #'id)))
-      (unless (equal op "work-state") (focus-note view note))
+      (unless (member op '("work-state" "app-step" "app-new") :test #'equal) (focus-note view note))
       (return-from transition (values view saved)))
     (when saved
       (when (and (eq (view-editor old) :event) (not (calendar-p old)))

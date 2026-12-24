@@ -1,0 +1,154 @@
+#+title: Hypomnema application catalogue
+
+Use Ctrl-Alt-M or =hypo modules=. The 56 definitions below provide
+98 record types. None is enabled in a new notebook. Run
+=hypo module-info NAME= for the exact forms, stages and report
+templates. See the [[file:GUIDE.org][user guide]] for keyboard and CLI examples, the
+[[file:src/catalogue.lisp][definitions]] for the Lisp source and the [[file:ROADMAP.org][roadmap]] for further work.
+
+Every definition has an editable register, typed links, ordered
+stages, a shared dashboard and historical reports. This does not
+mean every profession has its own finished application. The examples
+below distinguish specialist behaviour from starter registers.
+
+* Development and research
+
+| ID          | What to try |
+| development | Compare a checkout with its local tracking branch. Link components, defects, sessions, debt, releases and deployments. |
+| library     | Track books, authors and loans. Enter page and pages to see reading progress. |
+| research    | Connect questions to projects and experiments, claims to publications and quotations to sources. Export publications as CSL JSON. |
+
+For a repository, record the next task as well as its current state.
+Run =hypo module-git ID REV PATH= to observe a local checkout. Inspect
+the counts with =hypo record ID=. The advice is a prompt to check,
+not an instruction to publish. A live deployment step requires a
+verification date and a linked published release. Nothing deploys.
+
+For an evidence review, link different publications using =supports=,
+=contradicts= and =qualifies=. Inspect the counts and open the linked
+records before recording a conclusion. A link records your judgement,
+not a fact inferred by the software. Research brings in Personal
+library; books and publications remain separate types.
+
+* Professional registers
+
+| ID          | Starting point |
+| career      | CV variants, experience, applications and interviews. Link the existing private CRM notes rather than copying correspondence. |
+| consultancy | Proposals, engagements, deliverables, invoices and payments. Link contracts, time entries and expenses. |
+| contracts   | Counterparties, values, obligations, variations and expiry dates. |
+| time        | Record whole minutes and an optional hourly rate. Keep expenses separate. |
+| business    | Markets, campaigns, budgets and lead counts. |
+| meetings    | Project meetings, participants, decisions and next actions. |
+| writing     | Manuscripts, chapter order, word counts, submissions and authors. |
+
+An engagement can refer to an existing project. Link the customer's
+CRM note with the document role. Link work logs and expense records
+to an invoice. Set the invoice amount yourself. Totals include all
+stages and separate each record type, field and unit, so invoiced
+value and payments are not automatically netted. This is not a ledger
+or a tax calculation.
+
+Amounts use exact decimals and a three-letter upper case code. The
+default is two decimal places. JOD, BHD, KWD, OMR, TND, IQD and LYD
+allow three. JPY, KRW, VND, ISK, CLP, XAF and XOF allow none. This is
+a precision convention, not a currency registry. A time entry uses
+minutes times hourly rate divided by 60, rounded to the nearest minor
+unit with ties to even. For example, 90 minutes at 12.25 GBP yields
+18.38 GBP. Rates themselves are not summed.
+
+* Infrastructure and operations
+
+| ID             | Starting point |
+| infrastructure | Hosts, services, dependencies, domains and renewals. |
+| operations     | Service runbooks, rollback instructions and maintenance windows. |
+| incidents      | Affected service, impact, cause and response. |
+| releases       | Rollouts connecting a development release to a service. |
+| architecture   | Decisions, alternatives, components and interfaces. |
+| hardware       | Devices, serials, firmware and warranty dates. |
+| recovery       | Restore exercises, destination references, duration and results. |
+
+These are planning records, not monitoring agents. Use references
+to a secret manager, not credentials or private keys. The recovery
+register does not perform backups. Use the notebook backup and
+verification commands in the guide.
+
+* Engineering and assurance
+
+| ID           | Starting point |
+| documents    | Controlled revisions, owners, distribution and supersession. |
+| assets       | Customer sites, assets and parent equipment. |
+| facilities   | Buildings, spaces, assets, areas and contracts. |
+| maintenance  | Asset work orders, technicians, procedures and costs. |
+| calibration  | Instruments, standards, readings, tolerances and certificates. |
+| training     | Qualification holders, evidence, authorisation and expiry. |
+| quality      | Audits, nonconformities, corrective action and verification. |
+| inspections  | Inspection requests, visits, findings, reports and certificates. |
+| procurement  | Requisition, quotation, approval, order and receipt. |
+| inventory    | Stock locations, balances, reorder levels and requisitions. |
+| requirements | Project requirements, acceptance criteria and test evidence. |
+| engineering  | Designs, calculations, requirements and controlled drawings. |
+| laboratory   | Sample custody stages, measurements and calibration references. |
+| controls     | Project baselines, budget, actual cost and earned value. |
+| changes      | Change proposals with an explicit approved request gate. |
+| risk         | Probability and impact integers. The score is their product. |
+| safety       | Hazards linked to risks, controls, owners and review dates. |
+
+** Inspection example
+
+Enable =inspections= and review the assets, documents and training
+dependencies. Give the inspection a reference. Link a site before
+scheduling and an inspector before entering onsite. Supply the method
+before technical review. Link an approved controlled document before
+approval and mark that document distributed before release. To issue
+a certificate, link a released inspection. For a finding, record the
+responsible party, corrective action and verification evidence.
+
+These are entry checks on records. They do not validate a person's
+competence, certify a result, send a report or verify a signature.
+Use reviewed requests for commitments, a linked calendar note for the
+visit, and an explicitly released note revision for customer review.
+
+** Change management example
+
+Submit a project request through Requests. Finishing its review
+creates a linked work item. On a change record, link that work item
+as =approval= and the relevant project as =project=. The move from
+assessed to approved requires a work item originating from a finally
+approved request. An ordinary task is not enough. Any linked project
+must match the originating request. The notebook owner chooses the
+link. This checks provenance, not the legal authority of the reviewer.
+
+* Personal and creative registers
+
+| ID          | Starting point |
+| learning    | Courses, lessons, exercises and review dates. |
+| ideas       | Hypotheses, feasibility and prototypes. |
+| archive     | Origin, retention and review of personal material. |
+| decisions   | Options, assumptions, expectations and outcomes. |
+| genealogy   | Relatives, parent links, life dates and sources. |
+| atlas       | Concepts, broader topics, related terms and evidence. |
+| household   | Appliances, warranties, chores and due dates. |
+| shopping    | Products, suppliers, quantities and prices. |
+| finance     | Accounts, planned transactions and budgets. |
+| travel      | Trips, departure dates, reservations and costs. |
+| vehicles    | Registrations, mileage, service visits and insurance dates. |
+| health      | Private appointments, observations and measurements. |
+| meals       | Recipes, servings, cooking times and shopping links. |
+| goals       | Targets, progress, frequency and next steps. |
+| journal     | Personal milestones, reflections and related events. |
+| music       | Compositions, instruments, tempo and duration. |
+| photography | Shoots, locations, equipment and rights notes. |
+| media       | Scenes, sequence, cast and editing stages. |
+| collections | Provenance, acquisition dates, valuation and location. |
+| history     | Events, sources and competing accounts. |
+| geography   | Locations, coordinates, regions and parent places. |
+| languages   | Vocabulary, translations, examples and review dates. |
+
+* Local acceptance
+
+Run =make test= for catalogue loading, dependency and workflow
+failures, versions, recovery, a trusted ASDF example and a local Git
+fixture. Run =make test-web= for owner and guest browser circuits and
+=make test-desktop= for the Qt designer and record workflow. The
+catalogue loading check covers every definition. It does not constitute
+professional validation of the starter registers.

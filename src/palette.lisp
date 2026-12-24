@@ -150,7 +150,7 @@
                      ("New topic" . :new-topic) ("Browse topics" . :topics)
                      ("Development notes" . ":dev")
                      ("Browse records" . :records) ("New record" . :new-record)
-                     ("Project work" . :work)
+                     ("Project work" . :work) ("Application home" . :apps)
                      ("Reports" . :reports) ("Requests" . :requests) ("Guest access" . :guests)
                      ("Contacts" . ":contacts") ("Pipeline" . ":pipeline") ("Follow-ups" . ":follow-ups")
                      ("Project directory" . :directory)
@@ -173,6 +173,16 @@
           (t (case key
                (:records (browse-records desk note))
                (:work (project-work desk))
+               (:apps
+                (let* ((key (choose "APPLICATIONS"
+                              (cons '("Home" . nil)
+                                    (loop for event in (hypomnema::active-modules (module-history book))
+                                          for app = (gethash "definition" event)
+                                          collect (cons (gethash "label" app) (gethash "id" app))))))
+                       (report (module-report (module-workspace book key))))
+                  (setf (message desk)
+                        (choose "WORKSPACE" (loop for line in (hypomnema::lines report)
+                                                  unless (equal line "") collect (cons line line))))))
                (:guests
                 (let* ((guests (gethash "guests" (portal-register book)))
                        (guest (choose "GUEST ACCESS"
@@ -223,7 +233,8 @@
                     (jump-to desk (pick-note entries "PROJECT DIRECTORY")))))
                (:new-record
                 (let* ((type (choose "RECORD TYPE"
-                               (loop for schema in (hypomnema.extensions:record-types)
+                               (loop for schema in (append (hypomnema.extensions:record-types)
+                                                           (module-schemas (module-history book)))
                                      collect (cons (hypomnema.extensions:label schema)
                                                    (hypomnema.extensions:identifier schema)))))
                        (row (create-record book type (prompt "Record name: "))))

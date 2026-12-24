@@ -16,6 +16,11 @@ Basic.Popup {
     property var selected: null
     property bool refreshing: false
     property int requested: 0
+    property string newKind: ""
+    function createKind(kind: string): void {
+        newKind = kind
+        open()
+    }
     function showRecord(key: int): void {
         requested = key
         open()
@@ -73,9 +78,10 @@ Basic.Popup {
         filter.clear()
         viewChoice.currentIndex = 0
         load(requested)
-        if (requested < 0) {
+        if (newKind || requested < 0) {
             select(null)
-            type.currentIndex = types.findIndex(t => t.key === "project")
+            type.currentIndex = types.findIndex(t => t.key === (newKind || "project"))
+            newKind = ""
         }
         requested = 0
         if (!creating) filter.forceActiveFocus()

@@ -91,6 +91,13 @@ def exercise(env):
         step(b"\r", b"Compare with")
         step(b"\r", b"Work 1/1 done")
         step(b"boots\r", b"Pack boots")
+        subprocess.check_output([APP, "module-enable", "research"], env=env)
+        step(b"\x10new record\r", b"RECORD TYPE")
+        step(b"claim\r", b"Record name: ")
+        step(b"River depth\r", b"Created record #")
+        step(b"\x10application home\r", b"Research")
+        step(b"research\r", b"Support 0 / Contrary 0")
+        step(b"river depth\r", b"River depth / proposed")
         site = subprocess.check_output([APP, "facility", "Riverside"], env=env, text=True).split()[0]
         subprocess.check_output([APP, "record-link", project, "document", site], env=env)
         step(b"\x10project directory\r", b"PROJECT OR PROGRAMME")

@@ -648,6 +648,54 @@ private slots:
         });
     }
 
+    void applicationDesigner() {
+        withWindow([](QQuickWindow *window, Backend &backend, const QString &) {
+            auto *panel = window->findChild<QObject *>("applications");
+            QVERIFY(panel);
+            auto find = [&](const QString &name) { return item(window->contentItem(), name); };
+            auto press = [&](const QString &name) {
+                QTRY_VERIFY(find(name) && find(name)->isVisible() && find(name)->isEnabled());
+                find(name)->forceActiveFocus();
+                QTest::keyClick(window, Qt::Key_Space);
+                QTRY_VERIFY(!backend.busy());
+                QVERIFY2(backend.error().isEmpty(), qPrintable(backend.error()));
+            };
+            QTest::keyClick(window, Qt::Key_M, Qt::ControlModifier | Qt::AltModifier);
+            QTRY_VERIFY(panel->property("opened").toBool());
+            QTRY_VERIFY(!backend.busy());
+            press("appDesigner");
+            for (auto name : {"appLabel", "appId", "appEntity", "appFields"}) QVERIFY(find(name));
+            find("appLabel")->setProperty("text", "Survey desk");
+            find("appId")->setProperty("text", "survey");
+            find("appEntity")->setProperty("text", "station");
+            find("appFields")->setProperty("text", "due:date depth:quantity");
+            press("appAddType");
+            press("appInstall");
+            QTRY_COMPARE(panel->property("key").toString(), "survey");
+            press("appNew");
+            QTRY_VERIFY(find("recordName"));
+            find("recordName")->setProperty("text", "South bay");
+            press("saveRecord");
+            const auto record = backend.state()["records"].toList().value(0).toMap();
+            QCOMPARE(record["kind"].toString(), "station");
+            QTest::keyClick(window, Qt::Key_Escape);
+            QTRY_VERIFY(!backend.busy());
+            press("advance:" + record["id"].toString());
+            QTRY_COMPARE(panel->property("grid").toMap()["items"].toList().value(0).toMap()["state"].toString(), "review");
+            QVERIFY(find("appView"));
+            find("appView")->setProperty("currentIndex", 4);
+            QTRY_COMPARE(panel->property("columns").toStringList(), QStringList({"due", "depth"}));
+            find("appView")->setProperty("currentIndex", 0);
+            press("appToggle");
+            QTRY_COMPARE(panel->property("selected").toMap()["status"].toString(), "disabled");
+            QCOMPARE(backend.state()["records"].toList().size(), 1);
+            press("appToggle");
+            QTRY_COMPARE(panel->property("selected").toMap()["status"].toString(), "enabled");
+            press("appReport");
+            QTRY_VERIFY(backend.state()["note"].toMap()["source"].toString().contains("South bay / review"));
+        });
+    }
+
     void guestAccess() {
         withWindow([](QQuickWindow *window, Backend &backend, const QString &) {
             auto *panel = window->findChild<QObject *>("guestAccess");

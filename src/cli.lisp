@@ -9,6 +9,16 @@
   "Hypomnema  /  A personal notebook
   hypo desktop                   Open the native Qt Quick workspace
   hypo web                       Start private loopback web workspace
+  hypo modules | module-info NAME | module-history [NAME]
+  hypo module-check NAME | module-enable NAME | module-disable NAME
+  hypo module-check NAME upgrade | module-upgrade NAME
+  hypo module-pin NAME | module-hide NAME | module-remove NAME
+  hypo module-preview FILE | module-install FILE     Review or apply a JSON definition
+  hypo home | module-report NAME [BASIS] | module-json [NAME [BASIS]]
+  hypo module-draft NAME [BASIS]   Save an Org report as a private note
+  hypo module-move ID REV STAGE    Move one workflow step
+  hypo module-git ID REV PATH     Observe one local checkout, never fetch
+  hypo module-csl                 Export research publications as CSL JSON
   hypo portal-grant PERSON ORG reader|reviewer THROUGH
   hypo portal-preview NOTE        Check the exact text and revision before sharing
   hypo portal-share GUEST NOTE REVISION THROUGH
@@ -273,7 +283,7 @@ HYPO_KEY_FILE opens an encrypted book. HYPO_BACKUP_KEY_FILE selects an archive k
         ((cmd "work-add" 3 4)
          (display-record (add-work book (number-arg a) b c (fifth args)) t))
         ((cmd "record-types" 0)
-         (dolist (schema (hypomnema.extensions:record-types))
+         (dolist (schema (append (hypomnema.extensions:record-types) (module-schemas (module-history book))))
            (write-line (hypomnema.extensions:identifier schema))
            (loop for (name type target) in (hypomnema.extensions:schema-fields schema) do
              (format t "  ~A: ~A~@[ -> ~A~]~%" name (string-downcase type) target))))
@@ -389,6 +399,53 @@ HYPO_KEY_FILE opens an encrypted book. HYPO_BACKUP_KEY_FILE selects an archive k
         (format t "    ~A  ~A: ~A~%" (gethash "day" review) (gethash "decision" review)
                 (safe-text (gethash "comment" review)))))))
 
+(defun show-module (event)
+  (let ((app (gethash "definition" event)))
+    (format t "~A  ~A  v~D  ~A  b~D~:[~;  Home~]~@[  requires ~A~]~%"
+            (gethash "id" app) (gethash "label" app) (gethash "version" app)
+            (gethash "status" event) (gethash "basis" event) (eql 1 (gethash "home" event))
+            (unless (equal (gethash "requires" app) "") (gethash "requires" app)))))
+
+(defun application-command (book args)
+  (hypomnema.extensions:load-extensions)
+  (destructuring-bind (op &optional a b c) args
+    (flet ((cmd (name n &optional (max n)) (and (equal name op) (<= n (1- (length args)) max))))
+      (cond
+        ((cmd "modules" 0) (mapc #'show-module (hypomnema::module-cards (module-history book))))
+        ((cmd "module-info" 1)
+         (write-line (json (gethash "definition" (hypomnema::module-entry a (module-history book))))))
+        ((cmd "module-history" 0 1)
+         (dolist (event (module-history book a)) (write-line (json event))))
+        ((or (cmd "module-preview" 1) (cmd "module-install" 1))
+         (let* ((definition (hypomnema::parse-module
+                             (babel:octets-to-string (hypomnema::file-bytes a 500000) :encoding :utf-8)))
+                (key (gethash "id" definition)))
+           (dolist (event (funcall (if (equal op "module-preview") #'module-plan #'module-change)
+                                   book "install" key :definition definition))
+             (write-line (json event)))))
+        ((cmd "module-check" 2)
+         (unless (equal b "upgrade") (error "Use module-check NAME upgrade."))
+         (dolist (event (module-plan book "upgrade" a)) (write-line (json event))))
+        ((and (= 2 (length args)) (member op '("module-enable" "module-disable" "module-hide" "module-upgrade"
+                                               "module-pin" "module-check" "module-remove") :test #'equal))
+         (let* ((check (equal op "module-check"))
+                (changes (if check (module-plan book "enable" a) (module-change book (subseq op 7) a))))
+           (if changes (mapc #'show-module changes) (write-line "Already enabled."))))
+        ((or (cmd "module-move" 3) (cmd "module-git" 3))
+         (let ((row (find-record book (number-arg a))))
+           (unless (= (number-arg b) (revision row)) (error 'stale-edit))
+           (unless (property row "module") (error "Choose an application record."))
+           (display-record (if (equal op "module-git") (hypomnema::observe-repository book row c)
+                               (set-record-value book row "state" c)) t)))
+        ((cmd "module-csl" 0) (write-line (json (hypomnema::publication-csl book))))
+        ((cmd "module-draft" 1 2)
+         (display-row (hypomnema::draft-module-report book a (and b (number-arg b)))))
+        ((or (cmd "home" 0) (cmd "module-report" 1 2) (cmd "module-json" 0 2))
+         (let ((data (module-workspace book a (and b (number-arg b)))))
+           (cond ((equal op "module-json") (write-line (json data)))
+                 (t (dolist (line (hypomnema::lines (module-report data))) (write-line (safe-text line)))))))
+        (t (error "Check the module command and arguments with hypo help."))))))
+
 (defun main (args)
   (let ((op (first args)) (a (second args)) (b (third args)) (c (fourth args)))
     (when (member op '("help" "--help" "-h") :test #'equal)
@@ -402,6 +459,8 @@ HYPO_KEY_FILE opens an encrypted book. HYPO_BACKUP_KEY_FILE selects an archive k
                  (or (nth (1- (number-arg b)) (blocks doc)) (error "No such line."))))
         (cond
           ((null args) (hypomnema.extensions:load-extensions) (hypomnema.tui:run book))
+          ((or (member op '("modules" "home") :test #'equal) (uiop:string-prefix-p "module-" op))
+           (application-command book args))
           ((cmd "portal-list" 0) (portal-list book))
           ((cmd "portal-log" 0 1)
            (let ((guest (and a (number-arg a))))

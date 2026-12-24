@@ -84,6 +84,47 @@ Kairos transaction. The record stores =origin/request= and ordinary
 document links. No reply, file export or network operation is a
 transition effect. Repeat submissions are separate requests.
 
+* Application boundary
+
+=define-module= registers a data definition. The bundled catalogue
+and independently loaded [[file:examples/fieldwork/hypomnema-fieldwork.asd][ASDF example]] use that same interface.
+Discovery never evaluates notebook content. JSON is normalised to
+the same data model, with a fixed type vocabulary and no executable
+forms. Trusted Common Lisp extensions are not sandboxed.
+
+=module-plan= resolves dependencies, ownership conflicts, field
+types, stages, relation targets, conditions and upgrade compatibility.
+=module-change= recomputes this plan on the writer's snapshot. An
+optional expected event basis protects the manager against stale
+operations. The whole dependency closure is committed together.
+Each application event carries the complete chosen definition,
+operation, status, Home flag and basis. Removal is a reversible
+catalogue tombstone. Types stay reserved, even when disabled.
+The supported migration is additive: new optional fields are absent
+on older rows, not filled by a synthetic rewrite.
+
+Record creation stores the application ID beside the type. Reads
+of raw records need no extension code. Writes resolve the current
+owner against the writer's view, bind the entity schema only for the
+operation and check the stored revision. Stage rules apply even
+through generic record commands. Restoring fields requires matching
+stages and cannot recreate cyclic parent paths. A stage gate checks
+its links at transition time. It does not freeze the target or
+establish an independent human identity.
+
+=library-snapshot= returns notes, rows and application events from
+one view. =module-workspace= projects a live or historical grid
+against that view's definition, records, document titles and day.
+The terminal, desktop and Fluxion owner workspace use the same
+projection. A private Org draft records its source basis. The guest
+application has no module actions or catalogue. No report, gate or
+definition changes a guest grant. Full backups preserve events.
+Current-state copies start with a new baseline of current definitions.
+
+All clients retry short writer-lock collisions only while opening a
+store. No command, edit callback or transaction is replayed by this
+retry. The notebook remains the sole store for application records.
+
 * Historical reports
 
 =snapshot-report= consumes a document and record snapshot plus an

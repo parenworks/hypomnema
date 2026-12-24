@@ -63,6 +63,25 @@ Start with Subject, Person, Project, Programme or Work item. Define other types,
 and filtered views in a trusted Common Lisp file. The [[file:GUIDE.org][guide]] includes
 a working example for a reading collection.
 
+* Choose an application
+
+Press Ctrl-Alt-M and enable Development. The register shows which
+checkouts need attention, which releases are waiting and what to work
+on next. The Git command compares one checkout with its local tracking
+branch. It never fetches, pulls or pushes.
+
+[[file:desktop/share/applications.png]]
+
+Enable Research to put papers, questions and claims beside the same
+projects. Link supporting and contrary evidence separately. Home
+summarises the applications you pin to it. A blank notebook starts
+with none enabled.
+
+The [[file:APPLICATIONS.org][catalogue]] contains 56 optional definitions, not 56 finished
+specialist products. They share a record editor, workflow rules and
+reports. Use the [[file:GUIDE.org][user guide]] to try them, design your own or load
+the [[file:examples/fieldwork/fieldwork.lisp][Common Lisp example]].
+
 * See what can start
 
 Press Ctrl-Alt-B for Projects. In this survey the first observation
@@ -297,6 +316,7 @@ environment rather than variables from this shell.
 | Ctrl-Alt-R in notebook   | Review incoming requests                  |
 | Ctrl-Alt-L               | Reports and comparisons                   |
 | Ctrl-Alt-G               | Guest access and review responses         |
+| Ctrl-Alt-M               | Applications, Home and Designer           |
 | Ctrl-Alt-C               | Open the calendar                         |
 | Ctrl-Alt-T               | Plan today                                |
 | Ctrl-Alt-S               | Schedule the current note                 |

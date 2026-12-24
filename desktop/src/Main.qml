@@ -172,7 +172,7 @@ ApplicationWindow {
     property int visit: -1
     property int travelling: -1
     readonly property bool navigating: reading && (available || backend.refreshing) && !splitDraft.typing && !graph.visible &&
-        !dayPlan.visible && !board.editing && !recordBook.visible && !development.visible && !projects.visible && !inbox.visible && !reports.visible && !guests.visible &&
+        !dayPlan.visible && !board.editing && !recordBook.visible && !development.visible && !projects.visible && !inbox.visible && !reports.visible && !guests.visible && !apps.visible &&
         !picker.visible && !help.visible && !board.visible && !pipelineForm.visible && !preferences.visible && !splitDraft.confirming && !layouts.visible
     readonly property bool layoutReady: reading && available && !backend.splitEditing && !capture && hasNote
     function rememberVisit(): void {
@@ -222,6 +222,7 @@ ApplicationWindow {
         {title: qsTr("Requests"), invoke: () => inbox.open()},
         {title: qsTr("Reports"), invoke: () => reports.open()},
         {title: qsTr("Guest access"), invoke: () => guests.open()},
+        {title: qsTr("Applications"), invoke: () => apps.open()},
         {title: qsTr("New note"), invoke: () => begin(true)},
         {title: qsTr("Pipeline"), invoke: () => go("pipeline")},
         {title: qsTr("Contacts"), invoke: () => go("contacts")},
@@ -506,7 +507,7 @@ ApplicationWindow {
     onCompactChanged: showRail = !compact
     Shortcut { sequence: "Ctrl+Q"; onActivated: win.close() }
     Shortcut { sequence: "Ctrl+W"; enabled: !board.visible && !board.editing
-        onActivated: guests.visible ? guests.close() : recordBook.visible ? recordBook.close() : reports.visible ? reports.close() : inbox.visible ? inbox.close() : projects.visible ? projects.close() : development.visible ? development.close() : dayPlan.visible ? dayPlan.close() : win.close() }
+        onActivated: guests.visible ? guests.close() : recordBook.visible ? recordBook.close() : apps.visible ? apps.close() : reports.visible ? reports.close() : inbox.visible ? inbox.close() : projects.visible ? projects.close() : development.visible ? development.close() : dayPlan.visible ? dayPlan.close() : win.close() }
     Shortcut { sequence: "Ctrl+N"; enabled: win.navigating; onActivated: win.begin(true) }
     Shortcut { sequence: "Ctrl+Shift+T"; enabled: win.reading; onActivated: win.pick("topic") }
     Shortcut { sequence: "Ctrl+T"; enabled: win.reading && win.hasNote; onActivated: win.pick("membership") }
@@ -519,6 +520,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+Alt+R"; enabled: win.navigating; onActivated: inbox.open() }
     Shortcut { sequence: "Ctrl+Alt+L"; enabled: win.navigating; onActivated: reports.open() }
     Shortcut { sequence: "Ctrl+Alt+G"; enabled: win.navigating; onActivated: guests.open() }
+    Shortcut { sequence: "Ctrl+Alt+M"; enabled: win.navigating; onActivated: apps.open() }
     Shortcut { sequence: "Ctrl+Alt+D"; enabled: win.navigating && win.hasNote; onActivated: development.open() }
     Shortcut { sequence: "Ctrl+Alt+S"; enabled: win.navigating && win.hasNote; onActivated: board.scheduleNote(win.note) }
     Shortcut { sequence: "Ctrl+Alt+A"; enabled: win.navigating; onActivated: { win.focused = false; win.go("contacts") } }
@@ -588,7 +590,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+?"; onActivated: help.open() }
     Shortcut {
         sequence: "Escape"
-        enabled: !guests.visible && !projects.visible && !recordBook.visible && !development.visible && !dayPlan.visible && !board.editing && !help.visible && !discard.visible && !linkDialog.visible && !picker.visible && !pipelineForm.visible && !board.visible && !graph.visible && !headingMenu.visible && !preferences.visible && !splitDraft.confirming && !passage.visible && !layouts.visible
+        enabled: !apps.visible && !guests.visible && !projects.visible && !recordBook.visible && !development.visible && !dayPlan.visible && !board.editing && !help.visible && !discard.visible && !linkDialog.visible && !picker.visible && !pipelineForm.visible && !board.visible && !graph.visible && !headingMenu.visible && !preferences.visible && !splitDraft.confirming && !passage.visible && !layouts.visible
         onActivated: {
             if (splitDraft.typing) splitDraft.cancel(false)
             else if (finder.visible) finder.close()
@@ -1519,6 +1521,7 @@ ApplicationWindow {
     DayPlan { id: dayPlan; host: win; adapter: backend; calendar: board }
     ProjectPlan { id: projects; host: win; adapter: backend; editor: recordBook }
     GuestAccess { id: guests; host: win; adapter: backend }
+    Applications { id: apps; host: win; adapter: backend; editor: recordBook }
     RequestInbox { id: inbox; host: win; adapter: backend; editor: recordBook }
     ReportBook { id: reports; host: win; adapter: backend; editor: recordBook
         onReview: key => inbox.showRequest(key) }
@@ -1897,6 +1900,7 @@ ApplicationWindow {
                     ["Ctrl+Alt+R", qsTr("Requests")],
                     ["Ctrl+Alt+L", qsTr("Reports")],
                     ["Ctrl+Alt+G", qsTr("Guest access")],
+                    ["Ctrl+Alt+M", qsTr("Applications")],
                     ["Ctrl+Alt+V", qsTr("Cycle calendar filters")], ["Ctrl+Alt+N", qsTr("New event")],
                     ["Ctrl+Alt+S", qsTr("Schedule note")], ["Ctrl+Alt+T", qsTr("Today")],
                     ["Ctrl+Alt+P", qsTr("Pipeline")], ["Ctrl+Shift+N", qsTr("New opportunity")],

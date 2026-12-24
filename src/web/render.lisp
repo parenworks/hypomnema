@@ -70,6 +70,9 @@
         (:button :class (when (equal "Reports" (view-section view)) "active")
                  :data-on-click "/act" :data-param-op "section" :data-param-arg "Reports"
           (:raw (icon :list)) "Reports")
+        (:button :class (when (equal "Applications" (view-section view)) "active")
+                 :data-on-click "/act" :data-param-op "section" :data-param-arg "Applications"
+          (:raw (icon :folder)) "Applications")
         (when (some #'development-links (view-notes view))
           (:button :data-on-click "/act" :data-param-op "section" :data-param-arg "Development links"
             (:raw (icon :notes)) "Development links"))
@@ -532,11 +535,50 @@
            (:h2 (string-capitalize heading) " / " (length entries))
            (dolist (item entries) (:raw (work-card item))))))))))
 
+(defun applications-html (view)
+  (let* ((events (view-app-events view)) (active (hypomnema::active-modules events))
+         (key (view-app-key view)) (selected (find key active :test #'equal :key #'hypomnema::module-key))
+         (apps (hypomnema::application-home events (view-records view) (view-day view) key (view-notes view))))
+    (spinneret:with-html-string
+      (:section :class "project-plan applications"
+       (:div :class "work-end" (:h1 "Applications") (:raw (appearance)))
+       (:div :class "work-options"
+        (dolist (entry (cons nil active))
+          (:button :data-on-click "/act" :data-param-op "app-view"
+                   :data-param-arg (if entry (hypomnema::module-key entry) "0")
+                   :aria-pressed (if (eq selected entry) "true" "false")
+            (if entry (gethash "label" (gethash "definition" entry)) "Home"))))
+       (unless active (:p "Enable an application in the desktop or with hypo module-enable."))
+       (when selected
+         (:form :class "work-options" :id "app-new" :data-on-submit "/act" :data-form-only "true" :data-param-op "app-new"
+          (:select :name "kind" :aria-label "Record type"
+           (loop for entity across (gethash "entities" (gethash "definition" selected))
+                 for kind = (gethash "kind" entity) do (:option :value kind kind)))
+          (:input :name "title" :placeholder "Name" :aria-label "Name" :maxlength 300 :required t)
+          (:button :type "submit" "New record")))
+       (loop for app across apps do
+         (:section :class "app-grid" :data-app (gethash "id" app)
+          (:div :class "work-end" (:h2 (gethash "label" app))
+           (:span (format nil "~D open / ~D overdue" (gethash "open" app) (gethash "late" app))))
+          (loop for total across (gethash "totals" app) do (:p total))
+          (loop for item across (gethash "items" app) do
+            (:div :class "work-card"
+             (:small (format nil "~A / ~A  ~A" (gethash "kind" item) (gethash "state" item) (gethash "due" item)))
+             (:button :class "work-title" :data-on-click "/act" :data-param-op "section"
+                      :data-param-arg (format nil "record/~D" (gethash "id" item)) (gethash "title" item))
+             (loop for link across (gethash "links" item) do (:p link))
+             (:div :class "work-end"
+              (:span :class (when (plusp (gethash "late" item)) "waiting") (gethash "advice" item))
+              (when (and (plusp (gethash "ready" item)) (plusp (length (gethash "next" item))))
+                (:button :data-on-click "/act" :data-param-op "app-step" :data-param-arg (gethash "id" item)
+                         :data-param-basis (gethash "revision" item) :data-param-state (gethash "next" item)
+                  (format nil "Next: ~A" (gethash "next" item)))))))))))))
+
 (defmethod fx:render ((component workspace))
   (let* ((view (fx:cell-value (state component))) (notes (matching-notes view))
          (note (selected-note view notes)) (editing (view-editor view))
          (calendar (calendar-p view)) (reading (and note (view-reading view)))
-         (projects (member (view-section view) '("Projects" "Reports") :test #'equal)))
+         (projects (member (view-section view) '("Projects" "Reports" "Applications") :test #'equal)))
     (spinneret:with-html-string
       (:div :id "workspace" :data-calendar (when calendar "true")
             :data-projects (when projects "true")
@@ -547,6 +589,7 @@
         (:div :role "status" :class (if (view-notice view) "notice" "silent") (or (view-notice view) ""))
         (cond (editing (:raw (form-html view)))
               ((equal "Reports" (view-section view)) (:raw (report-html view)))
+              ((equal "Applications" (view-section view)) (:raw (applications-html view)))
               (projects (:raw (project-html view)))
               ((and calendar (not reading)) (:raw (calendar-html view)))
               (note (:raw (reading-pane note calendar (view-notes view) (view-records view))))

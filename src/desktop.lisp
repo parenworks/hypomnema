@@ -390,7 +390,7 @@
           (gethash "work" entry) (if work (id work) 0))
     entry))
 
-(defun workspace (notes request &optional rows)
+(defun workspace (notes request &optional rows events)
   (let* ((actions (follow-ups notes))
          (plan (day-plan notes))
          (groups (sections notes actions plan))
@@ -448,7 +448,7 @@
                                        "fields" (coerce (loop for (name kind target) in (ext:schema-fields schema)
                                                               collect (object "name" name "kind" (string-downcase kind)
                                                                               "target" (or target ""))) 'vector)))
-                     (ext:record-types))
+                     (append (ext:record-types) (module-schemas events)))
                 "recordViews"
                 (map 'vector (lambda (view)
                                (object "label" (ext:label view) "key" (ext:identifier view)
@@ -700,15 +700,6 @@
           (hypomnema::write-new-bytes path (babel:string-to-octets (source note) :encoding :utf-8))
           (object "exported" 1)))))
 
-(defun refresh-snapshot (book)
-  ;; Each reader briefly needs the local writer lock to replay the notebook.
-  ;; Only this read is safe to retry when several windows launch together.
-  (loop for attempt from 0
-        do (handler-case (return (library-snapshot book))
-             (kairos/storage/wal::writer-busy (condition)
-               (when (= attempt 6) (error condition))
-               (sleep (* 0.015 (1+ attempt)))))))
-
 (defun guest-panel (book notes op request)
   (flet ((arg (key) (gethash key request)))
     (let ((event
@@ -735,9 +726,14 @@
                                               "label" (format nil "~A / ~A" (work-label person) (work-label org))))
                       'vector)))))
 
+(defun application-data (events rows notes)
+  (object "catalogue" (coerce (hypomnema::module-cards events) 'vector)
+          "grids" (map 'vector (lambda (event) (hypomnema::application-grid event rows (today) notes))
+                       (hypomnema::active-modules events))))
+
 (defun serve-window (book draft split-draft)
   ;; One private child per window. Only JSON records go to the parent pipe.
-  (let ((out *standard-output*) (*standard-output* *error-output*) notes rows (initial t))
+  (let ((out *standard-output*) (*standard-output* *error-output*) notes rows events (initial t))
     (flet ((dispatch (request)
              (let ((op (gethash "op" request)) (updated nil))
                (cond ((equal op "checkpoint") (return-from dispatch (checkpoint book draft request)))
@@ -778,8 +774,14 @@
                       (return-from dispatch (object "preview" (preview request notes))))
                      ((equal op "reload-extensions")
                       (ext:load-extensions)
-                      (multiple-value-setq (notes rows) (refresh-snapshot book)))
-                     ((equal op "refresh") (multiple-value-setq (notes rows) (refresh-snapshot book)))
+                      (multiple-value-setq (notes rows events) (library-snapshot book)))
+                     ((member op '("module-list" "module-action" "module-draft" "refresh") :test #'equal)
+                      (when (equal op "module-action") (module-action book request))
+                      (when (equal op "module-draft")
+                        (let ((doc (hypomnema::draft-module-report book (gethash "module" request))))
+                          (setf (gethash "id" request) (id doc)
+                                (gethash "section" request) "all" (gethash "query" request) "")))
+                      (multiple-value-setq (notes rows events) (library-snapshot book)))
                      ((equal op "browse"))
                      ((uiop:string-prefix-p "record-" op)
                       (setf updated (record-action book rows request op)
@@ -788,7 +790,7 @@
                       (let ((saved (mutate book notes request op)))
                         ;; A trusted command can update more than its returned document.
                         (if (member op '("extension" "request-review") :test #'equal)
-                            (multiple-value-setq (notes rows) (refresh-snapshot book))
+                            (multiple-value-setq (notes rows events) (library-snapshot book))
                             (setf notes (cons saved (remove (id saved) notes :key #'id))))
                         (unless (member op '("membership" "follow-up") :test #'equal)
                           (setf (gethash "id" request) (id saved)))
@@ -808,7 +810,9 @@
                                 (cond ((topic-p saved) (topic-key saved))
                                       ((topic-for notes (gethash "section" request)) (gethash "section" request))
                                       (t "all")))))))
-               (let ((data (workspace notes request rows)))
+               (let ((data (workspace notes request rows events)))
+                 (when (member op '("module-list" "module-action") :test #'equal)
+                   (setf (gethash "applications" data) (application-data events rows notes)))
                  (when updated (setf (gethash "updatedRecord" data) (id updated)))
                  (setf (gethash "path" data) (namestring (notebook-path book)))
                  (when initial

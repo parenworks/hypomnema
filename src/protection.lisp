@@ -59,8 +59,12 @@
     root))
 
 (defun export-library (book directory)
-  (multiple-value-bind (notes records) (library-snapshot book)
+  (multiple-value-bind (notes records apps) (library-snapshot book)
     (let ((root (fresh-directory directory)))
+      (when apps
+        (with-open-file (out (merge-pathnames "applications.json" root) :direction :output
+                             :if-exists :error :external-format :utf-8)
+          (yason:encode (coerce (current-modules apps) 'vector) out)))
       (when records
         (with-open-file (out (merge-pathnames "records.json" root)
                              :direction :output :if-exists :error :external-format :utf-8)
@@ -166,10 +170,10 @@
 
 (defun copy-without (book excluded destination)
   "Write a new current-state notebook, never change the original or its archives."
-  (multiple-value-bind (all records) (library-snapshot book)
-    (copy-snapshot book all records excluded destination)))
+  (multiple-value-bind (all records apps) (library-snapshot book)
+    (copy-snapshot book all records excluded destination apps)))
 
-(defun copy-snapshot (book all records excluded destination)
+(defun copy-snapshot (book all records excluded destination &optional apps)
   (let* ((path (merge-pathnames "book.log" (uiop:ensure-directory-pathname destination)))
          (copy (make-instance 'notebook :path path :key (notebook-key book))))
     (unless (find excluded all :key #'id) (error "No such note."))
@@ -181,6 +185,12 @@
                         (reduce #'max (blocks note) :key #'id :initial-value (id note)))))
         (tx:transact writer (list (d:make-datom (1+ (reduce #'max records :key #'id :initial-value high))
                                                :note/kind "reserved"))))
+      (when apps
+        (tx:transact writer
+          (loop for event in (current-modules apps) for temp = (gensym "APPLICATION") do
+            (setf (gethash "operation" event) "copy" (gethash "basis" event) (1+ (tx:db-basis writer)))
+            append (list (d:make-datom temp :note/kind "application")
+                         (d:make-datom temp :line/text (json event))))))
       (loop for record in records for key = (id record)
             for fields = (remove (format nil "link/document/~D" excluded)
                                  (properties record) :test #'equal :key #'first)
