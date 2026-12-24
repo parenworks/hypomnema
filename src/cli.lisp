@@ -50,6 +50,9 @@
   hypo caldav URL [apply]         Read-only HTTPS calendar import
   hypo reminders [notify]         Preview or send due desktop alerts
   hypo agenda | today            List scheduled notes
+  hypo opportunity NAME [CONTACT] [STAGE] [TYPE] [VALUE]
+  hypo follow-up ID ACTION DATE [HH:MM] [MINUTES]
+  hypo pipeline | follow-ups     Opportunities or outstanding actions, earliest first
   hypo history ID                See previous revisions
   hypo recover ID                Save a stranded draft as a new note
   hypo restore ID BASIS          Restore an old revision as a new change
@@ -111,6 +114,24 @@ HYPO_KEY_FILE opens an encrypted book. HYPO_BACKUP_KEY_FILE selects an archive k
 
 (defun display-list (notes)
   (if notes (mapc #'display-row notes) (write-line "No matching notes.")))
+
+(defun display-pipeline (notes actions-only)
+  (let* ((actions (follow-ups notes))
+         (rows (if actions-only actions (pipeline notes actions)))
+         (day (today)))
+    (unless rows (write-line "No matching notes."))
+    (dolist (note rows)
+      (let* ((action (if actions-only note (hypomnema::next-action note actions)))
+             (parent (if actions-only (hypomnema::follow-up-parent note notes) note))
+             (date (when action (follow-up-day action))))
+        (when parent
+          (format t "#~D  ~A~{  /  ~A~}~%" (id parent) (safe-text (title parent))
+                  (mapcar #'safe-text (remove nil (hypomnema::opportunity-fields parent)))))
+        (if action
+            (format t "  #~D  ~A~@[ ~A~]  ~A  ~A~%" (id action) date (property action "time")
+                    (cond ((string< date day) "Overdue") ((equal date day) "Today") (t "Upcoming"))
+                    (safe-text (title action)))
+            (write-line "  No open follow-up"))))))
 
 (defun display-source (note &key outline)
   (display-row note)
@@ -186,6 +207,8 @@ HYPO_KEY_FILE opens an encrypted book. HYPO_BACKUP_KEY_FILE selects an archive k
                                            (or (second (assoc a (saved-searches book) :test #'equal))
                                                (error "No such search.")))))
           ((cmd "agenda" 0) (display-list (agenda book)))
+          ((cmd "pipeline" 0) (display-pipeline (documents book) nil))
+          ((cmd "follow-ups" 0) (display-pipeline (documents book) t))
           ((or (cmd "month" 0 1) (cmd "week" 0 1))
            (mapc (lambda (line) (write-line (safe-text line)))
                  (calendar-lines (documents book) (or a (today)) (equal op "week"))))
@@ -224,6 +247,11 @@ HYPO_KEY_FILE opens an encrypted book. HYPO_BACKUP_KEY_FILE selects an archive k
            (display-row
             (cond
               ((cmd "capture" 1) (create-note book a))
+              ((cmd "opportunity" 1 5)
+               (save-opportunity book nil a :contact (or b "") :stage (or c "")
+                                 :type (or (fifth args) "") :value (or (sixth args) "")))
+              ((cmd "follow-up" 3 5)
+               (add-follow-up book (note) b c :time (or (fifth args) "") :lead (or (sixth args) "")))
               ((cmd "topic" 1) (ensure-topic book a))
               ((or (cmd "join" 2) (cmd "leave" 2))
                (set-topic book (note) (find-note book (number-arg b)) (equal op "join")))

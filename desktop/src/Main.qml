@@ -115,10 +115,17 @@ ApplicationWindow {
     readonly property bool canSave: backend.editing && available && !!titleField.text.trim() && (dirty || backend.conflict)
     readonly property var headings: ({
         all: qsTr("All notes"), today: qsTr("Today"), calendar: qsTr("Calendar"), agenda: qsTr("Agenda"),
+        pipeline: qsTr("Pipeline"), "follow-ups": qsTr("Follow-ups"),
         lists: qsTr("Checklists"), favorites: qsTr("Favorites"), journal: qsTr("Journal")
     })
     function heading(key: string): string {
         return headings[key] || backend.state.sections?.find(item => item.key === key)?.label || key.slice(1)
+    }
+    function actionLabel(row): string {
+        if (!row.date) return qsTr("Unscheduled")
+        const status = !row.open ? qsTr("Done") : row.date < backend.state.today ? qsTr("Overdue")
+            : row.date === backend.state.today ? qsTr("Today") : ""
+        return [status, row.date, row.time].filter(Boolean).join("  ")
     }
     property var destination: null
     property int highlightedBlock: 0
@@ -153,7 +160,7 @@ ApplicationWindow {
     property int visit: -1
     property int travelling: -1
     readonly property bool navigating: reading && (available || backend.refreshing) && !splitDraft.typing && !graph.visible &&
-        !picker.visible && !help.visible && !board.visible && !preferences.visible && !splitDraft.confirming && !layouts.visible
+        !picker.visible && !help.visible && !board.visible && !pipelineForm.visible && !preferences.visible && !splitDraft.confirming && !layouts.visible
     readonly property bool layoutReady: reading && available && !backend.splitEditing && !capture && hasNote
     function rememberVisit(): void {
         const state = backend.state
@@ -197,6 +204,9 @@ ApplicationWindow {
         {title: qsTr("Import Org"), invoke: () => backend.chooseOrg(false)},
         {title: qsTr("Calendar"), invoke: () => board.open()},
         {title: qsTr("New note"), invoke: () => begin(true)},
+        {title: qsTr("Pipeline"), invoke: () => go("pipeline")},
+        {title: qsTr("Follow-ups"), invoke: () => go("follow-ups")},
+        {title: qsTr("New opportunity"), invoke: () => pipelineForm.start("opportunity", null)},
         {title: qsTr("New topic"), invoke: () => pick("topic")},
         {title: qsTr("Today's journal"), invoke: () => backend.action("journal", 0)},
         {title: qsTr("Toggle panes"), invoke: () => focused = !focused},
@@ -206,6 +216,9 @@ ApplicationWindow {
     ].concat((backend.state.commands || []).map(c => ({title: c.title,
         invoke: () => backend.command("extension", {name: c.key})}))).concat(hasNote ? [
         {title: qsTr("Export Org"), invoke: () => backend.chooseOrg(true)},
+        {title: note.opportunity ? qsTr("Edit opportunity") : qsTr("Track as opportunity"),
+            invoke: () => pipelineForm.start("opportunity", note)},
+        {title: qsTr("Plan follow-up"), invoke: () => pipelineForm.start("follow-up", note)},
         {title: qsTr("Edit"), invoke: () => begin(false)},
         {title: qsTr("Keep in tab"), invoke: () => pinTab()},
         {title: qsTr("Workspaces"), invoke: () => { if (layoutReady) layouts.open() }},
@@ -307,6 +320,11 @@ ApplicationWindow {
         }
         function onExported() { exported.open() }
         function onWorkspaceUpdated(op) {
+            if (op === "opportunity") {
+                search.clear()
+                win.focused = false
+                if (win.compact) win.showRail = false
+            }
             if (!win.capture && !win.workspaceLoaded && win.restoreWorkspace("")) return
             if (win.restoreSplit) {
                 backend.command("split", {id: win.restoreSplit})
@@ -454,6 +472,16 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+T"; enabled: win.reading && win.hasNote; onActivated: win.pick("membership") }
     Shortcut { sequence: "Ctrl+Shift+P"; enabled: win.reading; onActivated: win.pick("commands") }
     Shortcut { sequence: "Ctrl+Alt+C"; enabled: win.reading; onActivated: board.open() }
+    Shortcut { sequence: "Ctrl+Alt+P"; enabled: win.navigating; onActivated: { win.focused = false; win.go("pipeline") } }
+    Shortcut { sequence: "Ctrl+Shift+N"; enabled: win.navigating; onActivated: pipelineForm.start("opportunity", null) }
+    Shortcut { sequence: "Ctrl+Alt+F"; enabled: win.navigating && win.hasNote
+        onActivated: pipelineForm.start("follow-up", win.note) }
+    Shortcut { sequence: "Ctrl+Shift+F"; enabled: win.navigating; onActivated: { win.focused = false; win.go("follow-ups") } }
+    Timer {
+        interval: 30000; repeat: true; running: win.reading && !win.capture
+        onTriggered: if (win.available && backend.state.today !== Qt.formatDate(new Date(), "yyyy-MM-dd"))
+            backend.refresh()
+    }
     Shortcut { sequence: "Alt+Left"; enabled: win.navigating && win.visit > 0; onActivated: win.travel(-1) }
     Shortcut { sequence: "Ctrl+Alt+W"; enabled: win.layoutReady && !layouts.visible; onActivated: layouts.open() }
     Shortcut { sequence: "Alt+Right"; enabled: win.navigating && win.visit + 1 < win.trail.length; onActivated: win.travel(1) }
@@ -595,7 +623,7 @@ ApplicationWindow {
                     opacity: enabled ? 1 : 0.65
                     model: {
                         const groups = (backend.state.sections || []).slice()
-                        groups.splice(6, 0, {key: "topics", count: 0})
+                        groups.splice(groups.findIndex(g => g.key === "journal") + 1, 0, {key: "topics", count: 0})
                         groups.splice(2, 0, {key: "calendar", count: ""})
                         return groups
                     }
@@ -622,6 +650,7 @@ ApplicationWindow {
                         }
                         Basic.AbstractButton {
                             id: link
+                            objectName: "section:" + nav.key
                             visible: nav.key !== "topics"
                             width: parent.width; height: 43
                             hoverEnabled: true
@@ -707,6 +736,12 @@ ApplicationWindow {
                     glyph: "journal"; ink: win.mint; text: qsTr("Today's journal"); enabled: win.reading && win.available
                     onClicked: { search.clear(); backend.action("journal", 0) }
                 }
+                Tool {
+                    visible: win.section === "pipeline" && win.reading
+                    Layout.fillWidth: true; glyph: "plus"; text: qsTr("New opportunity")
+                    ink: win.mint; fill: win.chosen; hint: text + "   Ctrl+Shift+N"
+                    onClicked: pipelineForm.start("opportunity", null)
+                }
                 ListView {
                     id: directory
                     objectName: "directory"
@@ -719,6 +754,7 @@ ApplicationWindow {
                     delegate: Basic.AbstractButton {
                         id: entry
                         required property var modelData
+                        readonly property var pending: modelData.action || modelData.nextAction
                         readonly property bool active: ListView.isCurrentItem
                         width: ListView.view.width
                         height: row.implicitHeight + 30
@@ -744,10 +780,21 @@ ApplicationWindow {
                                     Glyph { visible: !!entry.modelData.pin; name: "pin"; size: 15; ink: win.mint }
                                 }
                                 Caption { Layout.fillWidth: true; color: win.muted; font.pixelSize: 14
-                                    text: entry.modelData.topic ? qsTr("Topic page") : entry.modelData.preview || entry.modelData.collection || qsTr("Empty note") }
+                                    text: entry.modelData.opportunity
+                                        ? [entry.modelData.opportunity.stage, entry.modelData.opportunity.contact,
+                                           entry.modelData.opportunity.type].filter(Boolean).join(" / ") || qsTr("Opportunity")
+                                        : entry.modelData.parentNote?.title || (entry.modelData.topic ? qsTr("Topic page")
+                                          : entry.modelData.preview || entry.modelData.collection || qsTr("Empty note")) }
+                                Caption {
+                                    visible: !!entry.modelData.nextAction; Layout.fillWidth: true; font.pixelSize: 14
+                                    text: entry.modelData.nextAction?.title || ""
+                                }
                                 Fine {
-                                    visible: !!text; Layout.fillWidth: true; Layout.topMargin: 4; color: win.mint
-                                    text: entry.modelData.date ? entry.modelData.date + "  " + entry.modelData.time
+                                    visible: !!text; Layout.fillWidth: true; Layout.topMargin: 4
+                                    color: entry.pending?.open && entry.pending.date < backend.state.today ? win.gold : win.mint
+                                    text: entry.pending ? win.actionLabel(entry.pending)
+                                        : entry.modelData.opportunity ? qsTr("No open follow-up")
+                                        : entry.modelData.date ? entry.modelData.date + "  " + entry.modelData.time
                                         : entry.modelData.total ? qsTr("%1 of %2 complete").arg(entry.modelData.done).arg(entry.modelData.total) : ""
                                 }
                             }
@@ -850,12 +897,18 @@ ApplicationWindow {
                             source: "qrc:/threads.webp"; fillMode: Image.PreserveAspectFit }
                         Caption { Layout.alignment: Qt.AlignHCenter; font.family: win.displayFace; font.pixelSize: 29
                             text: !backend.state.section ? qsTr("Opening notebook") : win.section === "all" && !search.text
-                                ? qsTr("Your notebook") : qsTr("No matching notes") }
+                                ? qsTr("Your notebook") : win.section === "follow-ups" && !search.text
+                                ? qsTr("No open follow-up") : qsTr("No matching notes") }
                         Primary { Layout.alignment: Qt.AlignHCenter; Layout.topMargin: 8; enabled: win.available
-                            text: qsTr("New note"); glyph: "plus"; onClicked: win.begin(true) }
+                            readonly property bool crm: win.section === "pipeline" || win.section === "follow-ups"
+                            text: crm ? qsTr("New opportunity") : qsTr("New note"); glyph: "plus"
+                            onClicked: crm ? pipelineForm.start("opportunity", null) : win.begin(true) }
                     }
                     ListView {
                         id: reader
+                        objectName: "noteReader"
+                        // Do not scroll past a tall opportunity header to select the first body block.
+                        currentIndex: -1
                         visible: (win.reading && win.hasNote) || !!win.previewNote
                         anchors.fill: parent; clip: true
                         readonly property real measure: Math.min(win.writingWidth, width * 0.87)
@@ -864,7 +917,9 @@ ApplicationWindow {
                         ScrollBar.vertical: ScrollBar {}
                         bottomMargin: 44
                         header: Item {
-                            width: reader.width; height: hero.height + 60
+                            width: reader.width; height: hero.height + 60 + (pipelineInfo.visible ? pipelineInfo.height + 16 : 0)
+                            onHeightChanged: if (pipelineInfo.visible && !win.highlightedBlock && !win.destination)
+                                Qt.callLater(reader.positionViewAtBeginning)
                             RowLayout {
                                 id: hero
                                 y: 32; anchors.horizontalCenter: parent.horizontalCenter
@@ -873,7 +928,8 @@ ApplicationWindow {
                                     Layout.fillWidth: true; spacing: 12
                                     RowLayout {
                                         Rectangle { implicitWidth: 21; implicitHeight: 2; color: win.gold }
-                                        Fine { text: win.note.topic ? qsTr("Topic page") : win.note.total ? qsTr("CHECKLIST") : win.note.date ? qsTr("EVENT") : qsTr("NOTE")
+                                        Fine { text: win.note.opportunity ? qsTr("Opportunity") : win.note.action ? qsTr("Follow-up")
+                                                : win.note.topic ? qsTr("Topic page") : win.note.total ? qsTr("CHECKLIST") : win.note.date ? qsTr("EVENT") : qsTr("NOTE")
                                             color: win.gold; font.letterSpacing: 1.6 }
                                     }
                                     Caption {
@@ -885,7 +941,8 @@ ApplicationWindow {
                                     }
                                     Fine {
                                         Layout.fillWidth: true
-                                        text: win.previewNote ? qsTr("Preview") : win.note.date ? win.note.date + "  " + win.note.time
+                                        text: win.previewNote ? qsTr("Preview") : win.note.action ? win.actionLabel(win.note.action)
+                                            : win.note.date ? win.note.date + "  " + win.note.time
                                             : win.note.tags || qsTr("Revision %1").arg(win.note.revision || 0)
                                     }
                                     RowLayout {
@@ -900,10 +957,17 @@ ApplicationWindow {
                                     }
                                 }
                                 Image {
-                                    visible: reader.width > 515
+                                    visible: reader.width > 515 && !pipelineInfo.visible
                                     source: "qrc:/threads.webp"; fillMode: Image.PreserveAspectFit
                                     Layout.preferredWidth: reader.measure * 0.4; Layout.preferredHeight: reader.measure * 0.24
                                 }
+                            }
+                            PipelineSummary {
+                                id: pipelineInfo
+                                y: hero.y + hero.height + 16
+                                width: reader.measure; anchors.horizontalCenter: parent.horizontalCenter
+                                host: win; adapter: backend; editor: pipelineForm
+                                onReschedule: row => board.edit(row)
                             }
                             Rectangle { anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom
                                 color: win.edge; width: reader.measure; height: 1 }
@@ -1364,6 +1428,7 @@ ApplicationWindow {
         }
     }
     CalendarBoard { id: board; host: win; adapter: backend }
+    PipelineForm { id: pipelineForm; host: win; adapter: backend }
     Popup {
         id: graph
         objectName: "researchGraph"
@@ -1731,6 +1796,8 @@ ApplicationWindow {
                 ScrollBar.vertical: ScrollBar {}
                 model: [["Ctrl+N", qsTr("New note")], ["Ctrl+K", backend.editing ? qsTr("Insert link") : qsTr("Search notes")], ["Ctrl+E", qsTr("Edit")],
                     ["Ctrl+Shift+P", qsTr("Command palette")], ["Ctrl+Alt+C", qsTr("Calendar")],
+                    ["Ctrl+Alt+P", qsTr("Pipeline")], ["Ctrl+Shift+N", qsTr("New opportunity")],
+                    ["Ctrl+Alt+F", qsTr("Plan follow-up")], ["Ctrl+Shift+F", qsTr("Follow-ups")],
                     ["Ctrl+Shift+T", qsTr("New topic")], ["Ctrl+T", qsTr("Topics")],
                     ["Ctrl+1 / 2 / 3", qsTr("Source") + " / " + qsTr("Rich text") + " / " + qsTr("Outline")],
                     ["Ctrl+Shift+O", qsTr("Keep in tab")], ["Ctrl+Tab", qsTr("Next")],

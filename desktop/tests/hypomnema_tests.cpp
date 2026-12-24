@@ -562,6 +562,94 @@ private:
     }
 
 private slots:
+    void opportunityPipeline() {
+        QTemporaryDir dir;
+        const auto db = dir.filePath("pipeline.log");
+        withWindow([](QQuickWindow *window, Backend &backend, const QString &) {
+            auto *form = window->findChild<QObject *>("pipelineForm");
+            QVERIFY(form);
+            auto note = [&] { return backend.state()["note"].toMap(); };
+            auto find = [&](const QString &key) { return item(window->contentItem(), key); };
+            auto click = [&](const QString &key) {
+                QTRY_VERIFY(find(key) && find(key)->isVisible() && find(key)->isEnabled() && find(key)->width() > 0);
+                QSignalSpy frame(window, &QQuickWindow::frameSwapped);
+                window->update();
+                QVERIFY(frame.wait());
+                auto *button = find(key);
+                QVERIFY(button && button->isEnabled());
+                QTest::mouseClick(window, Qt::LeftButton, {},
+                                  button->mapToScene(button->boundingRect().center()).toPoint());
+            };
+            const auto ctrlShift = Qt::ControlModifier | Qt::ShiftModifier;
+            QTest::keyClick(window, Qt::Key_N, ctrlShift);
+            QTRY_VERIFY(form->property("opened").toBool());
+            find("pipelineTitle")->setProperty("text", "Harbour");
+            find("contact")->setProperty("text", "Sam Lee");
+            find("stage")->setProperty("text", "Proposed");
+            find("opportunityType")->setProperty("text", "Research");
+            find("potentialValue")->setProperty("text", "EUR 1,200");
+            QTest::keyClick(window, Qt::Key_S, Qt::ControlModifier);
+            QTRY_COMPARE(backend.state()["section"].toString(), "pipeline");
+            QCOMPARE(note()["opportunity"].toMap()["value"].toString(), "EUR 1,200");
+            const auto parent = note()["id"];
+            click("logContact");
+            QTRY_VERIFY(form->property("opened").toBool());
+            find("pipelineTitle")->setProperty("text", "Scope agreed");
+            click("savePipeline");
+            QTRY_COMPARE(note()["source"].toString(), QDate::currentDate().toString(Qt::ISODate) + "  Scope agreed");
+            QTRY_VERIFY(!backend.busy());
+            QTest::keyClick(window, Qt::Key_F, Qt::AltModifier | Qt::ControlModifier);
+            QTRY_VERIFY(form->property("opened").toBool());
+            find("pipelineTitle")->setProperty("text", "Confirm date");
+            find("followDate")->setProperty("text", "2001-02-29");
+            find("followTime")->setProperty("text", "09:15");
+            find("followLead")->setProperty("text", "15");
+            click("savePipeline");
+            QTRY_VERIFY(!backend.busy() && !backend.error().isEmpty());
+            QVERIFY(form->property("opened").toBool());
+            find("followDate")->setProperty("text", "2001-02-28");
+            click("savePipeline");
+            QTRY_VERIFY(!form->property("visible").toBool());
+            QCOMPARE(note()["id"], parent);
+            const auto action = note()["nextAction"].toMap();
+            QCOMPARE(action["title"].toString(), "Confirm date");
+            QCOMPARE(action["time"].toString(), "09:15");
+            const auto complete = "complete:" + action["id"].toString();
+            click(complete);
+            QTRY_VERIFY(!note().contains("nextAction"));
+            QCOMPARE(note()["id"], parent);
+            click(complete);
+            QTRY_VERIFY(note().contains("nextAction"));
+            QTest::keyClick(window, Qt::Key_F, ctrlShift);
+            QTRY_COMPARE(backend.state()["section"].toString(), "follow-ups");
+            QCOMPARE(note()["parentNote"].toMap()["id"], parent);
+            QCOMPARE(note()["appointment"].toMap()["lead"].toString(), "15");
+            click("scheduleFollowUp");
+            auto *event = window->findChild<QObject *>("appointment");
+            QTRY_VERIFY(event && event->property("opened").toBool());
+            QCOMPARE(find("eventTitle")->property("text").toString(), "Confirm date");
+            find("eventDate")->setProperty("text", "2030-04-02");
+            click("saveEvent");
+            QTRY_COMPARE(note()["date"].toString(), "2030-04-02");
+            QTRY_VERIFY(!event->property("visible").toBool());
+            QCOMPARE(backend.state()["section"].toString(), "follow-ups");
+            click("finishFollowUp");
+            QTRY_VERIFY(backend.state()["notes"].toList().isEmpty());
+        }, {}, db);
+        withWindow([](QQuickWindow *window, Backend &backend, const QString &) {
+            QTest::keyClick(window, Qt::Key_P, Qt::AltModifier | Qt::ControlModifier);
+            QTRY_COMPARE(backend.state()["section"].toString(), "pipeline");
+            const auto note = backend.state()["note"].toMap();
+            QCOMPARE(note["opportunity"].toMap()["contact"].toString(), "Sam Lee");
+            QVERIFY(note["source"].toString().endsWith("Scope agreed"));
+            QCOMPARE(note["actions"].toList().size(), 1);
+            QVERIFY(!note.contains("nextAction"));
+            backend.browse("pipeline", "sam", 0);
+            QTRY_COMPARE(backend.state()["query"].toString(), "sam");
+            QCOMPARE(backend.state()["notes"].toList().size(), 1);
+        }, {}, db);
+    }
+
     void weeklyGrid() {
         withWindow([](QQuickWindow *window, Backend &backend, const QString &) {
             const auto today = QDate::currentDate();
@@ -1485,7 +1573,11 @@ private:
         QTest::keyClick(window, Qt::Key_B, Qt::ControlModifier);
         QTRY_COMPARE(body->property("text").toString(), edited + "\n* Second\n*body*");
         QTest::keyClick(window, Qt::Key_3, Qt::ControlModifier);
-        QTRY_VERIFY(item(window->contentItem(), "move0:1"));
+        QTRY_VERIFY(item(window->contentItem(), "move0:1") && item(window->contentItem(), "move0:1")->width() > 0
+                    && item(window->contentItem(), "move0:1")->isEnabled());
+        QSignalSpy layoutFrame(window, &QQuickWindow::frameSwapped);
+        window->update();
+        QVERIFY(layoutFrame.wait());
         auto *down = item(window->contentItem(), "move0:1");
         QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, down->mapToScene(down->boundingRect().center()).toPoint());
         QTRY_COMPARE(body->property("text").toString(), "* Second\n*body*\n" + edited);

@@ -15,6 +15,7 @@
            #:in-topic-p #:set-topic #:topic-fields
            #:library-filter #:targets #:reference #:from-template #:save-search #:saved-searches
            #:set-plan #:plan-text #:occurs-p #:day-events #:shift-day #:weekday #:calendar-lines
+           #:save-opportunity #:opportunity-p #:pipeline #:add-follow-up #:follow-ups #:follow-up-day
            #:export-calendar #:import-calendar #:reminders #:plan-summary
            #:load-key #:new-key #:backup-notebook #:verify-archive #:restore-copy
            #:attach-file #:attachments #:extract-file #:export-library #:copy-without))

@@ -60,6 +60,8 @@
     (cond ((equal section "Today") (day-events all (view-day view)))
           ((equal section "Calendar") (day-events all (calendar-date view)))
           ((equal section "Agenda") (hypomnema::scheduled-events all))
+          ((equal section "Pipeline") (pipeline all))
+          ((equal section "Follow-ups") (follow-ups all))
           ((equal section "Checklists") (remove-if-not #'checklist-p all))
           ((equal section "Favorites") (library-filter all ":favorites"))
           ((equal section "Journal") (library-filter all ":journal"))
@@ -72,8 +74,9 @@
   (let ((query (view-query view)) (notes (section-notes view (view-section view))))
     (if (equal query "") notes
         (remove-if-not (lambda (n)
-                         (some (lambda (s) (and s (search query s :test #'char-equal)))
-                               (list (title n) (source n) (property n "tags") (property n "collection"))))
+                         (or (hypomnema::matches-opportunity n query)
+                             (some (lambda (s) (and s (search query s :test #'char-equal)))
+                                   (list (title n) (source n) (property n "tags") (property n "collection")))))
                        notes))))
 
 (defun selected-note (view &optional (notes (matching-notes view)))

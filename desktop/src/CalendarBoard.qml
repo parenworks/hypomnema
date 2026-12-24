@@ -200,6 +200,8 @@ Popup {
     }
     Popup {
         id: form
+        // An action opened from Follow-ups has no visible calendar parent.
+        parent: board.host.contentItem
         property var original: ({})
         property string colour: "mint"
         objectName: "appointment"

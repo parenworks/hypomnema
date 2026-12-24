@@ -13,6 +13,8 @@
         <file>CalendarBoard.qml</file>
         <file>CalendarEntry.qml</file>
         <file>WeekGrid.qml</file>
+        <file>PipelineForm.qml</file>
+        <file>PipelineSummary.qml</file>
         <file>threads.webp</file>
         <file alias="mark.svg">../../src/web/mark.svg</file>
         <file alias="manrope-normal.woff2">../../src/web/manrope-normal.woff2</file>

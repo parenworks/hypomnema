@@ -297,7 +297,20 @@ def check_browser(driver, link, cli):
         click(".entry")
         wait('q(".topic-member")?.innerText.includes("Walk")')
         assert not js("return document.body.scrollWidth>innerWidth")
-        print("PASS: private launch, themes, checklist, CLI updates, conflicts, mobile capture, month and week calendars")
+        parent = cli("opportunity", "Harbour", "Sam Lee", "Proposal", "Design", "EUR 600").split()[0]
+        action = cli("follow-up", parent, "Call Sam", "2000-01-02", "10:00").split()[0]
+        click(".back")
+        click('nav [data-param-arg="Pipeline"]')
+        wait('q(".entry")?.innerText.includes("Sam Lee")')
+        click(".entry")
+        wait('q(".writing")?.innerText.includes("EUR 600") && q(".writing")?.innerText.includes("Call Sam")')
+        click(".back")
+        click('nav [data-param-arg="Follow-ups"]')
+        wait('q(".entry")?.innerText.includes("Overdue") && q(".entry")?.innerText.includes("Harbour")')
+        cli("done", action, "2000-01-02")
+        wait('q(".entries")?.innerText.includes("No matching notes")')
+        assert "No open follow-up" in cli("pipeline")
+        print("PASS: private launch, themes, checklist, CLI updates, conflicts, mobile capture, calendars, pipeline and follow-ups")
     finally:
         driver_call(url, method="DELETE")
 

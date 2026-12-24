@@ -2,6 +2,7 @@
 
 (defparameter *sections*
   '(("All notes" :notes) ("Today" :sun) ("Calendar" :calendar) ("Agenda" :agenda)
+    ("Follow-ups" :event) ("Pipeline" :folder)
     ("Checklists" :list) ("Favorites" :star) ("Journal" :journal)))
 
 (defun icon (name)
@@ -105,6 +106,14 @@
           (:button :class (if (eq selected note) "entry current" "entry")
                    :data-on-click "/act" :data-param-op "open" :data-param-arg (id note)
             (:strong (when (property note "pin") (:raw (icon :pin))) (title note))
+            (when (opportunity-p note)
+              (:span (format nil "~{~A~^ / ~}" (remove nil (hypomnema::opportunity-fields note)))))
+            (when (property note "follow-up")
+              (let ((parent (hypomnema::follow-up-parent note (view-notes view)))
+                    (day (follow-up-day note)))
+                (:span (when parent (title parent))
+                  (when day (format nil "  ~A ~A" (cond ((string< day (view-day view)) "Overdue")
+                                                         ((equal day (view-day view)) "Today") (t "Upcoming")) day)))))
             (:span
              (if (scheduled note)
                  (let ((lead (property note "reminder")))
@@ -213,6 +222,20 @@
      (:div :class "paper"
       (:div :class "writing"
        (:raw (note-heading note))
+       (when (opportunity-p note)
+         (:div :class "metadata"
+          (loop for field in (hypomnema::opportunity-fields note)
+                for label in '("Contact" "Stage" "Type" "Potential value")
+                when field do (:span (format nil "~A: ~A" label field))))
+         (:div :class "topic-links"
+          (loop for action in (follow-ups all)
+                when (equal (princ-to-string (id note)) (property action "follow-up")) do
+                  (:button :data-on-click "/act" :data-param-op "open" :data-param-arg (id action)
+                    (:raw (icon :calendar)) (follow-up-day action) " " (title action)))))
+       (let ((parent (hypomnema::follow-up-parent note all)))
+         (when parent
+           (:button :class "topic-member" :data-on-click "/act" :data-param-op "open" :data-param-arg (id parent)
+             (:raw (icon :notes)) (title parent))))
        (when (topics all)
          (:div :class "topic-links"
           (loop for page in (topics all) unless (= (id note) (id page)) do

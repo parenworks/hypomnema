@@ -48,6 +48,22 @@ operations that a Fluxion application or a native client can call. The
 writer is local for now. Remote clients will need an authenticated service,
 not a second copy of the storage protocol.
 
+* Opportunities and commitments
+
+=save-opportunity= creates a document or updates its title and opportunity
+properties in one revision-checked transaction. Contact, stage, type and
+potential value are text, not references to separate entities. A dated
+interaction appends ordinary Org source. There is no second CRM database.
+
+=add-follow-up= creates an independent scheduled document with a
+=follow-up= property holding its parent's numeric ID. An unlabelled Org
+link in the body resolves to the current parent title. Editing that text
+does not change the scheduling relationship. Moving or completing a
+follow-up changes only the child. =follow-ups= selects the first open
+scheduled occurrence per action, excluding deadline-only occurrences.
+=pipeline= orders parents by those actions, retaining parents with none.
+The CLI, desktop and Fluxion read these same projections.
+
 * Native Qt Quick workspace
 The Qt client launches =hypo desktop-stdio= as an asynchronous child
 process with private pipes. The protocol is one UTF-8 JSON object per

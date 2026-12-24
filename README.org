@@ -30,6 +30,16 @@ by side. All-day events stay above the timetable as you scroll.
 
 [[file:desktop/share/week.png]]
 
+* Keep track of opportunities
+
+Open Pipeline with Ctrl-Alt-P. Create an opportunity with Ctrl-Shift-N,
+log a conversation, then press Ctrl-Alt-F to plan the next call. Every
+follow-up is a calendar note. Ctrl-Shift-F lists outstanding actions,
+oldest first. When you finish a call the next action takes its place.
+The original notes and completed actions stay with the opportunity.
+
+[[file:desktop/share/pipeline.png]]
+
 * A place to write
 
 Start a draft in Source, Rich text or Outline. All three edit the same
@@ -172,6 +182,10 @@ environment rather than variables from this shell.
 | Alt-N                    | Toggle Network inside the graph           |
 | Ctrl-Alt-W               | Save and open named workspaces            |
 | Ctrl-Alt-C               | Open the calendar                         |
+| Ctrl-Alt-P               | Open Pipeline                             |
+| Ctrl-Shift-N             | Create an opportunity                     |
+| Ctrl-Alt-F               | Plan a follow-up for the selected note    |
+| Ctrl-Shift-F             | Show outstanding follow-ups               |
 | Ctrl-W in Calendar       | Switch between Month and Week             |
 | Ctrl-Alt-N in Calendar   | Create an event                           |
 | F1                       | View keyboard shortcuts                   |

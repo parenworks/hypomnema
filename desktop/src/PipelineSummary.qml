@@ -1,0 +1,116 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Controls.Basic as Basic
+import QtQuick.Layouts
+
+ColumnLayout {
+    id: panel
+    required property var host
+    required property var adapter
+    required property var editor
+    signal reschedule(var row)
+    readonly property var note: host.note
+    readonly property var fields: note.opportunity
+    readonly property var actions: note.actions || []
+    visible: host.reading && (!!fields || !!note.action || actions.length > 0)
+    spacing: 9
+    component Label: Text {
+        font.family: panel.host.font.family; font.pixelSize: 14
+        color: panel.host.ink; textFormat: Text.PlainText
+        wrapMode: Text.Wrap; Layout.fillWidth: true
+    }
+    component Tool: ActionButton {
+        ink: panel.host.mint; edge: panel.host.edge
+        font.family: panel.host.font.family; font.pixelSize: 14
+        implicitWidth: contentItem.implicitWidth + 18
+        enabled: panel.host.available
+    }
+    GridLayout {
+        visible: !!panel.fields; columns: 2; columnSpacing: 16; rowSpacing: 6
+        Label { visible: !!panel.fields?.contact; text: qsTr("Contact"); color: panel.host.muted; Layout.fillWidth: false }
+        Label { visible: !!text; text: panel.fields?.contact || "" }
+        Label { visible: !!panel.fields?.stage; text: qsTr("Stage"); color: panel.host.muted; Layout.fillWidth: false }
+        Label { visible: !!text; text: panel.fields?.stage || ""; color: panel.host.mint }
+        Label { visible: !!panel.fields?.type; text: qsTr("Type"); color: panel.host.muted; Layout.fillWidth: false }
+        Label { visible: !!text; text: panel.fields?.type || "" }
+        Label { visible: !!panel.fields?.value; text: qsTr("Potential value"); color: panel.host.muted; Layout.fillWidth: false }
+        Label { visible: !!text; text: panel.fields?.value || "" }
+    }
+    Flow {
+        Layout.fillWidth: true; spacing: 6
+        Tool {
+            objectName: "planFollowUp"; glyph: "calendar"; text: qsTr("Plan follow-up")
+            visible: !panel.note.action || !!panel.fields
+            fill: panel.host.chosen
+            onClicked: panel.editor.start("follow-up", panel.note)
+        }
+        Tool {
+            objectName: "logContact"; visible: !!panel.fields; text: qsTr("Log contact")
+            onClicked: panel.editor.start("log-contact", panel.note)
+        }
+        Tool {
+            objectName: "editOpportunity"; visible: !!panel.fields; text: qsTr("Edit opportunity")
+            onClicked: panel.editor.start("opportunity", panel.note)
+        }
+        Tool {
+            objectName: "scheduleFollowUp"; visible: !!panel.note.appointment
+            text: qsTr("Edit event"); glyph: "calendar"
+            onClicked: panel.reschedule(panel.note.appointment)
+        }
+        Tool {
+            objectName: "finishFollowUp"; visible: !!panel.note.action?.date
+            text: panel.note.action?.open ? qsTr("Done") : qsTr("Reopen")
+            onClicked: panel.adapter.command("occurrence", {id: panel.note.id, revision: panel.note.revision,
+                occurrence: panel.note.action.date})
+        }
+    }
+    Label {
+        visible: !!panel.fields && !panel.note.nextAction
+        text: qsTr("No open follow-up"); color: panel.host.muted
+    }
+    Label {
+        visible: panel.actions.length > 0; text: qsTr("Follow-ups")
+        color: panel.host.muted; Layout.topMargin: 5
+    }
+    Repeater {
+        model: panel.actions
+        Rectangle {
+            id: row
+            required property var modelData
+            readonly property bool overdue: !!modelData.open && modelData.date < panel.adapter.state.today
+            Layout.fillWidth: true; implicitHeight: Math.max(62, line.implicitHeight + 18)
+            radius: 6; color: panel.host.panel; border.color: panel.host.edge
+            RowLayout {
+                id: line
+                anchors.fill: parent; anchors.margins: 9; spacing: 6
+                Basic.AbstractButton {
+                    id: openAction
+                    Layout.fillWidth: true
+                    objectName: "action:" + row.modelData.id
+                    Accessible.name: row.modelData.title
+                    onClicked: panel.host.openNote(row.modelData.id)
+                    contentItem: ColumnLayout {
+                        spacing: 3
+                        Label {
+                            font.weight: Font.DemiBold
+                            text: row.modelData.title; font.strikeout: !row.modelData.open && !!row.modelData.date
+                            color: openAction.visualFocus ? panel.host.mint : panel.host.ink
+                        }
+                        Label {
+                            text: panel.host.actionLabel(row.modelData)
+                            font.pixelSize: 13
+                            color: row.overdue ? panel.host.gold : row.modelData.open ? panel.host.mint : panel.host.muted
+                        }
+                    }
+                }
+                Tool {
+                    objectName: "complete:" + row.modelData.id
+                    visible: !!row.modelData.date
+                    text: row.modelData.open ? qsTr("Done") : qsTr("Reopen")
+                    onClicked: panel.adapter.command("occurrence", {id: row.modelData.id, revision: row.modelData.revision,
+                        occurrence: row.modelData.date, returnId: panel.note.id})
+                }
+            }
+        }
+    }
+}

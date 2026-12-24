@@ -377,6 +377,10 @@ use in the terminal. Do not put key material in the desktop entry.
 | Alt-N                | Toggle Network inside the graph               |
 | Ctrl-Alt-W           | Save or open a named workspace while reading  |
 | Ctrl-Alt-C           | Open Calendar                                 |
+| Ctrl-Alt-P           | Open Pipeline                                 |
+| Ctrl-Shift-N         | New opportunity                               |
+| Ctrl-Alt-F           | Plan a follow-up for the selected note        |
+| Ctrl-Shift-F         | List outstanding follow-ups                   |
 | Ctrl-Shift-S         | Open or close a split reference               |
 | Ctrl-Shift-E         | Start editing the split reference             |
 | F9                   | Move focus between panes while editing both   |
@@ -492,6 +496,60 @@ instead marks only the occurrence you opened. Click the struck-through
 card and choose *Reopen* to undo that completion. Save or cancel any
 pending edits before changing completion. Check the result from another
 client with =hypo week 2030-04-01=, using the week you changed.
+
+** Opportunities and follow-ups
+
+[[file:desktop/share/pipeline.png]]
+
+1. Press Ctrl-Shift-N. Give the opportunity a title that distinguishes
+   the organisation and the work, for example =Harbour / Survey lead=.
+   Contact, Stage, Type and Potential value are optional text. Use
+   stages such as Research, Applied, Interview or Proposal. Include the
+   currency and period if they matter, for example =EUR 600 per day=.
+   Press Ctrl-S. Use *Edit opportunity* to change these fields later.
+2. Already have a note? In the reader, press Ctrl-Shift-P and choose
+   *Track as opportunity*. The same note keeps its ID, body and history.
+3. Choose *Log contact* to append one dated line to the correspondence.
+   Use Ctrl-E for longer notes, links to people or checklists. These
+   actions record what happened. They do not send mail.
+4. Press Ctrl-Alt-F from the opportunity. Enter the next action and
+   follow-up date. A time and reminder in minutes are optional. Press
+   Ctrl-S. Add another action if several people owe you answers. Each
+   action gets its own ID and a link back to the original. This shortcut
+   also works on ordinary notes without making them opportunities.
+5. Start the day with Ctrl-Shift-F. Earlier dates are *Overdue*, even
+   if the action was scheduled months ago. *Today* includes the whole
+   local day. Choose *Edit event* to change the appointment, or *Done*
+   to remove it from this queue. For a repeat, the earliest outstanding
+   occurrence is shown. Reopen a previous occurrence from Calendar.
+6. Press Ctrl-Alt-P. Pipeline orders opportunities by the next open
+   action and puts those without one last. Search by contact, stage,
+   type or value as well as title and source. Select an action to read
+   it, or use *Done* and *Reopen* beside it. A stage is a label, not an
+   automatic rule. Changing it to Closed does not cancel appointments.
+
+The browser also shows *Pipeline* and *Follow-ups*. Use it to inspect
+details, edit correspondence and change schedules. The structured
+opportunity form and dated contact button are desktop controls.
+
+For a terminal example, replace 17 with the opportunity ID printed
+by the first command. For =done= use the action ID, here 23, and the
+date shown by =follow-ups=.
+
+#+begin_src sh
+hypo opportunity "Harbour" "Sam Lee" "Proposal" "Survey" "EUR 600"
+hypo follow-up 17 "Confirm visit" 2030-04-02 09:15 15
+hypo pipeline
+hypo follow-ups
+hypo done 23 2030-04-02
+#+end_src
+
+Use the desktop for private details rather than shell history. These
+records use the same storage and encryption settings as other notes.
+Ordinary Org exports do not include opportunity fields. A full export
+includes them in plain text in =index.json=. Use a verified encrypted
+backup for recovery. Calendar exports and notifications can expose
+action titles. Setting a reminder alone does not run the notifier.
 
 ** Comparing sources
 
