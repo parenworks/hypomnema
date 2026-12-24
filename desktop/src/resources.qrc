@@ -14,6 +14,8 @@
         <file>DayPlan.qml</file>
         <file>RecordBook.qml</file>
         <file>ProjectPlan.qml</file>
+        <file>RequestInbox.qml</file>
+        <file>ReportBook.qml</file>
         <file>DevelopmentLinks.qml</file>
         <file>CalendarEntry.qml</file>
         <file>WeekGrid.qml</file>

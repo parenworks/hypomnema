@@ -373,6 +373,27 @@ def check_browser(driver, link, cli):
         click(f'.crm-link[data-param-arg="{site.lstrip("#")}"]')
         wait('q(".writing h1")?.innerText==="North quay" && q(".writing")?.innerText.includes("Harbour Works")')
         print("PASS: project directory, evidence, next step and facility navigation")
+        msg = "Review <b>field plans</b> [[hypo:1]]"
+        request, rev = cli("request-new", row, "Sam", "New survey", stdin=msg).split()[:2]
+        wait('q(`nav [data-param-arg="Requests"] small`)?.innerText==="1"')
+        click('nav [data-param-arg="Requests"]')
+        wait('q(".request-copy pre")?.innerText.includes("<b>field plans</b>")')
+        assert not js('return !!q(".request-copy b, .request-copy a")')
+        click('nav [data-param-arg="Reports"]')
+        wait('q("[data-metric=pending] strong")?.innerText==="1"')
+        cli("request-approve", request, rev)
+        wait('q("[data-metric=pending] strong")?.innerText==="0" && q(".report")?.innerText.includes("New survey")')
+        wait('q("[data-metric=done] strong")?.textContent.includes("1 / 3")')
+        js(f'q("[name=compare]").value="{rev}"')
+        click('#report-dates button[type=submit]')
+        wait('q("[data-metric=pending] span")?.innerText==="-1"')
+        js(f'q("[name=at]").value="{rev}";q("[name=compare]").value=""')
+        click('#report-dates button[type=submit]')
+        wait('q("[data-metric=pending] strong")?.innerText==="1"')
+        assert not js('return !!q(".report button.work-title")')
+        click('#report-dates button[type=button]')
+        wait('q("[data-metric=pending] strong")?.innerText==="0"')
+        print("PASS: inert message, reviewed approval and live scoped reports")
         print("PASS: private launch, themes, checklist, CLI updates, conflicts, mobile capture, calendars, pipeline, contacts and follow-ups")
     finally:
         driver_call(url, method="DELETE")
@@ -387,8 +408,8 @@ def run(root):
   (remove-if-not (lambda (row) (equal "Reading" (record-value row "status"))) rows))''')
     env.update(HYPO_EXTENSIONS=str(tools))
 
-    def cli(*args):
-        return subprocess.check_output([APP, *args], env=env, text=True, timeout=30)
+    def cli(*args, stdin=None):
+        return subprocess.check_output([APP, *args], env=env, text=True, input=stdin, timeout=30)
 
     cli("note", "Groceries", "\n- [ ] Coffee")
     base = "http://127.0.0.1:" + env["HYPO_PORT"]

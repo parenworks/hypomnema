@@ -234,6 +234,34 @@ def exercise(root):
     assert run("crm-project", programme, HYPO_DB=str(root / "crm-copy/book.log"),
                HYPO_KEY_FILE=str(key)) == directory
     print("PASS: reviewed listings, facility links, project directory and encrypted recovery")
+    mail = ("Received: gateway\r\nReceived: relay\r\nFrom: Sam <sam@example.org>\r\n"
+            "Subject: Map review\r\n\r\n[[hypo:1]]\r\n- [ ] Private text")
+    run("request-mail", project, stdin="Content-Type: multipart/mixed\n" + mail, fail=True)
+    run("request-mail", project, stdin="From: Pat\n" + mail, fail=True)
+    key_id, rev = run("request-mail", project, "deliverable", "2027-02-02", "Triage,Cost", org,
+                      stdin=mail).split()[:2]
+    assert "Map review" in run("requests") and "Private text" in run("request", key_id)
+    run("copy-without", org, root / "without-contact")
+    subset = str(root / "without-contact/book.log")
+    assert "Contact #" not in run("request", key_id, HYPO_DB=subset)
+    checked = run("request-approve", key_id, rev).split()[1]
+    run("request-approve", key_id, rev, fail=True)
+    assert "Map review" not in run("work")
+    approved = run("request-approve", key_id, checked)
+    assert "approved" in approved and "Map review" in run("work")
+    run("request-approve", key_id, checked, fail=True)
+    assert "Cost" in run("request", key_id, checked) and not run("requests").strip()
+    report = json.loads(run("report-json", programme, "now", checked))
+    assert report["before"]["pending"] == 1 and report["pending"] == 0
+    assert report["before"]["total"] + 1 == report["total"]
+    assert "Private text" not in json.dumps(report) and "Private text" not in run("show", key_id)
+    archive = run("backup", root).strip().removeprefix("Verified ")
+    run("restore-copy", archive, root / "report-copy")
+    copied = str(root / "report-copy/book.log")
+    assert json.loads(run("report-json", programme, "now", checked, HYPO_DB=copied)) == report
+    assert "Private text" in run("request", key_id, HYPO_DB=copied)
+    assert b"Private text" not in Path(copied).with_suffix(".ckpt").read_bytes()
+    print("PASS: correspondence review, atomic approval, historical comparisons and encrypted recovery")
     print("PASS: library, reminders, CalDAV fixture, NAS fallback, archive integrity, encrypted recovery, export")
 
 

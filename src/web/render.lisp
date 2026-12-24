@@ -2,7 +2,7 @@
 
 (defparameter *sections*
   '(("All notes" :notes) ("Today" :sun) ("Calendar" :calendar) ("Agenda" :agenda)
-    ("Follow-ups" :event) ("Pipeline" :folder) ("Contacts" :contacts)
+    ("Follow-ups" :event) ("Pipeline" :folder) ("Contacts" :contacts) ("Requests" :notes)
     ("Checklists" :list) ("Favorites" :star) ("Journal" :journal)))
 
 (defun icon (name)
@@ -67,6 +67,9 @@
         (:button :class (when (equal "Projects" (view-section view)) "active")
                  :data-on-click "/act" :data-param-op "section" :data-param-arg "Projects"
           (:raw (icon :folder)) "Projects")
+        (:button :class (when (equal "Reports" (view-section view)) "active")
+                 :data-on-click "/act" :data-param-op "section" :data-param-arg "Reports"
+          (:raw (icon :list)) "Reports")
         (when (some #'development-links (view-notes view))
           (:button :data-on-click "/act" :data-param-op "section" :data-param-arg "Development links"
             (:raw (icon :notes)) "Development links"))
@@ -286,6 +289,15 @@
      (:div :class "paper"
       (:div :class "writing"
        (:raw (note-heading note))
+       (when (property note "request/state")
+         (:section :class "request-copy"
+          (:h2 (property note "request/subject"))
+          (:p (property note "request/from") " / " (or (request-stage note) (property note "request/state")))
+          (:p (property note "request/category") " " (or (property note "request/due") "")
+              " / " (property note "request/route"))
+          (:pre (property note "request/message"))
+          (:pre (property note "request/log"))
+          (:small "Use Requests in the desktop or CLI to decide. Editing this note changes annotations only.")))
        (when (crm-entry-p note) (:raw (crm-details note all rows)))
        (let ((parent (hypomnema::follow-up-parent note all)))
          (when parent
@@ -441,6 +453,51 @@
                    :data-param-arg (id row) :data-param-basis (revision row) :data-param-state next
             (cond ((equal next "doing") "Start") ((equal next "done") "Done") (t "Reopen")))))))))
 
+(defun scope-options (view scope)
+  (spinneret:with-html-string
+    (:div :class "work-options"
+     (dolist (row (cons nil (work-scopes (view-records view))))
+       (:button :data-on-click "/act" :data-param-op "work-scope" :data-param-arg (if row (id row) 0)
+                :aria-pressed (if (eql (and row (id row)) scope) "true" "false")
+         (if row (format nil "~A / ~A" (record-kind row) (work-label row)) "All work"))))))
+
+(defun report-html (view)
+  (let* ((scope (view-work-scope view))
+         (frozen (view-frozen-report view))
+         (data (or frozen (snapshot-report (view-notes view) (view-records view) (view-day view) scope)))
+         (before (gethash "before" data)))
+    (spinneret:with-html-string
+      (:section :class "project-plan report"
+       (:div :class "work-end" (:h1 "Reports")
+        (:span (if frozen (format nil "Snapshot ~A b~D  ~A" (gethash "day" data) (gethash "basis" data)
+                                  (gethash "scope" data))
+                   (format nil "Live ~A" (view-day view))))
+        (:raw (appearance)))
+       (:raw (scope-options view scope))
+       (:form :class "work-options" :id "report-dates" :data-on-submit "/act" :data-form-only "true" :data-param-op "report"
+        (:input :name "at" :placeholder "As of (date or b123)" :aria-label "As of" :maxlength 24)
+        (:input :name "compare" :placeholder "Compare with" :aria-label "Compare with" :maxlength 24)
+        (:button :type "submit" "Snapshot")
+        (:button :type "button" :data-on-click "/act" :data-param-op "section" :data-param-arg "Reports" "Live"))
+       (when before (:p (format nil "Compared with ~A b~D" (gethash "day" before) (gethash "basis" before))))
+       (:div :class "report-counts"
+        (loop for (label key total) in '(("Work done" "done" "total") ("Milestones" "reached" "milestones")
+                                        ("Open work" "open") ("Blocked" "blocked") ("Open actions" "actions")
+                                        ("Overdue" "overdue") ("Pending requests" "pending")) do
+          (:div :class "work-card" :data-metric key
+           (:small label)
+           (:strong (format nil "~D~@[ / ~D~]" (gethash key data) (and total (gethash total data))))
+           (when before (:span (format nil "~@D" (- (gethash key data) (gethash key before))))))))
+       (loop for row across (gethash "items" data) do
+         (:div :class "work-card" :data-lane (gethash "state" row)
+          (:small (gethash "kind" row) " / " (gethash "state" row) "  " (gethash "due" row)
+                  (when (plusp (gethash "late" row)) (:span " Overdue")))
+          (if (or frozen (plusp (gethash "record" row)))
+              (:div :class "work-title" (format nil "~A #~D" (gethash "title" row) (gethash "id" row)))
+              (:button :class "work-title" :data-on-click "/act" :data-param-op "open"
+                       :data-param-arg (gethash "id" row) (gethash "title" row)))
+          (:p (gethash "detail" row))))))))
+
 (defun project-html (view)
   (let* ((mode (view-work-mode view)) (scope (view-work-scope view))
          (items (work-plan (view-records view) scope (view-day view))))
@@ -455,11 +512,7 @@
         (dolist (key '("list" "board" "schedule"))
           (:button :data-on-click "/act" :data-param-op "work-mode" :data-param-arg key
                    :aria-pressed (if (equal key mode) "true" "false") (string-capitalize key))))
-       (:div :class "work-options"
-        (dolist (row (cons nil (work-scopes (view-records view))))
-          (:button :data-on-click "/act" :data-param-op "work-scope" :data-param-arg (if row (id row) 0)
-                   :aria-pressed (if (eql (and row (id row)) scope) "true" "false")
-            (if row (format nil "~A / ~A" (record-kind row) (work-label row)) "All work"))))
+       (:raw (scope-options view scope))
        (when scope
          (let ((entries (project-directory scope (view-records view) (view-notes view)))
                (actions (follow-ups (view-notes view))))
@@ -483,7 +536,7 @@
   (let* ((view (fx:cell-value (state component))) (notes (matching-notes view))
          (note (selected-note view notes)) (editing (view-editor view))
          (calendar (calendar-p view)) (reading (and note (view-reading view)))
-         (projects (equal "Projects" (view-section view))))
+         (projects (member (view-section view) '("Projects" "Reports") :test #'equal)))
     (spinneret:with-html-string
       (:div :id "workspace" :data-calendar (when calendar "true")
             :data-projects (when projects "true")
@@ -493,6 +546,7 @@
        (:main
         (:div :role "status" :class (if (view-notice view) "notice" "silent") (or (view-notice view) ""))
         (cond (editing (:raw (form-html view)))
+              ((equal "Reports" (view-section view)) (:raw (report-html view)))
               (projects (:raw (project-html view)))
               ((and calendar (not reading)) (:raw (calendar-html view)))
               (note (:raw (reading-pane note calendar (view-notes view) (view-records view))))

@@ -259,6 +259,11 @@ textarea {flex:1;resize:vertical;line-height:1.65;min-height:270px;padding:0;fon
 .work-card small {color:var(--green);letter-spacing:.06em;text-transform:uppercase}
 .work-card p,.work-card .work-end {font-size:.9rem;color:var(--muted);margin-top:6px}
 .work-card .waiting,.work-card[data-lane=blocked] small {color:var(--accent)}
+.report-counts {display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:10px;margin-bottom:22px}
+.report-counts strong {display:block;font-size:1.65rem;color:var(--heading)}
+.report-counts [data-metric=overdue] strong {color:var(--accent)}
+#report-dates input {flex:1 1 155px;min-width:0;width:auto}
+.request-copy pre {white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;background:var(--sheet)}
 #workspace[data-calendar] .back,#workspace[data-calendar] article .appearance {display:flex}
 .planner {flex:1;min-height:0;overflow:auto;background:radial-gradient(ellipse at 82% 0,var(--aura),transparent 45%)}
 .cal-controls,.period,.period-toggle {display:flex;align-items:center}

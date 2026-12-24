@@ -151,6 +151,7 @@
                      ("Development notes" . ":dev")
                      ("Browse records" . :records) ("New record" . :new-record)
                      ("Project work" . :work)
+                     ("Reports" . :reports) ("Requests" . :requests)
                      ("Contacts" . ":contacts") ("Pipeline" . ":pipeline") ("Follow-ups" . ":follow-ups")
                      ("Project directory" . :directory)
                      ("Save search" . :save) ("Saved searches" . :searches))
@@ -172,6 +173,31 @@
           (t (case key
                (:records (browse-records desk note))
                (:work (project-work desk))
+               (:reports
+                (let* ((scope (choose "REPORT SCOPE" (cons '("All work" . nil)
+                                 (loop for row in (work-scopes (records book))
+                                       collect (cons (work-label row) (id row))))))
+                       (at (prompt "As of (date, b123 or Enter for now): "))
+                       (compare (prompt "Compare with (date, b123 or Enter): "))
+                       (report (read-report book :scope scope :at at :compare compare))
+                       (choice (choose "REPORT"
+                                 (append
+                                  (loop for key in '("done" "total" "reached" "milestones" "open" "actions"
+                                                     "overdue" "blocked" "pending")
+                                        for before = (gethash "before" report)
+                                        for label = (fmt "~A  ~D~@[  (was ~D)~]" key (gethash key report)
+                                                         (and before (gethash key before)))
+                                        collect (cons label label))
+                                  (loop for line in (report-lines report) collect (cons line line))))))
+                  (setf (message desk) choice)))
+               (:requests
+                (let* ((row (choose "REQUESTS" (loop for n in (requests (documents book) t)
+                                    collect (cons (fmt "#~D  ~A  ~A" (id n) (request-stage n)
+                                                       (property n "request/subject")) n))))
+                       (text (property row "request/message")))
+                  (choose (property row "request/from")
+                          (loop for line in (hypomnema::lines text) collect (cons line nil)))
+                  (jump-to desk row)))
                (:directory
                 (multiple-value-bind (all rows) (library-snapshot book)
                   (let* ((group (pick-note (work-scopes rows) "PROJECT OR PROGRAMME"))

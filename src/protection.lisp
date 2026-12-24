@@ -201,7 +201,10 @@
                                append (list (d:make-datom (id b) :line/note (id note))
                                             (d:make-datom (id b) :line/ordinal i)
                                             (d:make-datom (id b) :line/text (source b))))
-                         (property-changes (id note) nil (properties note))))))
+                         (property-changes (id note) nil
+                           (if (equal (property note "request/contact") (princ-to-string excluded))
+                               (remove "request/contact" (properties note) :key #'first :test #'equal)
+                               (properties note)))))))
     (unless (and (= (length (documents copy)) (1- (length all)))
                  (= (length (records copy)) (length records))) (error "Incomplete copy."))
     path))

@@ -79,6 +79,12 @@
   hypo crm ID | crm-project PROJECT_OR_PROGRAMME_ID
   hypo crm-review ID EVIDENCE DATE SOURCE RELEVANCE NEXT   Use empty strings to clear
   hypo log-contact ID TEXT       Record correspondence without sending it
+  hypo request-new PROJECT FROM SUBJECT [CATEGORY [DUE [STEPS [CONTACT]]]]  Read text on stdin
+  hypo request-mail PROJECT [CATEGORY [DUE [STEPS [CONTACT]]]]  Read plain mail on stdin
+  hypo requests [all] | request ID [BASIS]
+  hypo request-approve ID REVISION [COMMENT] | request-decline ID REVISION REASON
+  hypo request-revise ID REVISION SUBJECT CATEGORY [DUE]
+  hypo report|report-json [all|SCOPE [AT [COMPARE]]]  Use now, YYYY-MM-DD or bN
   hypo follow-up ID ACTION DATE [HH:MM] [MINUTES]
   hypo pipeline | follow-ups     Opportunities or outstanding actions, earliest first
   hypo history ID                See previous revisions
@@ -300,6 +306,69 @@ HYPO_KEY_FILE opens an encrypted book. HYPO_BACKUP_KEY_FILE selects an archive k
             ((cmd "record-restore" 2) (restore-record book (row) (number-arg b)))
             (t (error "Check the record command and arguments with hypo help."))) t))))))
 
+(defun display-request (note &optional detail)
+  (flet ((field (key) (safe-text (or (property note key) ""))))
+    (unless (property note "request/state") (error "Not a request."))
+    (format t "#~D  b~D  ~A  ~A  ~A~%" (id note) (revision note)
+            (or (request-stage note) (field "request/state"))
+            (field "request/subject") (field "request/from"))
+    (when detail
+      (format t "Project #~A  ~A  ~A~@[  Contact #~A~]~%Steps: ~A~%"
+              (field "request/project") (field "request/category") (field "request/due")
+              (property note "request/contact") (field "request/route"))
+      (dolist (key '("request/log" "request/message"))
+        (dolist (line (hypomnema::lines (property note key)))
+          (format t "  ~A~%" (safe-text line)))))))
+
+(defun read-plain-mail (message)
+  (let ((headers (make-hash-table :test #'equalp)))
+    (loop for raw in (hypomnema::lines message)
+          for line = (string-right-trim '(#\Return) raw)
+          for colon = (position #\: line)
+          until (equal line "")
+          do (unless colon (error "Use simple, unfolded mail headers or request-new."))
+             (let ((name (subseq line 0 colon)))
+               (when (member name '("From" "Subject" "Content-Type" "Content-Transfer-Encoding") :test #'string-equal)
+                 (when (gethash name headers) (error "Duplicate mail header."))
+                 (setf (gethash name headers) (string-trim '(#\Space #\Tab) (subseq line (1+ colon))))))
+          finally (unless (and line (gethash "From" headers) (gethash "Subject" headers)
+                               (cl-ppcre:scan "(?i)^text/plain(?:;|$)" (gethash "Content-Type" headers "text/plain"))
+                               (member (gethash "Content-Transfer-Encoding" headers "8bit")
+                                       '("7bit" "8bit") :test #'string-equal))
+                    (error "Supply plain mail with From and Subject or use request-new.")))
+    (values (gethash "From" headers) (gethash "Subject" headers))))
+
+(defun request-command (book args)
+  (destructuring-bind (op &rest params) args
+    (cond ((equal op "requests")
+           (unless (or (null params) (equal params '("all"))) (error "Use requests [all]."))
+           (mapc #'display-request (requests (documents book) (null params))))
+          ((equal op "request")
+           (destructuring-bind (key &optional basis) params
+             (multiple-value-bind (notes rows) (library-snapshot book :basis (and basis (number-arg basis)))
+               (let ((note (or (find (number-arg key) notes :key #'id) (error "No such request."))))
+                 (display-request note t)
+                 (let ((work (request-work note rows))) (when work (display-record work)))))))
+          ((member op '("request-new" "request-mail") :test #'equal)
+           (let* ((project (number-arg (pop params)))
+                  (buffer (make-string 100001))
+                  (message (subseq buffer 0 (read-sequence buffer *standard-input*))))
+             (multiple-value-bind (sender subject)
+                 (if (equal op "request-mail") (read-plain-mail message) (values (pop params) (pop params)))
+               (destructuring-bind (&optional (category "task") (due "") (steps "Review") contact) params
+                 (display-request (propose-request book project subject sender message
+                                   :category category :due due :route steps :contact (and contact (number-arg contact))))))))
+          (t
+           (destructuring-bind (key revision &rest fields) params
+             (multiple-value-bind (note work)
+                 (apply #'review-request book (number-arg key) (number-arg revision) (subseq op 8)
+                        (if (equal op "request-revise")
+                            (destructuring-bind (subject category &optional (due "")) fields
+                              (list :subject subject :category category :due due))
+                            (destructuring-bind (&optional (reason "")) fields (list :reason reason))))
+               (display-request note)
+               (when work (display-record work t))))))))
+
 (defun main (args)
   (let ((op (first args)) (a (second args)) (b (third args)) (c (fourth args)))
     (when (member op '("help" "--help" "-h") :test #'equal)
@@ -313,6 +382,15 @@ HYPO_KEY_FILE opens an encrypted book. HYPO_BACKUP_KEY_FILE selects an archive k
                  (or (nth (1- (number-arg b)) (blocks doc)) (error "No such line."))))
         (cond
           ((null args) (hypomnema.extensions:load-extensions) (hypomnema.tui:run book))
+          ((or (cmd "report" 0 3) (cmd "report-json" 0 3))
+           (let ((report (read-report book :scope (and a (not (equal a "all")) (number-arg a))
+                                      :at b :compare c)))
+             (if (equal op "report-json") (write-line (json report))
+                 (progn (when (plusp (length (gethash "scope" report)))
+                          (write-line (safe-text (gethash "scope" report))))
+                        (dolist (line (report-lines report)) (write-line (safe-text line)))))))
+          ((or (member op '("requests" "request") :test #'equal)
+               (uiop:string-prefix-p "request-" op)) (request-command book args))
           ((or (member op '("record" "records" "note-records" "work" "work-add") :test #'equal)
                (uiop:string-prefix-p "record-" op))
            (record-command book args))

@@ -113,10 +113,12 @@
     (change-note book note
       (lambda (current)
         (append (revision-lines current (block-rows past) past)
+                ;; Restoring the editable note must never reopen an approval.
                 (property-changes (id current) (properties current)
-                                  (append (properties past)
-                                          (loop for (name) in (properties current)
-                                                unless (property past name) collect (list name nil))))
+                  (remove-if (lambda (p) (uiop:string-prefix-p "request/" (first p)))
+                             (append (properties past)
+                                     (loop for (name) in (properties current)
+                                           unless (property past name) collect (list name nil)))))
                 (unless (equal (title current) (title past))
                   (list (d:make-datom (id current) :note/title (title past))))
                 (unless (equal (scheduled current) (scheduled past))

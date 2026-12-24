@@ -67,6 +67,40 @@ through shared prerequisites. Completion requires all direct prerequisites
 to be done. Reopening a prerequisite does not rewrite previously completed
 work. Scheduling a document remains independent of work item due dates.
 
+* Reviewed correspondence
+
+The document owns an inert message, sender, proposed fields, project,
+optional directory ID, ordered approval steps and a decision log in
+=request/= properties. The editable Org source is independent. A
+revision of the proposal resets its step, while annotation edits only
+invalidate stale reviewers. Normal document restoration preserves the
+workflow properties. Only decisions made through the workflow advance
+the proposal. Trusted Lisp is still trusted code, not an isolation layer.
+
+=review-request= reads the current document in the writer snapshot and
+checks its revision before selecting the transition. On final approval
+the note changes and =record-facts= for a new ready work item share one
+Kairos transaction. The record stores =origin/request= and ordinary
+document links. No reply, file export or network operation is a
+transition effect. Repeat submissions are separate requests.
+
+* Historical reports
+
+=snapshot-report= consumes a document and record snapshot plus an
+explicit reporting day. It resolves dependencies across the notebook
+before filtering and deduplicates document membership by stable ID.
+Calendar actions and work items have separate counts. Pending requests
+never count as overdue work. The same projection supplies JSON,
+terminal output, the native panel and the current Fluxion dashboard.
+
+=read-report= resolves both endpoints against one Kairos snapshot.
+An end-of-day cutoff uses the following local midnight minus one
+millisecond. A basis uses its own transaction time. The report does
+not restore entities, update visit history or advance the notebook.
+Historical rows are not editable. A Fluxion session keeps a requested
+snapshot separate from its live catalogue until the user returns to
+live results. The terminal palette reads both points on demand.
+
 * Source, outline and rich views
 One document owns an ordered sequence of identified blocks. Start with
 one source line per block, including empty lines. Headings and checklist

@@ -6,7 +6,7 @@
 
 (defstruct view notes records (section "All notes") (query "") selected reading
   editor original (form-id 0) notice conflict (day (today))
-  calendar-date weekly event-time calendar-filter (work-mode "board") work-scope)
+  calendar-date weekly event-time calendar-filter (work-mode "board") work-scope frozen-report)
 
 (defparameter *colours* hypomnema::*calendar-colours*)
 
@@ -54,7 +54,8 @@
   (let ((all (view-notes view)))
     (cond ((equal section "Today") (day-events all (view-day view)))
           ((equal section "Calendar") (day-events all (calendar-date view)))
-          ((equal section "Projects") nil)
+          ((member section '("Projects" "Reports") :test #'equal) nil)
+          ((equal section "Requests") (requests all))
           ((equal section "Agenda") (hypomnema::scheduled-events all))
           ((equal section "Pipeline") (pipeline all))
           ((equal section "Contacts") (contacts all))
@@ -142,14 +143,21 @@
            (setf saved (ensure-topic book (field params "name" 120))
                  (view-section view) (topic-key saved) (view-query view) ""))
           ((equal op "section")
-           (setf (view-section view) (field params "arg") (view-query view) ""
+           (setf (view-section view) (field params "arg") (view-query view) "" (view-frozen-report view) nil
                  (view-selected view) nil (view-reading view) nil))
+          ((and (equal (view-section old) "Reports") (equal op "report"))
+           (handler-case
+               (setf (view-frozen-report view)
+                     (read-report book :scope (view-work-scope old) :at (field params "at" 24)
+                                       :compare (field params "compare" 24)))
+             (error () (setf (view-notice view) "Report unchanged. Check the dates, revisions and project."))))
           ((and (equal (view-section old) "Projects") (equal op "work-mode"))
            (when (member arg '("list" "board" "schedule") :test #'equal)
              (setf (view-work-mode view) arg)))
-          ((and (equal (view-section old) "Projects") (equal op "work-scope"))
+          ((and (member (view-section old) '("Projects" "Reports") :test #'equal) (equal op "work-scope"))
            (when (or (eql number 0) (find number (work-scopes (view-records old)) :key #'id))
-             (setf (view-work-scope view) (unless (eql number 0) number))))
+             (setf (view-work-scope view) (unless (eql number 0) number)
+                   (view-frozen-report view) nil)))
           ((and (equal (view-section old) "Projects") (equal op "work-state"))
            (let ((row (find number (view-records old) :key #'id)))
              (unless (and row (equal (record-kind row) "work-item")

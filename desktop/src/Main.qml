@@ -172,7 +172,7 @@ ApplicationWindow {
     property int visit: -1
     property int travelling: -1
     readonly property bool navigating: reading && (available || backend.refreshing) && !splitDraft.typing && !graph.visible &&
-        !dayPlan.visible && !board.editing && !recordBook.visible && !development.visible && !projects.visible &&
+        !dayPlan.visible && !board.editing && !recordBook.visible && !development.visible && !projects.visible && !inbox.visible && !reports.visible &&
         !picker.visible && !help.visible && !board.visible && !pipelineForm.visible && !preferences.visible && !splitDraft.confirming && !layouts.visible
     readonly property bool layoutReady: reading && available && !backend.splitEditing && !capture && hasNote
     function rememberVisit(): void {
@@ -219,6 +219,8 @@ ApplicationWindow {
         {title: qsTr("Today"), invoke: () => dayPlan.open()},
         {title: qsTr("Records"), invoke: () => recordBook.open()},
         {title: qsTr("Projects"), invoke: () => projects.open()},
+        {title: qsTr("Requests"), invoke: () => inbox.open()},
+        {title: qsTr("Reports"), invoke: () => reports.open()},
         {title: qsTr("New note"), invoke: () => begin(true)},
         {title: qsTr("Pipeline"), invoke: () => go("pipeline")},
         {title: qsTr("Contacts"), invoke: () => go("contacts")},
@@ -380,7 +382,8 @@ ApplicationWindow {
             } else if (win.captureStarted && op === "create") win.close()
         }
         function onPanelReady(document) {
-            if (document.projects) { if (development.visible) development.projects = document.projects }
+            if (document.report) reports.result = document.report
+            else if (document.projects) { if (development.visible) development.projects = document.projects }
             else if (document.graph) { graph.connections = document; graph.open() }
             else if (!backend.splitEditing) win.side = document
         }
@@ -466,7 +469,10 @@ ApplicationWindow {
         if (i >= 0 && i < notes.length) backend.browse(section, search.text, notes[i].id)
     }
     onClosing: event => {
-        if (backend.splitEditing && splitDraft.dirty) {
+        if (inbox.unsaved) {
+            event.accepted = false
+            inbox.open()
+        } else if (backend.splitEditing && splitDraft.dirty) {
             event.accepted = false
             splitDraft.cancel(true)
         } else if (backend.busy || dirty) {
@@ -498,7 +504,7 @@ ApplicationWindow {
     onCompactChanged: showRail = !compact
     Shortcut { sequence: "Ctrl+Q"; onActivated: win.close() }
     Shortcut { sequence: "Ctrl+W"; enabled: !board.visible && !board.editing
-        onActivated: recordBook.visible ? recordBook.close() : projects.visible ? projects.close() : development.visible ? development.close() : dayPlan.visible ? dayPlan.close() : win.close() }
+        onActivated: recordBook.visible ? recordBook.close() : reports.visible ? reports.close() : inbox.visible ? inbox.close() : projects.visible ? projects.close() : development.visible ? development.close() : dayPlan.visible ? dayPlan.close() : win.close() }
     Shortcut { sequence: "Ctrl+N"; enabled: win.navigating; onActivated: win.begin(true) }
     Shortcut { sequence: "Ctrl+Shift+T"; enabled: win.reading; onActivated: win.pick("topic") }
     Shortcut { sequence: "Ctrl+T"; enabled: win.reading && win.hasNote; onActivated: win.pick("membership") }
@@ -508,6 +514,8 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+Alt+T"; enabled: win.navigating; onActivated: dayPlan.open() }
     Shortcut { sequence: "Ctrl+Alt+E"; enabled: win.navigating; onActivated: recordBook.open() }
     Shortcut { sequence: "Ctrl+Alt+B"; enabled: win.navigating; onActivated: projects.open() }
+    Shortcut { sequence: "Ctrl+Alt+R"; enabled: win.navigating; onActivated: inbox.open() }
+    Shortcut { sequence: "Ctrl+Alt+L"; enabled: win.navigating; onActivated: reports.open() }
     Shortcut { sequence: "Ctrl+Alt+D"; enabled: win.navigating && win.hasNote; onActivated: development.open() }
     Shortcut { sequence: "Ctrl+Alt+S"; enabled: win.navigating && win.hasNote; onActivated: board.scheduleNote(win.note) }
     Shortcut { sequence: "Ctrl+Alt+A"; enabled: win.navigating; onActivated: { win.focused = false; win.go("contacts") } }
@@ -1507,6 +1515,9 @@ ApplicationWindow {
     CalendarBoard { id: board; host: win; adapter: backend }
     DayPlan { id: dayPlan; host: win; adapter: backend; calendar: board }
     ProjectPlan { id: projects; host: win; adapter: backend; editor: recordBook }
+    RequestInbox { id: inbox; host: win; adapter: backend; editor: recordBook }
+    ReportBook { id: reports; host: win; adapter: backend; editor: recordBook
+        onReview: key => inbox.showRequest(key) }
     RecordBook { id: recordBook; host: win; adapter: backend }
     DevelopmentLinks { id: development; host: win; adapter: backend }
     PipelineForm { id: pipelineForm; host: win; adapter: backend }
@@ -1879,6 +1890,8 @@ ApplicationWindow {
                     ["Ctrl+Shift+P", qsTr("Command palette")], ["Ctrl+Alt+C", qsTr("Calendar")],
                     ["Ctrl+Alt+E", qsTr("Records")], ["Ctrl+Alt+D", qsTr("Development links")],
                     ["Ctrl+Alt+B", qsTr("Projects")],
+                    ["Ctrl+Alt+R", qsTr("Requests")],
+                    ["Ctrl+Alt+L", qsTr("Reports")],
                     ["Ctrl+Alt+V", qsTr("Cycle calendar filters")], ["Ctrl+Alt+N", qsTr("New event")],
                     ["Ctrl+Alt+S", qsTr("Schedule note")], ["Ctrl+Alt+T", qsTr("Today")],
                     ["Ctrl+Alt+P", qsTr("Pipeline")], ["Ctrl+Shift+N", qsTr("New opportunity")],

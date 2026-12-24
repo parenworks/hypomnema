@@ -391,7 +391,8 @@ use in the terminal. Do not put key material in the desktop entry.
 | Ctrl-Alt-C           | Open Calendar                                 |
 | Ctrl-Alt-S           | Schedule the selected note                    |
 | Ctrl-Alt-T           | Open the personal day plan                   |
-| Ctrl-Alt-R           | Edit one occurrence in an open series         |
+| Ctrl-Alt-R           | Requests, or one occurrence in a series form  |
+| Ctrl-Alt-L           | Reports and comparisons                       |
 | Ctrl-Alt-V           | Cycle filters in Calendar                     |
 | Ctrl-Alt-N           | Create an event in Calendar                   |
 | Ctrl-Alt-P           | Open Pipeline                                 |
@@ -1363,6 +1364,154 @@ choose *Projects* for the same three views. Select a title to inspect
 the record and its documents. Use the desktop or CLI to add work or
 change relationships. If another writer changes an item while its
 editor is open, copy your draft before explicitly refreshing.
+
+* Requests and approvals
+
+[[file:desktop/share/requests.png]]
+
+An email asking for a map is not yet a commitment to deliver one.
+Use Requests to keep the original message, the proposal and each
+decision together. Only the last approval puts new work on the board.
+Nothing reads your inbox, opens links, sends replies or publishes files.
+
+** Desktop
+
+1. Create a project in Records if necessary. From the notebook reader,
+   press Ctrl-Alt-R. In an open calendar series that shortcut still
+   edits an occurrence. In Requests press Ctrl-N or choose *New request*.
+2. Enter the proposed subject and sender. Choose the project and work
+   category. The optional date is the proposed due date, not a calendar
+   event. If you recognise the correspondent, choose a directory entry
+   by ID. Hypomnema never infers identity from a sender string.
+3. Replace the default review step if necessary. For example, enter
+   =Technical review, Cost check, Sign off=. Use one to eight distinct
+   names separated by commas. Paste the relevant plain text, removing
+   anything you do not want in notebook history. Choose *Submit for review*.
+4. Read the proposal, original message and decision log. *Approve step*
+   moves forward one step. *Approve and create* creates a ready work
+   item in the chosen project, linked to the request and optional
+   directory entry. *Open work item* opens that record.
+5. *Revise* changes the proposed subject, category or date and starts
+   approval again. The message and the earlier decisions remain visible.
+   To change the project, sender, directory entry or route, decline
+   the old proposal with a reason and submit a corrected one.
+6. *Pending* shows the queue. *All requests* includes approved and
+   declined items. Decisions are final. Restoring the ordinary note
+   does not undo a decision. Edit the resulting work item separately.
+
+The note body is for your annotations. The original message is stored
+separately as text, not as Org. It is included in encrypted backups
+and in the properties of a full plaintext export. Exporting just the
+Org note does not export the message. Escape hides an unfinished form
+in this window. It is not a saved request until you submit it.
+
+These steps organise a personal review. They do not authenticate
+different people or enforce a separation of duties. A step named
+Finance is a reminder to check the budget, not an access control.
+
+** Plain mail and command line
+
+The following example starts a separate test notebook in a subshell.
+The IDs shown assume a fresh notebook. Use the actual ID and revision
+printed on each line. The second field, such as =b2=, identifies the
+exact version you reviewed.
+
+#+begin_src sh
+(
+  export HYPO_DB="$(mktemp -d)/book.log"
+  unset HYPO_KEY_FILE HYPO_EXTENSIONS
+  hypo record-new project "Estuary survey"
+  printf 'From: Sam <sam@example.org>\nSubject: Map review\n\nMark the new station.\n' |
+    hypo request-mail 1 deliverable 2027-01-12 "Survey review, Sign off"
+  hypo requests
+  hypo request 3
+  hypo request-approve 3 b2 "Boundary checked"
+  hypo request 3
+  hypo request-approve 3 b3 "Budget agreed"
+  hypo work board 1
+  hypo request 3 b2
+  hypo requests all
+)
+#+end_src
+
+=request-mail= reads a single plain text message on standard input,
+with simple unfolded From and Subject headers, a blank line and text.
+Use UTF-8, not HTML, multipart mail, encoded attachments or a mailbox
+file. It does not decode encoded header words. For other formats copy
+the relevant text and supply the sender and subject explicitly:
+
+#+begin_src sh
+printf '%s\n' "Check the tide tables" |
+  hypo request-new 1 "Sam" "Tide check" task "" "Review" 12
+hypo request-revise 18 b8 "Check local tide tables" task 2027-01-19
+hypo request-decline 18 b9 "Already covered by another task"
+#+end_src
+
+Here 12 is an optional existing directory ID. Use the desktop to keep
+sensitive names and comments out of shell history. Each submission is
+new. Check =hypo requests all= before resubmitting. A repeated decision
+against an old revision fails. Read the request again before retrying.
+In the terminal palette select Requests for pending messages. In the
+browser choose Requests to read the message and log. Decisions belong
+in the desktop or CLI.
+
+* Reports and comparisons
+
+[[file:desktop/share/reports.png]]
+
+Press Ctrl-Alt-L. The top right shows the report date and Kairos basis.
+Use the project selector to limit the report. A programme includes
+member projects and counts shared work once. Use the filter row to
+inspect outstanding items, overdue work, blockers, milestones or
+pending requests. Select a live row to open it. The counts describe
+the whole scope, not just the filtered rows.
+
+| Measure      | What counts                                              |
+| Done         | Completed work items out of all work items.               |
+| Milestones   | Completed milestones out of all milestones.              |
+| Open work    | Unfinished work, including risks, decisions and blockers. |
+| Open actions | Unchecked boxes and outstanding scheduled actions.        |
+| Overdue      | Open work or actions due before the reporting day.       |
+| Requests     | Pending proposals, not yet work or commitments.          |
+
+An appointment series contributes its first open occurrence. An earlier
+open deadline takes precedence. A follow-up is one scheduled action,
+not a second copy of its parent. Scoped reports include documents linked
+to the project, programme or included work items, their follow-ups and
+requests addressed to those projects. An unlinked notebook checklist
+appears only in the all-work view. A blocker outside the scope can
+still prevent a visible task from starting.
+
+** Read an earlier period
+
+Leave *As of* blank for live data. Enter a date such as =2026-12-01=
+or a notebook basis such as =b123= in *Compare with* and choose *Apply*.
+The signed numbers are current counts minus the earlier counts. For
+fractions the change is in the numerator. These are net changes, not
+a count of all transitions during the period. To compare two past
+points, fill both fields. Choose *Live* to clear the dates.
+
+A date selects the last transaction by the end of that local day.
+Overdue status uses that day, even if no edit occurred then. A basis
+selects one transaction and uses its local date. Both points need
+recorded transaction times and the selected project must exist at
+both. Choose All work for a date before that project existed. Future
+dates and reversed ranges are rejected. No revision is restored.
+
+#+begin_src sh
+hypo report
+hypo report 1 now b2
+hypo report all 2026-12-23 2026-12-01
+hypo report-json all now b2
+#+end_src
+
+In the terminal palette choose Reports and a scope. Press Enter twice
+for current totals or enter the two dates. In the browser select Reports,
+choose a scope, enter one or both points and press *Snapshot*. A browser
+snapshot holds both endpoints fixed until you choose *Live*, change
+scope or leave Reports. JSON includes the item rows and, if requested,
+the earlier report under =before=. It omits the original message but
+contains titles and task text. Treat saved output as private data.
 
 * Programming the notebook
 

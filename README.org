@@ -77,6 +77,25 @@ Select a programme to see work across projects without counting shared
 items twice. Use =hypo work board= from a shell, *Project work* in
 the terminal palette or *Projects* in the local browser.
 
+* Review a request
+
+Press Ctrl-Alt-R in the notebook. Paste a message, choose a project
+and give the proposal one or more approval steps. A field survey might
+need a technical review followed by a cost check. Until the final
+approval, it is not on the work board. The original message stays
+with the decision. No mailbox connection or outbound mail is involved.
+
+[[file:desktop/share/requests.png]]
+
+* Compare progress
+
+Press Ctrl-Alt-L to see open work, blocked items, upcoming actions and
+milestones. Filter by project or programme, then compare with a previous
+date or a notebook revision. The earlier view is read-only. For a
+terminal report use =hypo report= or =hypo report-json=.
+
+[[file:desktop/share/reports.png]]
+
 * Connect a development note
 
 Press Ctrl-Alt-D on a saved note. Add a Sextant location or review a
@@ -260,6 +279,8 @@ environment rather than variables from this shell.
 | Ctrl-Alt-D               | Development links on the current note     |
 | Ctrl-Alt-E               | Browse and edit records                   |
 | Ctrl-Alt-B               | Projects, programmes and work             |
+| Ctrl-Alt-R in notebook   | Review incoming requests                  |
+| Ctrl-Alt-L               | Reports and comparisons                   |
 | Ctrl-Alt-C               | Open the calendar                         |
 | Ctrl-Alt-T               | Plan today                                |
 | Ctrl-Alt-S               | Schedule the current note                 |

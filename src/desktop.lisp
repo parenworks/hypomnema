@@ -382,6 +382,14 @@
                         (project-directory (id p) rows entries))))
          (when entries (work-scopes rows)))))
 
+(defun request-data (n rows)
+  (let ((entry (brief n)) (work (request-work n rows)))
+    (dolist (field '("subject" "from" "project" "contact" "category" "due" "state" "route" "log" "message"))
+      (setf (gethash field entry) (or (property n (concatenate 'string "request/" field)) "")))
+    (setf (gethash "stage" entry) (or (request-stage n) "")
+          (gethash "work" entry) (if work (id work) 0))
+    entry))
+
 (defun workspace (notes request &optional rows)
   (let* ((actions (follow-ups notes))
          (plan (day-plan notes))
@@ -429,6 +437,7 @@
                                      when (and (equal key (property n "follow-up")) (not (follow-up-day n)))
                                        collect n))))))
         (object "section" (car group) "query" query "today" (today)
+                "requests" (map 'vector (lambda (n) (request-data n rows)) (requests notes))
                 "records" (map 'vector #'record-data rows)
                 "directories" (project-directories notes rows next)
                 "work" (map 'vector #'work-data (work-plan rows))
@@ -560,7 +569,15 @@
 
 (defun mutate (book notes request op)
   (flet ((arg (name) (gethash name request)))
-    (cond ((equal op "create") (create-note book (arg "title") :text (arg "source")
+    (cond ((equal op "request-new")
+           (propose-request book (arg "project") (arg "subject") (arg "from") (arg "message")
+                            :category (arg "category") :due (arg "due") :route (arg "route")
+                            :contact (unless (eql 0 (arg "contact")) (arg "contact"))))
+          ((equal op "request-review")
+           (review-request book (arg "id") (arg "revision") (arg "action")
+                           :reason (arg "reason") :subject (arg "subject")
+                           :category (arg "category") :due (arg "due")))
+          ((equal op "create") (create-note book (arg "title") :text (arg "source")
                                             :fields (topic-fields (topic-for notes (arg "section")))))
           ((equal op "topic") (ensure-topic book (arg "name")))
           ((equal op "event") (schedule book notes request))
@@ -720,6 +737,13 @@
                                        collect (object "project" project "decision" decision
                                                        "text" (second (mnemosyne-reference catalog project decision)))))
                                'vector))))))
+                     ((equal op "report")
+                      (let ((scope (gethash "scope" request)))
+                        (return-from dispatch
+                          (object "panel"
+                            (object "report" (read-report book :scope (unless (eql 0 scope) scope)
+                                                           :at (gethash "at" request)
+                                                           :compare (gethash "compare" request)))))))
                      ((member op '("split" "connections" "graph" "timeline" "past") :test #'equal)
                       (return-from dispatch (object "panel" (inspector book notes request))))
                      ((member op '("preview" "split-preview") :test #'equal)
@@ -735,7 +759,7 @@
                      (t
                       (let ((saved (mutate book notes request op)))
                         ;; A trusted command can update more than its returned document.
-                        (if (equal op "extension")
+                        (if (member op '("extension" "request-review") :test #'equal)
                             (multiple-value-setq (notes rows) (refresh-snapshot book))
                             (setf notes (cons saved (remove (id saved) notes :key #'id))))
                         (unless (member op '("membership" "follow-up") :test #'equal)
@@ -748,6 +772,8 @@
                           (setf (gethash "section" request) "contacts" (gethash "query" request) ""))
                         (when (member op '("extension" "journal") :test #'equal)
                           (setf (gethash "section" request) "all"))
+                        (when (member op '("request-new" "request-review") :test #'equal)
+                          (setf (gethash "section" request) "all" (gethash "query" request) ""))
                         (when (member op '("save" "create" "topic" "journal" "extension") :test #'equal)
                           (setf (gethash "query" request) ""
                                 (gethash "section" request)

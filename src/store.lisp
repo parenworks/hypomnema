@@ -86,7 +86,7 @@
 (defun targets (note all)
   (remove-duplicates
    (append (links note)
-           (loop for key in *directory-links*
+           (loop for key in (cons "request/contact" *directory-links*)
                  for value = (property note key)
                  when value collect (parse-integer value))
            (loop for (key) in (properties note)
@@ -153,6 +153,8 @@
   (change-item book note changes nil))
 
 (defun update-properties (book note &rest changes)
+  (when (some (lambda (p) (uiop:string-prefix-p "request/" (first p))) changes)
+    (error "Use the request review workflow."))
   (change-note book note
     (lambda (current) (property-changes (id current) (properties current) changes))))
 

@@ -17,6 +17,8 @@
            #:record-value #:set-record-value #:record-links #:set-record-link
            #:record-documents #:record-history #:restore-record #:library-snapshot
            #:add-work #:work-plan #:work-groups #:work-label #:work-scopes
+           #:propose-request #:review-request #:request-stage #:request-work #:requests
+           #:read-report #:snapshot-report #:report-lines
            #:topics #:ensure-topic #:topic-key #:topic-members #:topic-p #:topic-for
            #:in-topic-p #:set-topic #:topic-fields
            #:library-filter #:targets #:reference #:from-template #:save-search #:saved-searches

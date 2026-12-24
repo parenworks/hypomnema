@@ -648,6 +648,58 @@ private slots:
         });
     }
 
+    void requestsAndReports() {
+        withWindow([](QQuickWindow *window, Backend &backend, const QString &) {
+            auto find = [&](const QString &name) { return item(window->contentItem(), name); };
+            auto activate = [&](const QString &name) {
+                QTRY_VERIFY(find(name) && find(name)->isVisible() && find(name)->isEnabled());
+                find(name)->forceActiveFocus();
+                QTest::keyClick(window, Qt::Key_Space);
+                QTRY_VERIFY(!backend.busy());
+                QVERIFY2(backend.error().isEmpty(), qPrintable(backend.error()));
+            };
+            auto *inbox = window->findChild<QObject *>("requestInbox");
+            auto *panel = window->findChild<QObject *>("reportBook");
+            QVERIFY(inbox && panel);
+            backend.command("record-new", {{"kind", "project"}, {"title", "Fieldwork"}});
+            QTRY_VERIFY(!backend.busy());
+            const auto mods = Qt::ControlModifier | Qt::AltModifier;
+            QTest::keyClick(window, Qt::Key_R, mods);
+            QTRY_VERIFY(inbox->property("opened").toBool());
+            activate("newRequest");
+            find("requestSubject")->setProperty("text", "Map survey");
+            find("requestSender")->setProperty("text", "Sam");
+            find("requestSteps")->setProperty("text", "Review,Cost");
+            find("requestBody")->setProperty("text", "Check <b>quay</b>");
+            QTest::keyClick(window, Qt::Key_Escape);
+            QTRY_VERIFY(!inbox->property("visible").toBool());
+            QTest::keyClick(window, Qt::Key_R, mods);
+            QTRY_VERIFY(inbox->property("opened").toBool());
+            QCOMPARE(find("requestBody")->property("text").toString(), "Check <b>quay</b>");
+            activate("saveRequest");
+            activate("approveRequest");
+            QCOMPARE(backend.state()["work"].toList().size(), 0);
+            const auto pending = backend.state()["requests"].toList().value(0).toMap();
+            QCOMPARE(pending["stage"].toString(), "Cost");
+            QCOMPARE(pending["message"].toString(), "Check <b>quay</b>");
+            activate("approveRequest");
+            QCOMPARE(backend.state()["work"].toList().size(), 1);
+            QTest::keyClick(window, Qt::Key_Escape);
+            QTRY_VERIFY(!inbox->property("visible").toBool());
+            QTest::keyClick(window, Qt::Key_L, mods);
+            auto result = [&] { return panel->property("result").toMap(); };
+            QTRY_COMPARE(result()["total"].toInt(), 1);
+            auto *at = find("reportAt");
+            QVERIFY(at);
+            at->setProperty("text", "b" + pending["revision"].toString());
+            at->forceActiveFocus();
+            QTest::keyClick(window, Qt::Key_Return);
+            QTRY_COMPARE(result()["pending"].toInt(), 1);
+            QCOMPARE(result()["total"].toInt(), 0);
+            QCOMPARE(backend.state()["work"].toList().size(), 1);
+        });
+    }
+
     void reviewAndProjectDirectory() {
         withWindow([](QQuickWindow *window, Backend &backend, const QString &) {
             auto find = [&](const QString &name) { return item(window->contentItem(), name); };
