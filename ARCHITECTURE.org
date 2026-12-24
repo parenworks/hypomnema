@@ -109,6 +109,17 @@ overlap group. These display bounds never become stored durations.
 Qt maps pointer and keyboard positions to quarter hours. The core
 validates the move and preserves the original duration and reminder.
 
+The desktop and Fluxion share =named-calendars= and =calendar-notes=.
+The directory comes from the whole snapshot. The desktop requests
+either all calendars (no filter), unnamed events (empty string) or
+one case-insensitive name. Filtering precedes occurrence expansion
+and lane assignment. Only the open window holds the selection.
+
+Qt previews the proposed schedule without a notebook round trip.
+Floating finish times use wall-clock arithmetic. Reminder lead times
+count back from the local start, or 09:00 for an all-day entry. The
+Common Lisp planner still validates every save.
+
 The split editor retains its own ID, base revision, line endings and
 conflict flag. Split saves update the Lisp cache and return only the
 saved detail. They cannot replace the main draft's base revision. Each

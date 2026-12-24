@@ -1821,6 +1821,7 @@ ApplicationWindow {
                 ScrollBar.vertical: ScrollBar {}
                 model: [["Ctrl+N", qsTr("New note")], ["Ctrl+K", backend.editing ? qsTr("Insert link") : qsTr("Search notes")], ["Ctrl+E", qsTr("Edit")],
                     ["Ctrl+Shift+P", qsTr("Command palette")], ["Ctrl+Alt+C", qsTr("Calendar")],
+                    ["Ctrl+Alt+V", qsTr("Cycle calendar filters")], ["Ctrl+Alt+N", qsTr("New event")],
                     ["Ctrl+Alt+P", qsTr("Pipeline")], ["Ctrl+Shift+N", qsTr("New opportunity")],
                     ["Ctrl+Alt+A", qsTr("Contacts")], ["Ctrl+Alt+I", qsTr("New contact")],
                     ["Ctrl+Alt+O", qsTr("New organisation")],

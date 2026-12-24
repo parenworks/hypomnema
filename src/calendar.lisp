@@ -124,6 +124,25 @@
 
 (defparameter *calendar-colours* '("mint" "blue" "amber" "rose" "lilac" "sky"))
 
+(defun calendar-colour (note)
+  (let ((colour (property note "colour")))
+    (if (member colour *calendar-colours* :test #'equal) colour "mint")))
+
+(defun named-calendars (notes)
+  ;; Documents are newest first. Retain the most recent spelling and colour.
+  (let (options)
+    (dolist (note notes)
+      (let ((name (property note "calendar")))
+        (when (and name (not (assoc name options :test #'string-equal)))
+          (push (cons name (calendar-colour note)) options))))
+    (sort options #'string-lessp :key #'car)))
+
+(defun calendar-notes (notes filter)
+  "NIL shows all calendars. An empty string selects unassigned entries."
+  (if filter
+      (loop for n in notes when (string-equal filter (or (property n "calendar") "")) collect n)
+      notes))
+
 (defun schedule-fields (note options day time repeat deadline lead duration name colour)
   (unless (and (or (equal day "") (day-time day))
                (or (equal time "") (clock-p time))

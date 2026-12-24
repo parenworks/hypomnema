@@ -3,15 +3,52 @@
 #include <QClipboard>
 #include <QCoreApplication>
 #include <QCryptographicHash>
+#include <QDateTime>
 #include <QDesktopServices>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QRegularExpression>
 #include <QSettings>
 #include <QTextCursor>
 #include <QTextDocument>
+#include <QTimeZone>
 #include <QUrl>
+
+QVariantMap Backend::schedulePreview(const QString &date, const QString &time, const QString &duration,
+                                     const QString &lead, const QString &deadline) const {
+    const auto day = QDate::fromString(date, Qt::ISODate);
+    const auto clock = time.isEmpty() ? QTime(9, 0) : QTime::fromString(time, "HH:mm");
+    if (day.year() < 1900 || day.toString(Qt::ISODate) != date)
+        return {{"invalid", "date"}};
+    if (!time.isEmpty() && (!clock.isValid() || clock.toString("HH:mm") != time))
+        return {{"invalid", "time"}};
+    if (!deadline.isEmpty()) {
+        const auto due = QDate::fromString(deadline, Qt::ISODate);
+        if (!due.isValid() || due.toString(Qt::ISODate) != deadline || due < day)
+            return {{"invalid", "deadline"}};
+    }
+    QVariantMap result;
+    const auto format = QStringLiteral("yyyy-MM-dd HH:mm");
+    if (!duration.isEmpty()) {
+        static const QRegularExpression minutes(R"(\A[1-9][0-9]{0,9}\z)");
+        if (time.isEmpty() || !minutes.match(duration).hasMatch())
+            return {{"invalid", "duration"}};
+        // Floating event ends use wall time. Reminders count real minutes before local start.
+        const auto end = QDateTime(day, clock, QTimeZone::UTC).addSecs(duration.toLongLong() * 60);
+        if (!end.isValid() || end.date().year() > 9999)
+            return {{"invalid", "duration"}};
+        result["end"] = end.toString(format);
+    }
+    if (!lead.isEmpty()) {
+        static const QRegularExpression minutes(R"(\A[0-9]{1,5}\z)");
+        if (!minutes.match(lead).hasMatch() || lead.toInt() > 10080)
+            return {{"invalid", "lead"}};
+        result["alarm"] = QDateTime(day, clock).addSecs(-60 * lead.toInt()).toString(format);
+    }
+    return result;
+}
 
 bool Backend::webAddress(const QString &address) const {
     const QUrl url(address, QUrl::StrictMode);

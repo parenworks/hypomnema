@@ -11,24 +11,13 @@
 (defparameter *colours* hypomnema::*calendar-colours*)
 
 (defun calendar-colour (note)
-  (let ((name (property note "colour")))
-    (if (member name *colours* :test #'equal) name "mint")))
+  (hypomnema::calendar-colour note))
 
 (defun calendar-options (view)
-  (let ((options nil))
-    (dolist (note (view-notes view))
-      (let ((name (property note "calendar")))
-        (when (and name (not (assoc name options :test #'string-equal)))
-          (push (cons name (calendar-colour note)) options))))
-    (sort options #'string-lessp :key #'car)))
+  (hypomnema::named-calendars (view-notes view)))
 
 (defun visible-events (view day)
-  (let ((filter (view-calendar-filter view)))
-    (day-events (if filter
-                    (loop for n in (view-notes view)
-                          when (string-equal filter (or (property n "calendar") "")) collect n)
-                    (view-notes view))
-                day)))
+  (day-events (hypomnema::calendar-notes (view-notes view) (view-calendar-filter view)) day))
 
 (defun calendar-p (view)
   (equal (view-section view) "Calendar"))

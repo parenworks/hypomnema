@@ -377,6 +377,8 @@ use in the terminal. Do not put key material in the desktop entry.
 | Alt-N                | Toggle Network inside the graph               |
 | Ctrl-Alt-W           | Save or open a named workspace while reading  |
 | Ctrl-Alt-C           | Open Calendar                                 |
+| Ctrl-Alt-V           | Cycle filters in Calendar                     |
+| Ctrl-Alt-N           | Create an event in Calendar                   |
 | Ctrl-Alt-P           | Open Pipeline                                 |
 | Ctrl-Alt-A           | Open Contacts                                 |
 | Ctrl-Alt-I           | New contact                                   |
@@ -482,10 +484,35 @@ screen only. Very short events have a minimum click area. Overnight
 events show on their starting day, with the range ending in a day
 offset such as =+1d=. They do not create another card after midnight.
 
-Name a calendar and select a colour. An existing name reuses its
-colour. Set reminder minutes to 0 for the start, 15 for a quarter hour
-beforehand, or leave the field empty for no reminder. The reminder
-service must be running to deliver notifications.
+To make a calendar, enter a name such as =Home= on an event, select a
+colour and save. Entering =home= on another event reuses the existing
+spelling and colour. The colour controls are disabled for existing
+calendars and for events with no calendar name.
+
+Once you have a named calendar, use the row above the dates in Month
+or Week. Select one name to show just that calendar, *Unassigned* to
+see events without a name, or *All calendars* to reset. Ctrl-Alt-V
+cycles through the choices. The selection stays in this window across
+date and view changes. It is not written to the notebook or restored
+on restart. It does not affect Agenda, reminder delivery or exports.
+
+A new event inherits the selected calendar. Change the name to move
+an event, or clear it to remove the assignment. When filtered, the
+view follows the saved event to its new calendar. If no named calendars
+remain, the filter row disappears. Names group events in one notebook,
+not separate files or subscriptions.
+
+The form updates the finish and first reminder as you type. For example,
+an event at 23:45 on 28 February 2028 with duration =60= ends at 00:45
+on 29 February. Leave duration blank for no explicit finish. A duration
+requires a time. A deadline cannot precede the start date.
+
+Set reminder minutes to =0= for the start, =15= for a quarter hour
+beforehand, or leave the field empty for no reminder. The maximum is
+=10080= minutes (one week). All-day reminders count back from 09:00
+local time. For a series the preview uses the first date, not the
+occurrence you clicked. The reminder service must be running to deliver
+notifications. Previewing a time neither saves nor sends anything.
 
 Drag an unfinished one-off event to a date in Month to keep its time,
 or to a quarter hour in Week to change both date and time. Drag all-day

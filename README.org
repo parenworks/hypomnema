@@ -27,6 +27,9 @@ Press Ctrl-Alt-C on the desktop, then Ctrl-W for the hourly timetable.
 Click a free quarter hour, drag a one-off visit to a different time or
 mark just this week's meeting done. Overlapping appointments sit side
 by side. All-day events stay above the timetable as you scroll.
+Name a calendar when saving an event, then select its colour marker
+to see just that calendar. The form previews the finish and first
+reminder before you save, including dates on either side of midnight.
 
 [[file:desktop/share/week.png]]
 
@@ -198,6 +201,7 @@ environment rather than variables from this shell.
 | Ctrl-Alt-F               | Plan a follow-up for the selected note    |
 | Ctrl-Shift-F             | Show outstanding follow-ups               |
 | Ctrl-W in Calendar       | Switch between Month and Week             |
+| Ctrl-Alt-V in Calendar   | Cycle calendar filters                    |
 | Ctrl-Alt-N in Calendar   | Create an event                           |
 | F1                       | View keyboard shortcuts                   |
 

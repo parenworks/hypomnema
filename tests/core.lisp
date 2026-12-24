@@ -197,6 +197,26 @@
       (signals stale-edit (save-document book b rows))
       (signals error (save-document book c (list (first rows) (first rows)))))))
 
+(test calendar-visibility
+  (with-notebook (book)
+    (let* ((first (create-note book "Walk" :scheduled "2030-04-01"
+                               :fields '(("calendar" "Home") ("colour" "rose") ("repeat" "weekly"))))
+           (other (create-note book "Class" :scheduled "2030-04-01" :fields '(("calendar" "Art"))))
+           (plain (create-note book "Read" :scheduled "2030-04-01"))
+           (last (create-note book "Garden" :scheduled "2030-04-03"
+                              :fields '(("calendar" "HOME") ("colour" "blue") ("deadline" "2030-04-08"))))
+           (notes (list last plain other first))
+           (options (hypomnema::named-calendars notes)))
+      (is (equal '(("Art" . "mint") ("HOME" . "blue")) options))
+      (is (equal (list plain) (hypomnema::calendar-notes notes "")))
+      (is (equal (list first last) (day-events (hypomnema::calendar-notes notes "home") "2030-04-08")))
+      (is (equal (list plain other first) (day-events (hypomnema::calendar-notes notes nil) "2030-04-01")))
+      (multiple-value-bind (spec extras)
+          (hypomnema::schedule-fields nil options "2030-04-05" "" "" "" "" "" "Home" "mint")
+        (declare (ignore spec))
+        (is (equal "HOME" (second (assoc "calendar" extras :test #'equal))))
+        (is (equal "blue" (second (assoc "colour" extras :test #'equal))))))))
+
 (test calendar-snapshot-order
   (with-notebook (book)
     (let* ((early (create-note book "Early" :scheduled "2028-02-29" :fields '(("time" "09:00"))))

@@ -32,6 +32,8 @@ public:
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void action(const QString &op, qint64 block = 0);
     Q_INVOKABLE void command(const QString &op, const QVariantMap &fields);
+    Q_INVOKABLE QVariantMap schedulePreview(const QString &date, const QString &time, const QString &duration,
+                                            const QString &lead, const QString &deadline) const;
     Q_INVOKABLE void chooseOrg(bool exporting);
     void setImportFile(const QString &path);
     void setWorkspaceFile(const QString &path) { m_workspaceFile = path; }

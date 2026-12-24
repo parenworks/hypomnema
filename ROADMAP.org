@@ -42,13 +42,11 @@ The notebook should remain useful without any project or business modules.
    - 4D: native month and hourly week, colour calendars, reminders,
      recurrence and completion per occurrence. Schedule by quarter hour
      using the keyboard or pointer and drag unfinished one-off events.
-     The first CRM workflow is available here: track opportunities,
-     contacts, stages and values, record dated interactions and schedule
-     linked actions. Review overdue work across the desktop, CLI and web.
-     People and organisations have reusable cards, direct relationships
-     and their own correspondence and appointments. Next: combine due
-     follow-ups, deadlines and appointments in Today.
-     Calendar filtering and reminder previews remain web features.
+     Filter Month and Week by calendar or show unassigned events.
+     Preview the finish and first reminder while editing an appointment.
+     Next: recurrence exceptions, end dates, task scheduling and a
+     Today view for appointments, tasks and deadlines.
+     These workflows must work in a notebook with no business records.
    - 4E: quick capture, launcher actions, Org file handling, portal
      selection, window size and appearance. Test live portal and
      notification providers separately. Global bindings are user choices.
@@ -75,9 +73,13 @@ Show the same work in a list, on a board or on a schedule. A project
 should not require a source repository or a software development workflow.
 
 ** 9. Contacts and customer relationship management
-Build on the Phase 4D pipeline and directory. Support multiple people
-and roles per opportunity, facilities, shared interaction histories and
-reporting across projects.
+Connect people, organisations and facilities to their projects,
+correspondence, commitments and follow-up dates.
+
+The existing opportunity pipeline, directory and linked follow-ups are
+an early implementation. Defer further CRM development to this phase.
+Use the general properties, relationships and views from Phase 7 and
+the project tools from Phase 8 rather than building CRM-specific versions.
 
 ** 10. Workflow automation and correspondence integration
 Turn an incoming request into a proposed record for review. Support

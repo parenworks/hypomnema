@@ -735,6 +735,97 @@ private slots:
         }, {}, db);
     }
 
+    void calendarFiltersAndPreview() {
+        withWindow([](QQuickWindow *window, Backend &backend, const QString &) {
+            const auto today = QDate::currentDate().toString(Qt::ISODate);
+            auto create = [&](const QString &calendar, const QString &colour) {
+                backend.command("event", {{"id", 0}, {"title", "Walk"}, {"date", today}, {"time", "09:00"},
+                                          {"calendar", calendar}, {"colour", colour}, {"duration", "60"}});
+                QTRY_VERIFY(!backend.busy());
+                QVERIFY2(backend.error().isEmpty(), qPrintable(backend.error()));
+            };
+            create("Home", "rose");
+            const auto home = backend.state()["note"].toMap()["id"].toString();
+            create("Study", "blue");
+            const auto study = backend.state()["note"].toMap()["id"].toString();
+            create("", "mint");
+            const auto loose = backend.state()["note"].toMap()["id"].toString();
+            const auto ctrlAlt = Qt::ControlModifier | Qt::AltModifier;
+            auto find = [&](const QString &key) { return item(window->contentItem(), key); };
+            auto *board = window->findChild<QObject *>("calendarBoard");
+            auto *form = window->findChild<QObject *>("appointment");
+            QVERIFY(board && form);
+            QTest::keyClick(window, Qt::Key_C, ctrlAlt);
+            QTRY_VERIFY(board->property("opened").toBool() && find("event:" + loose) && !backend.busy());
+            QTest::keyClick(window, Qt::Key_W, Qt::ControlModifier);
+            QTRY_VERIFY(find("hours:" + today) && find("event:" + home) && !backend.busy());
+            QTRY_VERIFY(find("event:" + home)->width() > 0);
+            const auto narrow = find("event:" + home)->width();
+            QTest::keyClick(window, Qt::Key_V, ctrlAlt);
+            QTRY_VERIFY(!find("event:" + loose) && !find("event:" + study) && find("event:" + home));
+            QTRY_VERIFY(find("event:" + home)->width() > narrow * 2);
+            QTest::keyClick(window, Qt::Key_N, ctrlAlt);
+            QTRY_VERIFY(form->property("opened").toBool());
+            QCOMPARE(find("eventCalendar")->property("text").toString(), "Home");
+            QCOMPARE(form->property("effectiveColour").toString(), "rose");
+            auto field = [&](const QString &key, const QString &value) {
+                auto *control = find("event" + key);
+                QVERIFY(control);
+                control->setProperty("text", value);
+            };
+            auto preview = [&] { return find("eventPreview")->property("text").toString(); };
+            auto valid = [&] { return find("saveEvent")->isEnabled(); };
+            field("Title", "Night walk");
+            field("Date", "2028-02-29");
+            field("Time", "23:45");
+            field("Duration", "60");
+            field("Lead", "1440");
+            QVERIFY(preview().contains("2028-03-01 00:45"));
+            QVERIFY(preview().contains("2028-02-28 23:45"));
+            QVERIFY(valid());
+            field("Date", "2029-02-29");
+            QVERIFY(!valid());
+            field("Date", "2028-02-29");
+            field("Time", "");
+            QVERIFY(!valid());
+            field("Duration", "");
+            field("Lead", "0");
+            QVERIFY(valid());
+            QVERIFY(preview().contains("2028-02-29 09:00"));
+            field("Lead", "10081");
+            QVERIFY(!valid());
+            field("Lead", "");
+            field("Deadline", "2028-02-28");
+            QVERIFY(!valid());
+            field("Deadline", "");
+            field("Time", "24:00");
+            QVERIFY(!valid());
+            field("Time", "09:15");
+            QVERIFY(valid());
+            QVERIFY(preview().contains("No end time"));
+            QVERIFY(preview().contains("No reminder"));
+            field("Calendar", "study");
+            QCOMPARE(form->property("effectiveColour").toString(), "blue");
+            field("Date", today);
+            auto *save = find("saveEvent");
+            QTest::mouseClick(window, Qt::LeftButton, {}, save->mapToScene(save->boundingRect().center()).toPoint());
+            QTRY_VERIFY(!form->property("visible").toBool() && find("event:" + study) && !backend.busy());
+            QCOMPARE(board->property("filterName").toString(), "Study");
+            QVERIFY(!find("event:" + home));
+            const auto saved = backend.state()["note"].toMap()["id"].toString();
+            QVERIFY(find("event:" + saved));
+            QTest::keyClick(window, Qt::Key_W, Qt::ControlModifier);
+            QTRY_VERIFY(!find("hours:" + today) && find("event:" + study) && !backend.busy());
+            QVERIFY(!find("event:" + loose));
+            QTest::keyClick(window, Qt::Key_V, ctrlAlt);
+            QTRY_VERIFY(find("event:" + loose) && !find("event:" + study) && !backend.busy());
+            auto *all = find("allCalendars");
+            QVERIFY(all);
+            QTest::mouseClick(window, Qt::LeftButton, {}, all->mapToScene(all->boundingRect().center()).toPoint());
+            QTRY_VERIFY(find("event:" + home) && find("event:" + loose) && find("event:" + study));
+        });
+    }
+
     void weeklyGrid() {
         withWindow([](QQuickWindow *window, Backend &backend, const QString &) {
             const auto today = QDate::currentDate();
