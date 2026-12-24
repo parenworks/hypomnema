@@ -50,6 +50,27 @@ The same day plan is available as =hypo today=. The
 [[file:GUIDE.org][guide]] covers calendar interchange, optional notification
 delivery and trusted Lisp commands and sidebar views.
 
+* Organise work around records
+
+Press Ctrl-Alt-E to create a project such as a winter sky survey. Give
+it a priority and a due date, link a person, then add your reading list
+and observing log. Renaming the project does not rewrite either note.
+There is no requirement for a repository or an account.
+
+[[file:desktop/share/records.png]]
+
+Start with Subject, Person or Project. Define other types, relationships
+and filtered views in a trusted Common Lisp file. The [[file:GUIDE.org][guide]] includes
+a working example for a reading collection.
+
+* Connect a development note
+
+Press Ctrl-Alt-D on a saved note. Add a Sextant location or review a
+single channel message copied with source from Caline Secure. To choose
+a Mnemosyne project or decision, start the desktop with =HYPO_MNEMO=
+set to the absolute path of a local =mnemo= with =references-json=.
+Nothing reads IRC or scans your checkout in the background.
+
 * Keep track of opportunities
 
 Open Pipeline with Ctrl-Alt-P. Create an opportunity with Ctrl-Shift-N,
@@ -210,6 +231,8 @@ environment rather than variables from this shell.
 | Ctrl-Shift-G             | Explore the local graph                   |
 | Alt-N                    | Toggle Network inside the graph           |
 | Ctrl-Alt-W               | Save and open named workspaces            |
+| Ctrl-Alt-D               | Development links on the current note     |
+| Ctrl-Alt-E               | Browse and edit records                   |
 | Ctrl-Alt-C               | Open the calendar                         |
 | Ctrl-Alt-T               | Plan today                                |
 | Ctrl-Alt-S               | Schedule the current note                 |

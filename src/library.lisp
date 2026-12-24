@@ -74,6 +74,10 @@
     (remove-if-not
      (lambda (note)
        (cond ((equal query ":topics") (topic-p note))
+             ((equal query ":dev") (development-links note))
+             ((uiop:string-prefix-p ":dev/" query)
+              (some (lambda (entry) (under-path (subseq query 1) (first entry)))
+                    (development-links note)))
              ((uiop:string-prefix-p ":topic/" query)
               (or (and (topic-p note) (equal (subseq query 1) (topic-key note)))
                   (property note (subseq query 1))))

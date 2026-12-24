@@ -419,6 +419,8 @@ use in the terminal. Do not put key material in the desktop entry.
 | Ctrl-P               | Preview unsaved text / return to the editor   |
 | Ctrl-Up / Ctrl-Down  | Select the previous / next match              |
 | Ctrl-R               | Refresh the notebook outside the editor       |
+| Ctrl-Alt-D           | Development links for a saved note            |
+| Ctrl-Alt-E           | Independent records and views                 |
 | F5                   | Hide or restore panes                         |
 | F6                   | Switch light and dark for this window         |
 | F7                   | Toggle typewriter scrolling while editing     |
@@ -1049,6 +1051,147 @@ HYPO_DB="$(mktemp -d)/book.log" hypo web
   the title and source only. For a conflicting schedule, cancel and reopen.
   Browser drafts are in memory only; save before refreshing or leaving.
 
+* Development links
+
+Keep your observations in a note and link to the development register
+for project state. Hypomnema does not scan repositories, fetch changes,
+open an IRC connection or query a running editor. It records references
+as note metadata. The original Org text stays unchanged.
+
+** Mnemosyne projects and decisions
+
+Use a local Mnemosyne build that provides =references-json=. This
+operation needs the existing register and its writer lock. If it is
+busy, wait for its writer to finish. Never point =HYPO_DB= at the
+register. To enable the optional picker for one desktop launch:
+
+#+begin_src sh
+HYPO_MNEMO="$HOME/SourceCode/mnemosyne/bin/mnemo" hypo desktop
+#+end_src
+
+Select a saved note and press Ctrl-Alt-D. Choose *Load Mnemosyne*,
+pick the project or decision by ID and choose *Add*. Hypomnema checks
+the selected label and IDs again before saving. Only set =HYPO_MNEMO=
+to a trusted absolute executable path. Without it the picker is hidden.
+
+For the CLI, first list the available IDs. Replace 12 with your note ID,
+41 with the project ID, and 50 with the decision entry ID, not the
+number printed in the ADR label.
+
+#+begin_src sh
+mnemo="$HOME/SourceCode/mnemosyne/bin/mnemo"
+"$mnemo" references-json | hypo dev-catalog
+"$mnemo" references-json | hypo dev-link 12 41
+"$mnemo" references-json | hypo dev-link 12 41 50
+hypo dev-links 12
+hypo search :dev/decision/41
+#+end_src
+
+The pipe contains local checkout paths. Do not publish it. Hypomnema
+discards the directories, retains only selected labels and IDs, and
+receives no rationale, journal entries or task bodies. Use one register
+per notebook. The saved label is a snapshot, not a live status report.
+Repeat the link command to refresh a renamed project.
+
+** Source locations and channel excerpts
+
+For Sextant, enter an absolute path, line and column in *Development
+links*. Both numbers start at one. Add one to each raw zero-based LSP
+coordinate. No file has to exist and no source text is read. Locations
+do not track later edits to a source file.
+
+In Caline Secure select a channel message and use *Copy message with
+source*. Paste one line into *Development links*. Check the destination
+note, channel, author, time and exact quotation before choosing *Save
+excerpt*. To cancel, close without saving. The quotation is plain text,
+not a task or an executable notebook link.
+
+#+begin_src sh
+hypo dev-sextant 12 /work/example/src/model.lisp 34 8
+wl-paste -n | hypo dev-caline 12
+wl-paste -n | hypo dev-caline 12 REVIEW_CODE
+hypo search :dev
+hypo dev-links 12
+hypo dev-unlink 12 76
+#+end_src
+
+The first Caline command only previews. Replace =REVIEW_CODE= with
+the printed code and supply the same line again. If the destination
+revision or text changes, preview again. The clipboard command is an
+explicit Wayland example, not required by Hypomnema. In the final
+command replace 76 with the link ID from =dev-links=.
+
+Ctrl-P in the terminal offers *Development notes*, *Development links*
+and *Add Sextant location*. In the browser, expand *Development links*
+on a linked note. Unlinking removes a reference from the current revision
+only. Earlier revisions and backups still contain it. Plain =export-all=
+includes the saved locations and quotations in =index.json=. Treat
+them as private even if the original repository is public.
+
+* Records and documents
+
+A record describes something in your life. A note describes something
+you wrote. For example, a sky survey can have one record, several
+observing logs and a reading list. That reading list can also belong
+to another project. None of these links duplicates the writing.
+
+** Desktop
+
+1. Press Ctrl-Alt-E or choose *Records* in the command palette. Choose
+   *New record*, select Project, enter a name and save. With an empty
+   register the creation form is already open.
+2. Set =status= to Planning, =priority= to 2 and =active= to true.
+   Press Return or *Save* beside each field. Clear the text and save
+   to remove a value. A due date is descriptive, not an appointment.
+   Schedule a linked note if you want a reminder.
+3. Under *Relationships*, select =document= and choose a note by
+   title and ID. Choose *Add*. Repeat for a second note. Click a linked
+   title to open it. *Unlink* removes just that relationship.
+4. Create a Person, return to the project and select =member=.
+   Only Person records are offered. Separate people can have the same
+   name. Their IDs survive renaming. This does not add a CRM card.
+5. Use *Filter* for a name, type, ID or property value. A view selector
+   appears when a trusted file defines record views. Save edits before
+   changing records or closing. If another writer edited this record,
+   keep your intended change separately, refresh and reapply it.
+
+In the terminal use Ctrl-P, *New record* or *Browse records*. Pick a
+view if prompted, then a record to open a linked note or change the
+current note's membership. In Fluxion, choose a record in the sidebar
+to see its properties, relationships and linked documents. Expand
+*Linked records* on a note to toggle membership. Use the desktop or
+CLI for field editing and relationships between records.
+
+** CLI and history
+
+Run =hypo record-types= for the current schema. The built-in types are
+=subject=, =person= and =project=. Use the IDs printed on your machine
+in place of 8, 6, 1 and 3 in this example.
+
+#+begin_src sh
+hypo record-new person "Alex Lee"
+hypo record-new project "Winter sky survey" status=Planning priority=2 active=true
+hypo records project
+hypo record-set 8 due 2027-01-20
+hypo record-link 8 member 6
+hypo record-link 8 document 1
+hypo record-link 8 document 3
+hypo record 8
+hypo record-notes 8
+hypo note-records 1
+hypo record-name 8 "Deep sky survey"
+hypo record-clear 8 due
+hypo record-unlink 8 member 6
+hypo record-history 8
+#+end_src
+
+Inspect an earlier state with =hypo record 8 b9=, substituting a real
+basis from history. =hypo record-restore 8 b9= restores that record's
+title, properties and outgoing relationships as a new revision. It
+does not undo edits to linked notes or other records. Plain export
+writes =records.json= beside =index.json=. A verified encrypted archive
+preserves history. Keep a separate copy of your trusted extension file.
+
 * Programming the notebook
 
 Extensions are ordinary trusted Common Lisp code. They run with your
@@ -1107,6 +1250,56 @@ Try =hypo view unfinished=. Similarly, subclass =command= and specialise
 =execute= on the command, book and selected note. The same checks apply
 as for the macros. Use =schedule-item= with an actual checkbox and a
 date or =nil=. Use =day-plan= on a snapshot for the grouped planner rows.
+
+** Custom records and views
+
+Add this example to your trusted Lisp file. It defines a type for books,
+adds a field to Person and selects long books in order of page count.
+
+#+begin_src lisp
+(in-package #:hypomnema.extensions)
+
+(extend-record-type person (birth-year :integer))
+(define-record-type volume "Book"
+  (pages :integer)
+  (finished :boolean)
+  (author :relation person))
+
+(define-record-view long-books "Long books" (rows)
+  (sort (remove-if-not
+         (lambda (r) (and (equal "volume" (record-kind r))
+                          (> (or (record-value r "pages") 0) 300)))
+         rows)
+        #'> :key (lambda (r) (record-value r "pages"))))
+#+end_src
+
+#+begin_src sh
+export HYPO_EXTENSIONS="$HOME/hypo-tools.lisp"
+hypo record-new volume "Collected papers" pages=352 finished=false
+hypo record-views
+hypo record-view long-books
+#+end_src
+
+Identifiers use letters, digits and hyphens, start with a letter and
+are stored in lower case. Use =:text= for one plain line, =:date= for
+a real YYYY-MM-DD date, =:integer= for whole numbers, =:boolean= for
+true or false and =:relation= with a target type for a named link.
+The role =document= is reserved. A relationship is directed, may have
+several targets and cannot point at its own record.
+
+=record-value= returns a typed value and a second value indicating
+presence. A stored false is different from an absent field. A view
+may filter and reorder the supplied list, not manufacture records.
+Alternatively subclass =record-view= and specialise =select-records=.
+Use =library-snapshot= for documents and records at a common Kairos
+basis. =record-documents= resolves a record's links against those notes.
+
+Record commands, the terminal, desktop and web client load the explicitly
+named Lisp file. Restart terminal and web sessions after changing it.
+Reload in the desktop command palette, then reopen Records. Without
+the file, previously stored custom values remain readable and exportable.
+Restore the definitions to edit those fields. Changing a declaration
+is not a data conversion. Give a new field a new name if its type changes.
 
 * Moving from Obsidian or Notion
 

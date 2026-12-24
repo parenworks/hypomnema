@@ -2,9 +2,47 @@
 
 * A document is not a project
 Capture must work without Git, an account, a network connection, or a
-Mnemosyne installation. Project references will be links, not ownership.
+Mnemosyne installation. Project references are links, not ownership.
 Keep the personal notebook in a separate Kairos store. Never open the
 Mnemosyne register as a Hypomnema store.
+
+* Development references
+References belong to a document revision as =dev/= properties. The local
+Mnemosyne adapter accepts =references-json= on standard input or runs an
+explicitly configured executable on a desktop request. It discards checkout
+directories, checks project and decision identity, and keeps only the selected
+IDs and labels. IDs are scoped to one register. References do not resolve
+against a different register automatically. A Sextant path is a literal
+location, not an instruction to open a file or run an editor.
+
+Caline input is one explicitly supplied channel quotation. The CLI preview
+binds the exact string, notebook path, document ID and revision to its review
+code. Desktop users review the pasted line before saving. Neither adapter
+connects to IRC, polls a clipboard, opens a bridge or interprets Org in the
+quotation. These properties are private notebook data, not redacted exports.
+
+* Independent records
+=document= and =typed-record= are sibling CLOS classes under
+=versioned-entity=. They share Kairos IDs and revision mechanics, not
+source blocks or planning fields. A separate =:note/kind= value reuses
+the existing schema. =library-snapshot= reads documents and records at
+one basis. Record history and restoration track only that record.
+
+Scalar property names encode both field and storage type. Text, integer,
+date and boolean values are checked on write and readable without the
+original extension. A directed link is a property keyed by role and
+target ID on the source record. Multiple links of the same role coexist.
+The writer checks the source revision, role and target kind in one
+transaction. Document membership uses the reserved role =document=.
+Linking does not advance the target revision or alter Org. Reverse
+membership is derived from the snapshot. Existing CRM documents and
+topic pages are not reclassified.
+
+The encrypted archive includes the full record history. A current-state
+copy reserves both ID ranges and removes membership edges to the omitted
+document. Plain export writes a separate =records.json= when needed.
+Executable schema definitions and views are separate trusted files, not
+contents of an archive. Keep them under version control separately.
 
 * Source, outline and rich views
 One document owns an ordered sequence of identified blocks. Start with

@@ -331,6 +331,21 @@ def check_browser(driver, link, cli):
         wait('q(".writing")?.innerText.includes("sam@example.org")')
         click(f'.crm-link[data-param-arg="{parent.lstrip("#")}"]')
         wait('q(".writing h1")?.innerText==="Harbour" && q(".writing")?.innerText.includes("Sam Reed")')
+        row = cli("record-new", "project", "Observatory", "status=Reading").split()[0]
+        wait('q(".record-members button")?.textContent.includes("Observatory")')
+        wait('document.querySelectorAll(`nav [data-param-arg="record/' + row[1:] + '"]`).length===2')
+        click(".record-members summary")
+        click(".record-members button")
+        wait('q(".record-members button")?.getAttribute("aria-pressed")==="true"')
+        assert "Harbour" in cli("record-notes", row)
+        cli("dev-sextant", parent, "/work/notes.lisp", "32", "1")
+        wait('q(".development")?.textContent.includes("notes.lisp:32:1")')
+        click(f'nav [data-param-arg="record/{row[1:]}"]')
+        wait('q(".record-summary")?.textContent.includes("Reading") && q(".entry")?.textContent.includes("Harbour")')
+        cli("record-set", row, "status", "Finished")
+        wait('q(".record-summary")?.textContent.includes("Finished")')
+        wait('document.querySelectorAll(`nav [data-param-arg="record/' + row[1:] + '"]`).length===1')
+        print("PASS: live record creation, membership, properties and development links")
         print("PASS: private launch, themes, checklist, CLI updates, conflicts, mobile capture, calendars, pipeline, contacts and follow-ups")
     finally:
         driver_call(url, method="DELETE")
@@ -339,6 +354,11 @@ def check_browser(driver, link, cli):
 def run(root):
     env = {k: v for k, v in os.environ.items() if not k.startswith("HYPO_")}
     env.update(HYPO_DB=str(root / "book.log"), HYPO_PORT=str(port()))
+    tools = root / "views.lisp"
+    tools.write_text('''(in-package #:hypomnema.extensions)
+(define-record-view reading "Reading projects" (rows)
+  (remove-if-not (lambda (row) (equal "Reading" (record-value row "status"))) rows))''')
+    env.update(HYPO_EXTENSIONS=str(tools))
 
     def cli(*args):
         return subprocess.check_output([APP, *args], env=env, text=True, timeout=30)

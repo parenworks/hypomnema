@@ -33,6 +33,18 @@
   hypo join ID TOPIC             Link a document to a topic ID
   hypo leave ID TOPIC            Remove membership, keeping the document
   hypo journal [DATE]            Open or create a daily entry
+  hypo dev-catalog               List project and ADR IDs from mnemo references-json on stdin
+  hypo dev-link ID PROJECT [ADR_ID]  Select one link from the same input
+  hypo dev-sextant ID PATH LINE COLUMN   Record a one-based source location
+  hypo dev-caline ID [REVIEW]    Review one copied channel line on stdin, then confirm
+  hypo dev-links ID [BASIS] | dev-unlink ID LINK_ID
+  hypo record-types | records [TYPE] | record ID [BASIS]
+  hypo record-new TYPE TITLE [FIELD=VALUE ...]
+  hypo record-name ID TITLE | record-set ID FIELD VALUE | record-clear ID FIELD
+  hypo record-link ID ROLE TARGET | record-unlink ID ROLE TARGET
+  hypo record-notes ID | note-records NOTE_ID
+  hypo record-history ID | record-restore ID BASIS
+  hypo record-views | record-view NAME
   hypo commands                  List explicitly loaded Lisp commands
   hypo views | view NAME         List or open a trusted sidebar view
   hypo run COMMAND [ID]          Run a Lisp command with an optional note
@@ -182,6 +194,63 @@ HYPO_KEY_FILE opens an encrypted book. HYPO_BACKUP_KEY_FILE selects an archive k
                       '(0 5))
         (error "Could not display reminder. It will be retried.")))))
 
+(defun display-record (record &optional detail)
+  (format t "#~D  b~D  ~A  ~A~%" (id record) (revision record)
+          (safe-text (record-kind record)) (safe-text (title record)))
+  (when detail
+    (loop for (name kind text) in (hypomnema::record-fields record) do
+      (format t "  ~A (~A): ~A~%" (safe-text name) (safe-text kind) (safe-text text)))
+    (loop for (role key) in (record-links record) do
+      (format t "  ~A -> #~D~%" (safe-text role) key))))
+
+(defun record-command (book args)
+  (destructuring-bind (op &optional a b c &rest more) args
+    (declare (ignore more))
+    (hypomnema.extensions:load-extensions)
+    (flet ((cmd (name count &optional (max count))
+             (and (equal op name) (<= count (1- (length args)) max)))
+           (row () (find-record book (number-arg a))))
+      (cond
+        ((cmd "record-types" 0)
+         (dolist (schema (hypomnema.extensions:record-types))
+           (write-line (hypomnema.extensions:identifier schema))
+           (loop for (name type target) in (hypomnema.extensions:schema-fields schema) do
+             (format t "  ~A: ~A~@[ -> ~A~]~%" name (string-downcase type) target))))
+        ((cmd "record-views" 0)
+         (dolist (v (hypomnema.extensions:record-views))
+           (format t "~A  ~A~%" (safe-text (hypomnema.extensions:identifier v))
+                   (safe-text (hypomnema.extensions:label v)))))
+        ((cmd "record-view" 1)
+         (mapc #'display-record
+               (hypomnema.extensions:invoke (hypomnema.extensions:find-record-view a) (records book))))
+        ((cmd "records" 0 1)
+         (dolist (row (records book))
+           (when (or (null a) (equal a (record-kind row))) (display-record row))))
+        ((cmd "record" 1 2)
+         (display-record (find-record book (number-arg a) :basis (and b (number-arg b))) t))
+        ((cmd "record-history" 1)
+         (dolist (row (record-history book (number-arg a))) (display-record row t)))
+        ((or (cmd "record-notes" 1) (cmd "note-records" 1))
+         (multiple-value-bind (notes rows) (library-snapshot book)
+           (let ((key (number-arg a)))
+             (if (equal op "record-notes")
+                 (display-list (record-documents (or (find key rows :key #'id) (error "Unknown record.")) notes))
+                 (dolist (row rows)
+                   (when (find key (record-links row "document") :key #'second) (display-record row)))))))
+        (t
+         (display-record
+          (cond
+            ((cmd "record-new" 2 most-positive-fixnum)
+             (create-record book a b
+               (loop for pair in (cdddr args) for pos = (or (position #\= pair) (error "Use FIELD=VALUE."))
+                     collect (list (subseq pair 0 pos) (subseq pair (1+ pos))))))
+            ((cmd "record-name" 2) (rename-record book (row) b))
+            ((or (cmd "record-set" 3) (cmd "record-clear" 2)) (set-record-value book (row) b c))
+            ((or (cmd "record-link" 3) (cmd "record-unlink" 3))
+             (set-record-link book (row) b (number-arg c) (equal op "record-link")))
+            ((cmd "record-restore" 2) (restore-record book (row) (number-arg b)))
+            (t (error "Check the record command and arguments with hypo help."))) t))))))
+
 (defun main (args)
   (let ((op (first args)) (a (second args)) (b (third args)) (c (fourth args)))
     (when (member op '("help" "--help" "-h") :test #'equal)
@@ -194,8 +263,41 @@ HYPO_KEY_FILE opens an encrypted book. HYPO_BACKUP_KEY_FILE selects an archive k
                (line (doc)
                  (or (nth (1- (number-arg b)) (blocks doc)) (error "No such line."))))
         (cond
-          ((null args) (hypomnema.tui:run book))
+          ((null args) (hypomnema.extensions:load-extensions) (hypomnema.tui:run book))
+          ((or (member op '("record" "records" "note-records") :test #'equal)
+               (uiop:string-prefix-p "record-" op))
+           (record-command book args))
           ((cmd "desktop-stdio" 0) (hypomnema.desktop:serve book))
+          ((cmd "dev-catalog" 0)
+           (loop for (key name decisions) in (mnemosyne-catalog *standard-input*) do
+             (format t "#~D  ~A~%" key (safe-text name))
+             (loop for (label entry) in decisions do (format t "  #~D  ~A~%" entry label))))
+          ((cmd "dev-link" 2 3)
+           (display-row (link-development book (note)
+                          (mnemosyne-reference (mnemosyne-catalog *standard-input*)
+                                               (number-arg b) (and c (number-arg c))))))
+          ((cmd "dev-sextant" 4)
+           (display-row (link-development book (note)
+                          (sextant-location b (number-arg c) (number-arg (fifth args))))))
+          ((cmd "dev-caline" 1 2)
+           (let* ((doc (note)) (text (read-line *standard-input*))
+                  (ref (caline-excerpt text))
+                  (review (ironclad:byte-array-to-hex-string
+                           (ironclad:digest-sequence :sha256
+                             (babel:string-to-octets
+                              (json (list (namestring (notebook-path book)) (id doc) (revision doc) text))
+                              :encoding :utf-8)))))
+             (when (peek-char nil *standard-input* nil) (error "Expected just one copied line."))
+             (cond ((null b)
+                    (display-row doc)
+                    (write-line (safe-text text))
+                    (format t "Not saved. To retain this line in notebook history, repeat with review code: ~A~%" review))
+                   ((equal b review) (display-row (link-development book doc ref)))
+                   (t (error "The excerpt or destination changed. Preview again.")))))
+          ((cmd "dev-links" 1 2)
+           (loop for (nil text key) in (development-links (version)) do
+             (format t "#~D  ~A~%" key (safe-text text))))
+          ((cmd "dev-unlink" 2) (display-row (unlink-development book (note) (number-arg b))))
           ((cmd "migrate" 2 3)
            (hypomnema::migrate book a b c (lambda (line) (write-line (safe-text line)))))
           ((or (cmd "commands" 0) (cmd "views" 0))

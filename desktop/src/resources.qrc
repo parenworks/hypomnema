@@ -12,6 +12,8 @@
         <file>RichField.qml</file>
         <file>CalendarBoard.qml</file>
         <file>DayPlan.qml</file>
+        <file>RecordBook.qml</file>
+        <file>DevelopmentLinks.qml</file>
         <file>CalendarEntry.qml</file>
         <file>WeekGrid.qml</file>
         <file>PipelineForm.qml</file>

@@ -4,7 +4,7 @@
 
 (in-package #:hypomnema.web)
 
-(defstruct view notes (section "All notes") (query "") selected reading
+(defstruct view notes records (section "All notes") (query "") selected reading
   editor original (form-id 0) notice conflict (day (today))
   calendar-date weekly event-time calendar-filter)
 
@@ -44,6 +44,12 @@
 (defun checklist-p (note)
   (some (lambda (b) (typep b 'check-item)) (blocks note)))
 
+(defun record-key (row) (format nil "record/~D" (id row)))
+
+(defun section-record (view section)
+  (when (uiop:string-prefix-p "record/" section)
+    (find section (view-records view) :key #'record-key :test #'equal)))
+
 (defun section-notes (view section)
   (let ((all (view-notes view)))
     (cond ((equal section "Today") (day-events all (view-day view)))
@@ -55,6 +61,9 @@
           ((equal section "Checklists") (remove-if-not #'checklist-p all))
           ((equal section "Favorites") (library-filter all ":favorites"))
           ((equal section "Journal") (library-filter all ":journal"))
+          ((equal section "Development links") (library-filter all ":dev"))
+          ((uiop:string-prefix-p "record/" section)
+           (let ((row (section-record view section))) (when row (record-documents row all))))
           ((topic-for all section)
            (let ((page (topic-for all section))) (cons page (topic-members all page))))
           ((uiop:string-prefix-p "@" section) (library-filter all section))
@@ -173,6 +182,12 @@
                         (eql (revision note) (fx:action-field params "rev" :type :integer)))
              (error 'stale-edit))
            (cond ((equal op "edit") (begin-form view :edit note))
+                 ((equal op "record-link")
+                  (let ((row (find number (view-records old) :key #'id)))
+                    (unless (and row (eql (revision row) (fx:action-field params "basis" :type :integer)))
+                      (error 'stale-edit))
+                    (let ((linked (find (id note) (record-links row "document") :key #'second)))
+                      (setf saved (set-record-link book row "document" (id note) (not linked))))))
                  ((equal op "membership")
                   (let ((page (topic-for (view-notes old) arg)))
                     (setf saved (set-topic book note page (not (in-topic-p note page))))))
@@ -190,6 +205,10 @@
               (if (equal op "move")
                   "Not moved. Check the deadline or change the schedule in the event."
                   "Could not save. Check the fields and whether the notebook is busy."))))
+    (when (typep saved 'typed-record)
+      (setf (view-records view) (cons saved (remove (id saved) (view-records old) :key #'id)))
+      (focus-note view note)
+      (return-from transition (values view saved)))
     (when saved
       (when (and (eq (view-editor old) :event) (not (calendar-p old)))
         (setf (view-section view) "Agenda" (view-query view) ""))

@@ -59,7 +59,22 @@
     root))
 
 (defun export-library (book directory)
-  (let ((root (fresh-directory directory)) (notes (documents book)))
+  (multiple-value-bind (notes records) (library-snapshot book)
+    (let ((root (fresh-directory directory)))
+      (when records
+        (with-open-file (out (merge-pathnames "records.json" root)
+                             :direction :output :if-exists :error :external-format :utf-8)
+          (yason:encode
+           (loop for record in records for obj = (make-hash-table :test #'equal)
+                 do (setf (gethash "id" obj) (id record) (gethash "title" obj) (title record)
+                          (gethash "revision" obj) (revision record)
+                          (gethash "type" obj) (record-kind record)
+                          (gethash "fields" obj) (coerce (record-fields record) 'vector)
+                          (gethash "links" obj) (coerce (record-links record) 'vector))
+                 collect obj) out)))
+      (export-documents root notes))))
+
+(defun export-documents (root notes)
     (dolist (note notes)
       (with-open-file (out (merge-pathnames (format nil "~D.org" (id note)) root)
                            :direction :output :if-exists :error :external-format :utf-8)
@@ -81,7 +96,7 @@
                                    unless (uiop:string-prefix-p "attachment/" name)
                                      collect (list name value)))
                        obj)) out))
-    (length notes)))
+    (length notes))
 
 (defun checked-archive (path key)
   (let* ((tx (kairos/backup:restore-from-file path :encryption-key key))
@@ -91,6 +106,7 @@
       (error "Not a Hypomnema archive."))
     (dolist (ref (tx:view-lookup-value view :note/kind "document"))
       (materialize view (d:datom-e ref)))
+    (snapshot-items view t)
     tx))
 
 (defun verify-archive (path key)
@@ -150,8 +166,11 @@
 
 (defun copy-without (book excluded destination)
   "Write a new current-state notebook, never change the original or its archives."
-  (let* ((all (documents book))
-         (path (merge-pathnames "book.log" (uiop:ensure-directory-pathname destination)))
+  (multiple-value-bind (all records) (library-snapshot book)
+    (copy-snapshot book all records excluded destination)))
+
+(defun copy-snapshot (book all records excluded destination)
+  (let* ((path (merge-pathnames "book.log" (uiop:ensure-directory-pathname destination)))
          (copy (make-instance 'notebook :path path :key (notebook-key book))))
     (unless (find excluded all :key #'id) (error "No such note."))
     (fresh-directory destination)
@@ -160,7 +179,17 @@
       ;; Reserve the old range so dangling numeric links cannot resolve to a new note.
       (let ((high (loop for note in all maximize
                         (reduce #'max (blocks note) :key #'id :initial-value (id note)))))
-        (tx:transact writer (list (d:make-datom (1+ high) :note/kind "reserved"))))
+        (tx:transact writer (list (d:make-datom (1+ (reduce #'max records :key #'id :initial-value high))
+                                               :note/kind "reserved"))))
+      (loop for record in records for key = (id record)
+            for fields = (remove (format nil "link/document/~D" excluded)
+                                 (properties record) :test #'equal :key #'first)
+            do (tx:transact writer
+                 (append (list (d:make-datom key :note/kind "record")
+                               (d:make-datom key :note/title (title record))
+                               (d:make-datom key :note/revision (1+ (tx:db-basis writer)))
+                               (d:make-datom key :note/previous 0))
+                         (property-changes key nil fields))))
       (loop for note in all unless (= (id note) excluded)
             do (tx:transact writer
                  (append (list (d:make-datom (id note) :note/kind "document")
@@ -173,5 +202,6 @@
                                             (d:make-datom (id b) :line/ordinal i)
                                             (d:make-datom (id b) :line/text (source b))))
                          (property-changes (id note) nil (properties note))))))
-    (unless (= (length (documents copy)) (1- (length all))) (error "Incomplete copy."))
+    (unless (and (= (length (documents copy)) (1- (length all)))
+                 (= (length (records copy)) (length records))) (error "Incomplete copy."))
     path))

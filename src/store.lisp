@@ -43,11 +43,11 @@
                                           (d:make-datom target :line/text value))
                                     (unless (eql key 0) (list (d:make-datom target :line/note key)))))))))
 
-(defun materialize (view key)
+(defun materialize (view key &optional record-p)
   (let* ((data (tx:view-pull view key))
          (day (getf data :note/day)))
-    (unless (equal "document" (getf data :note/kind))
-      (error "No note #~D at this version." key))
+    (unless (equal (if record-p "record" "document") (getf data :note/kind))
+      (error "No ~A #~D at this version." (if record-p "record" "note") key))
     (let ((rows nil) (props nil))
       (loop for ref in (tx:view-lookup-value view :line/note key)
             for eid = (d:datom-e ref) for line = (tx:view-pull view eid)
@@ -55,25 +55,33 @@
                       (push (list eid (getf line :line/text) (getf line :line/ordinal)) rows))
                      ((equal (getf line :note/kind) "property")
                       (push (list (getf line :note/title) (getf line :line/text) eid) props))))
-      (make-instance 'document :id key :title (getf data :note/title)
-                     :properties props
-                     :revision (getf data :note/revision) :previous (getf data :note/previous)
-                     :scheduled (unless (equal day "") day)
-                     :blocks (classify-lines (sort rows #'< :key #'third))))))
+      (apply #'make-instance (if record-p 'typed-record 'document)
+             :id key :title (getf data :note/title) :properties props
+             :revision (getf data :note/revision) :previous (getf data :note/previous)
+             (unless record-p
+               (list :scheduled (unless (equal day "") day)
+                     :blocks (classify-lines (sort rows #'< :key #'third))))))))
 
 (defmethod find-note ((book notebook) key &key basis)
   (with-store (writer view book)
     (materialize (at-basis view basis) key)))
 
-(defmethod documents ((book notebook) &key query basis)
+(defun snapshot-items (view record-p &optional query)
+  (sort (loop for ref in (tx:view-lookup-value view :note/kind (if record-p "record" "document"))
+              for item = (materialize view (d:datom-e ref) record-p)
+              when (or (null query) (search query (title item) :test #'char-equal)
+                       (search query (source item) :test #'char-equal))
+                collect item)
+        #'> :key #'revision))
+
+(defun library-snapshot (book &key basis)
   (with-store (writer current book)
     (let ((view (at-basis current basis)))
-      (sort (loop for ref in (tx:view-lookup-value view :note/kind "document")
-                  for note = (materialize view (d:datom-e ref))
-                  when (or (null query) (search query (title note) :test #'char-equal)
-                           (search query (source note) :test #'char-equal))
-                    collect note)
-            #'> :key #'revision))))
+      (values (snapshot-items view nil) (snapshot-items view t)))))
+
+(defmethod documents ((book notebook) &key query basis)
+  (with-store (writer view book)
+    (snapshot-items (at-basis view basis) nil query)))
 
 (defun targets (note all)
   (remove-duplicates
@@ -93,11 +101,14 @@
   (let ((all (documents book :basis basis)))
     (remove-if-not (lambda (note) (member (id target) (targets note all))) all)))
 
-(defmethod history ((book notebook) key)
+(defun item-history (book key record-p)
   (with-store (writer view book)
-    (loop for note = (materialize view key)
-            then (materialize (at-basis view (previous note)) key)
+    (loop for note = (materialize view key record-p)
+            then (materialize (at-basis view (previous note)) key record-p)
           collect note until (zerop (previous note)))))
+
+(defmethod history ((book notebook) key)
+  (item-history book key nil))
 
 (defun line-facts (key start texts)
   (loop for text in texts for n from start for line = (gensym "LINE")
@@ -123,20 +134,23 @@
 (define-condition stale-edit (error) ()
   (:report "This note changed elsewhere. Reload it before editing."))
 
-(defun change-note (book note changes)
+(defun change-item (book note changes record-p)
   ;; Compute changes against the persisted note, not caller-supplied block IDs.
   (with-store (writer view book)
-    (let* ((key (id note)) (current (materialize view key)))
+    (let* ((key (id note)) (current (materialize view key record-p)))
       (unless (= (revision current) (revision note)) (error 'stale-edit))
-      (let ((facts (funcall changes current)))
+      (let ((facts (if record-p (funcall changes current view) (funcall changes current))))
         (if facts
             (materialize
              (tx:transact writer
                (list* (d:make-datom key :note/previous (revision current))
                       (d:make-datom key :note/revision (1+ (tx:basis-tx-id view)))
                       facts))
-             key)
+             key record-p)
             current)))))
+
+(defun change-note (book note changes)
+  (change-item book note changes nil))
 
 (defun update-properties (book note &rest changes)
   (change-note book note

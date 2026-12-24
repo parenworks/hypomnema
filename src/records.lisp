@@ -1,0 +1,128 @@
+(in-package #:hypomnema)
+
+(defun records (book &key basis)
+  (with-store (writer view book)
+    (snapshot-items (at-basis view basis) t)))
+
+(defun find-record (book key &key basis)
+  (with-store (writer view book)
+    (materialize (at-basis view basis) key t)))
+
+(defun record-history (book key) (item-history book key t))
+(defun record-kind (record) (property record "type"))
+
+(defun record-schema (kind)
+  (or (hypomnema.extensions:find-record-type kind)
+      (error "Unknown record type ~A. Check your extensions." kind)))
+
+(defun record-field (kind name)
+  (or (assoc name (hypomnema.extensions:schema-fields (record-schema kind)) :test #'equal)
+      (error "Unknown ~A field: ~A." kind name)))
+
+;; Store each scalar's original type with its value. Reading old revisions
+;; and exporting records must not require an extension file.
+(defun record-fields (record)
+  (loop for (key text) in (properties record)
+        when (uiop:string-prefix-p "field/" key)
+          collect (destructuring-bind (prefix name kind) (uiop:split-string key :separator "/")
+                    (declare (ignore prefix))
+                    (list name kind text))))
+
+(defun record-value (record name)
+  (let ((field (assoc name (record-fields record) :test #'equal)))
+    (when field
+      (let ((kind (second field)) (text (third field)))
+        (values (cond ((equal kind "integer") (parse-integer text))
+                      ((equal kind "boolean") (equal text "true"))
+                      (t text))
+                t)))))
+
+(defun scalar-change (kind name text)
+  (let ((type (second (record-field kind name))))
+    (when (eq type :relation) (error "Use a relationship, not a property."))
+    (when text
+      (reference-text text)
+      (ecase type
+        (:text)
+        (:date (valid-date text))
+        (:integer (unless (cl-ppcre:scan "^-?[0-9]+\\z" text) (error "Expected an integer.")))
+        (:boolean (unless (member text '("true" "false") :test #'equal)
+                    (error "Expected true or false.")))))
+    (list (format nil "field/~A/~A" name (string-downcase type)) text)))
+
+(defun create-record (book kind title &optional fields)
+  (record-schema kind)
+  (single-line title)
+  (unless (= (length fields) (length (remove-duplicates fields :key #'first :test #'equal)))
+    (error "Duplicate field."))
+  (let ((values (loop for (name text) in fields collect (scalar-change kind name text))))
+    (with-store (writer view book)
+      (multiple-value-bind (next ids)
+          (tx:transact writer
+            (append (list (d:make-datom :record :note/kind "record")
+                          (d:make-datom :record :note/title title)
+                          (d:make-datom :record :note/previous 0)
+                          (d:make-datom :record :note/revision (1+ (tx:basis-tx-id view))))
+                    (property-changes :record nil (cons (list "type" kind) values))))
+        (materialize next (cdr (assoc :record ids)) t)))))
+
+(defun change-record (book record function)
+  (check-type record typed-record)
+  (change-item book record function t))
+
+(defun record-title-change (current title)
+  (unless (equal (title current) (single-line title))
+    (list (d:make-datom (id current) :note/title title))))
+
+(defun rename-record (book record title)
+  (change-record book record
+    (lambda (current view)
+      (declare (ignore view))
+      (record-title-change current title))))
+
+(defun set-record-value (book record name text)
+  (change-record book record
+    (lambda (current view)
+      (declare (ignore view))
+      (let* ((change (scalar-change (record-kind current) name text))
+             (old (assoc name (record-fields current) :test #'equal)))
+        (when (and old (not (property current (first change))))
+          (error "This field's type changed. Restore the original schema before editing."))
+        (property-changes (id current) (properties current) (list change))))))
+
+(defun record-links (record &optional name)
+  (loop for (key) in (properties record)
+        when (uiop:string-prefix-p "link/" key)
+          append (destructuring-bind (prefix role target) (uiop:split-string key :separator "/")
+                   (declare (ignore prefix))
+                   (when (or (not name) (equal name role))
+                     (list (list role (parse-integer target)))))))
+
+(defun record-documents (record notes)
+  (loop for (nil key) in (record-links record "document")
+        for note = (find key notes :key #'id) when note collect note))
+
+(defun set-record-link (book record role target present)
+  (check-type target (integer 1))
+  (change-record book record
+    (lambda (current view)
+      (let ((key (format nil "link/~A/~D" role target)))
+        (cond ((not present)
+               (unless (property current key) (error "No such relationship.")))
+              ((equal role "document") (materialize view target))
+              (t
+               (let ((kind (third (record-field (record-kind current) role))))
+                 (unless (and kind (/= target (id current))
+                              (equal kind (record-kind (materialize view target t))))
+                   (error "Choose another record of the declared target type.")))))
+        (property-changes (id current) (properties current) (list (list key (when present "yes"))))))))
+
+(defun restore-record (book record basis)
+  (change-record book record
+    (lambda (current view)
+      (let* ((key (id current)) (past (materialize (at-basis view basis) key t)))
+        (append (record-title-change current (title past))
+                (property-changes key (properties current)
+                  (append (properties past)
+                          (loop for (name) in (properties current)
+                                unless (property past name) collect (list name nil)))))))))

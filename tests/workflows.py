@@ -19,9 +19,9 @@ def exercise(root):
     env = {k: v for k, v in os.environ.items() if not k.startswith("HYPO_")}
     env.update(HYPO_DB=str(db), PATH=str(root) + os.pathsep + env["PATH"])
 
-    def run(*args, fail=False, **settings):
+    def run(*args, fail=False, stdin=None, **settings):
         proc = subprocess.run([APP, *args], env={**env, **settings}, capture_output=True,
-                              text=True, timeout=25, cwd=root)
+                              text=True, input=stdin, timeout=25, cwd=root)
         assert (proc.returncode != 0) == fail, (args, proc.returncode, proc.stderr)
         return proc.stdout
 
@@ -143,6 +143,61 @@ def exercise(root):
     ext.write_text('''(in-package #:hypomnema.extensions)
 (define-sidebar-view invalid "Invalid" (notes) (declare (ignore notes)) (list 7))''')
     run("view", "invalid", HYPO_EXTENSIONS=str(ext), fail=True)
+    catalog = json.dumps([["Atlas", "/private/Atlas", 41, [["ADR 0004", 50]]], ["Other", "/other", 12, []]])
+    assert "/private" not in run("dev-catalog", stdin=catalog)
+    run("dev-link", "1", "12", "50", stdin=catalog, fail=True)
+    run("dev-link", "1", "41", "50", stdin=catalog)
+    run("dev-sextant", "1", "/example/main.lisp", "10", "6")
+    run("dev-sextant", "1", "relative", "10", "6", fail=True)
+    excerpt = "IRC Demo #test | 2026-12-20T18:30:00.000Z | <alex> [[hypo:123][Inert]]"
+    review = run("dev-caline", "1", stdin=excerpt).split()[-1]
+    assert "Inert" not in run("dev-links", "1")
+    run("dev-caline", "1", review, stdin=excerpt + " edited", fail=True)
+    run("dev-caline", "1", review, stdin=excerpt + "\nextra", fail=True)
+    run("dev-caline", "1", review, stdin=excerpt)
+    links = run("dev-links", "1")
+    assert excerpt in links and "ADR 0004" in links and "/example/main.lisp:10:6" in links
+    assert "Project notes" in run("search", ":dev/decision/41")
+    assert "/private" not in links and "Inert" not in run("show", "1")
+    run("dev-unlink", "1", links.split()[0])
+    assert "ADR" not in run("dev-links", "1")
+    ext.write_text('''(in-package #:hypomnema.extensions)
+(define-record-type volume "Book" (pages :integer) (author :relation person))
+(extend-record-type person (birth-year :integer))
+(define-record-view long-books "Long books" (rows)
+  (remove-if-not (lambda (r) (> (or (record-value r "pages") 0) 300)) rows))''')
+    env.update(HYPO_EXTENSIONS=str(ext))
+    author = run("record-new", "person", "Alex", "birth-year=1987").split()[0]
+    volume = run("record-new", "volume", "Collected papers", "pages=352").split()[0]
+    run("record-new", "volume", "Short story", "pages=30")
+    run("record-link", volume, "author", author)
+    run("record-link", volume, "document", "1")
+    run("record-link", volume, "document", other)
+    assert "Collected papers" in run("note-records", other)
+    assert "Project notes" in run("record-notes", volume)
+    selected = run("record-view", "long-books")
+    assert volume in selected and "Short story" not in selected and "Alex" not in selected
+    state = json.loads(run("desktop-stdio", stdin='{"op":"refresh"}\n'))
+    assert state["recordViews"][0]["ids"] == [int(volume[1:])]
+    assert len(state["recordTypes"]) == 4
+    assert b"Collected papers" not in encrypted.read_bytes()
+    run("backup", root)
+    record_archive, = root.glob("hypomnema-*.kdb")
+    run("restore-copy", record_archive, root / "with-records")
+    assert volume in run("record-view", "long-books", HYPO_DB=str(root / "with-records/book.log"))
+    env.pop("HYPO_EXTENSIONS")
+    assert "birth-year" not in run("record-types")
+    assert "birth-year (integer): 1987" in run("record", author)
+    assert "pages (integer): 352" in run("record", volume)
+    run("record-set", volume, "pages", "30", fail=True)
+    run("copy-without", "1", root / "subset")
+    env.update(HYPO_DB=str(root / "subset/book.log"))
+    run("export-all", root / "subset-export")
+    data = json.loads((root / "subset-export/records.json").read_text())
+    row, = [r for r in data if r["title"] == "Collected papers"]
+    assert sorted(row["links"]) == [["author", int(author[1:])], ["document", int(other[1:])]]
+    assert "Second" in run("record-notes", volume)
+    print("PASS: reviewed references, typed records, extension views, archive and subset export")
     print("PASS: library, reminders, CalDAV fixture, NAS fallback, archive integrity, encrypted recovery, export")
 
 

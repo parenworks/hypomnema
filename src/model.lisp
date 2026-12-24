@@ -11,6 +11,11 @@
            #:schedule-note #:link-note #:save-document #:restore-revision #:block-rows #:save-source
            #:notebook-key #:write-private #:read-private #:json
            #:properties #:property #:update-properties #:toggle-flag #:daily-note
+           #:development-links #:link-development #:unlink-development
+           #:mnemosyne-catalog #:mnemosyne-reference #:sextant-location #:caline-excerpt
+           #:typed-record #:record-kind #:records #:find-record #:create-record #:rename-record
+           #:record-value #:set-record-value #:record-links #:set-record-link
+           #:record-documents #:record-history #:restore-record #:library-snapshot
            #:topics #:ensure-topic #:topic-key #:topic-members #:topic-p #:topic-for
            #:in-topic-p #:set-topic #:topic-fields
            #:library-filter #:targets #:reference #:from-template #:save-search #:saved-searches
@@ -31,12 +36,16 @@
 (defclass entity ()
   ((id :initarg :id :reader id)))
 
-(defclass document (entity)
+(defclass versioned-entity (entity)
   ((title :initarg :title :reader title)
-   (scheduled :initarg :scheduled :reader scheduled)
    (revision :initarg :revision :reader revision)
    (previous :initarg :previous :reader previous)
-   (properties :initarg :properties :initform nil :reader properties)
+   (properties :initarg :properties :initform nil :reader properties)))
+
+(defclass typed-record (versioned-entity) ())
+
+(defclass document (versioned-entity)
+  ((scheduled :initarg :scheduled :reader scheduled)
    (blocks :initarg :blocks :reader blocks)))
 
 (defclass text-block (entity)

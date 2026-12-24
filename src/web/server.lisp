@@ -80,31 +80,36 @@
         (when component
           (fx:with-graph ((fx:session-graph session))
             (bt:with-lock-held ((view-lock component))
-              (let* ((cell (state component)) (old (fx:cell-value cell)) (notes (funcall snapshot)))
+              (let* ((cell (state component)) (old (fx:cell-value cell)) (items (funcall snapshot))
+                     (notes (car items)) (rows (cdr items)))
                 ;; Never patch a partially filled editor. The original document
                 ;; stays pinned until save (with revision check) or cancel.
                 (when (and (not (view-editor old))
                            (or (not (same-revisions-p notes (view-notes old)))
+                               (not (same-revisions-p rows (view-records old)))
                                (not (equal (today) (view-day old)))))
                   (let ((next (copy-view old)))
-                    (setf (view-notes next) notes (view-day next) (today)
+                    (setf (view-notes next) notes (view-records next) rows (view-day next) (today)
                           (fx:cell-value cell) next)))))))))))
 
 (defvar *stopping* nil)
 
 (defun start (book)
+  (hypomnema.extensions:load-extensions)
   (let* ((port (parse-integer (or (uiop:getenv "HYPO_PORT") "5230")))
          (key (random-key))
          (app (fx:make-fluxion-app :server :hunchentoot :port port :request-log nil
                                    :session-cookie-name (format nil "hypo-sid-~D" port)
                                    :max-streams 16 :reactive-scope :session :parameter-keys :string))
          (writer (bt:make-lock "Hypomnema web storage"))
-         (notes (documents book)) (stamp nil))
+         (notes nil) (rows nil) (stamp nil))
+    (multiple-value-setq (notes rows) (library-snapshot book))
     (check-type port (integer 1 65535))
     (fx:add-middleware app (local-only port key))
     (fx:register-component-factory app "workspace"
       (lambda ()
-        (make-instance 'workspace :state (fx:make-cell (make-view :notes (bt:with-lock-held (writer) notes)))))
+        (make-instance 'workspace :state (fx:make-cell (bt:with-lock-held (writer)
+                                                        (make-view :notes notes :records rows)))))
       :recover t)
     (fx:register-action app "/act"
       (lambda (app params)
@@ -115,9 +120,12 @@
               (setf (fx:cell-value cell)
                     (bt:with-lock-held (writer)
                       (multiple-value-bind (next saved) (transition (fx:cell-value cell) params book)
-                        (when saved
-                          (setf notes (cons saved (remove (id saved) notes :key #'id))
-                                (view-notes next) notes))
+                        (cond ((typep saved 'typed-record)
+                               (setf rows (cons saved (remove (id saved) rows :key #'id))
+                                     (view-records next) rows))
+                              (saved
+                               (setf notes (cons saved (remove (id saved) notes :key #'id))
+                                     (view-notes next) notes)))
                         next))))))
         nil))
     (setf *stopping* nil)
@@ -134,8 +142,9 @@
                    (bt:with-lock-held (writer)
                      (let ((before (file-stamp book)))
                        (unless (equal before stamp)
-                         (setf notes (documents book) stamp before))))
-                   (publish app (lambda () (bt:with-lock-held (writer) notes))))
+                        (multiple-value-setq (notes rows) (library-snapshot book))
+                        (setf stamp before))))
+                  (publish app (lambda () (bt:with-lock-held (writer) (cons notes rows)))))
                (error () (write-line "Workspace refresh failed; retrying." *error-output*)))
              (sleep 1)))
       (fx:stop app))))

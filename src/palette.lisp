@@ -80,6 +80,34 @@
   (let ((value (prompt (fmt "~A: " name) (or (property note name) ""))))
     (jump-to desk (update-properties (book desk) note (list name (unless (equal value "") value))))))
 
+(defun browse-records (desk note)
+  (let* ((book (book desk)) (all (records book))
+         (views (hypomnema.extensions:record-views))
+         (view (when views
+                 (choose "RECORD VIEWS"
+                   (cons '("All records" . nil)
+                         (loop for v in views collect (cons (hypomnema.extensions:label v) v))))))
+         (rows (if view (hypomnema.extensions:invoke view all) all))
+         (row (choose "RECORDS"
+                (loop for r in rows collect (cons (fmt "~A  ~A  #~D" (record-kind r) (title r) (id r)) r))))
+         (linked (and note (find (id note) (record-links row "document") :key #'second)))
+         (choice (choose (title row)
+                   (append (when note (list (cons (fmt "~A: ~A" (if linked "Unlink" "Link") (title note)) :link)))
+                           (loop for n in (record-documents row (library desk))
+                                 collect (cons (fmt "Open #~D  ~A" (id n) (title n)) n))
+                           (loop for (name nil text) in (hypomnema::record-fields row)
+                                 collect (cons (fmt "~A: ~A" name text) text))
+                           (loop for (role key) in (record-links row)
+                                 for target = (find key all :key #'id)
+                                 when target collect (cons (fmt "~A: ~A #~D" role (title target) key)
+                                                           (title target)))
+                           (list (cons (fmt "Revision b~D" (revision row)) (title row)))))))
+    (cond ((eq choice :link)
+           (set-record-link book row "document" (id note) (not linked))
+           (setf (message desk) (if linked "Document unlinked" "Document linked")))
+          ((typep choice 'document) (jump-to desk choice))
+          (t (setf (message desk) choice)))))
+
 (defun command-palette (desk)
   (let* ((note (current desk)) (book (book desk))
          (actions (append
@@ -89,10 +117,14 @@
                      ("Recent documents" . ":recent") ("Orphans" . ":orphans") ("Templates" . ":templates")
                      ("Browse collections" . :collections) ("Browse tags" . :tags)
                      ("New topic" . :new-topic) ("Browse topics" . :topics)
+                     ("Development notes" . ":dev")
+                     ("Browse records" . :records) ("New record" . :new-record)
                      ("Save search" . :save) ("Saved searches" . :searches))
                    (when note
                      '(("Edit document" . #\E) ("Backlinks" . #\b) ("Follow link" . #\L)
                        ("Add web link" . #\W)
+                       ("Development links" . :dev-links)
+                       ("Add Sextant location" . :sextant)
                        ("Link or unlink topic" . :membership)
                        ("Attach file" . :attach) ("Extract attachment" . :extract)
                        ("Set collection" . :collection) ("Set tags" . :set-tags)
@@ -104,6 +136,23 @@
     (cond ((characterp key) (perform desk key))
           ((stringp key) (filter-library desk key))
           (t (case key
+               (:records (browse-records desk note))
+               (:new-record
+                (let* ((type (choose "RECORD TYPE"
+                               (loop for schema in (hypomnema.extensions:record-types)
+                                     collect (cons (hypomnema.extensions:label schema)
+                                                   (hypomnema.extensions:identifier schema)))))
+                       (row (create-record book type (prompt "Record name: "))))
+                  (setf (message desk) (fmt "Created record #~D" (id row)))))
+               (:dev-links
+                (let ((text (choose "DEVELOPMENT LINKS"
+                              (loop for (nil text) in (development-links note) collect (cons text text)))))
+                  (setf (message desk) text)))
+               (:sextant
+                (jump-to desk (link-development book note
+                                (sextant-location (prompt "Absolute source path: ")
+                                                  (parse-integer (prompt "Line: "))
+                                                  (parse-integer (prompt "Column: " "1"))))))
                (:new-topic (jump-to desk (ensure-topic book (prompt "Topic name: "))))
                (:topics (let ((page (pick-note (topics (library desk)) "TOPIC")))
                           (filter-library desk (fmt ":~A" (topic-key page)))

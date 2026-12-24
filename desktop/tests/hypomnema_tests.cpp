@@ -736,6 +736,69 @@ private slots:
         }, {}, db);
     }
 
+    void recordsAndDevelopment() {
+        withWindow([](QQuickWindow *window, Backend &backend, const QString &) {
+            auto find = [&](const QString &key) { return item(window->contentItem(), key); };
+            auto click = [&](const QString &name) {
+                QTRY_VERIFY(find(name) && find(name)->isVisible() && find(name)->isEnabled() && !backend.busy());
+                QSignalSpy frame(window, &QQuickWindow::frameSwapped);
+                window->update();
+                QTRY_VERIFY(!frame.isEmpty());
+                auto *button = find(name);
+                QTest::mouseClick(window, Qt::LeftButton, {}, button->mapToScene(button->boundingRect().center()).toPoint());
+                QTRY_VERIFY(!backend.busy());
+                QVERIFY2(backend.error().isEmpty(), qPrintable(backend.error()));
+            };
+            auto note = [&] { return backend.state()["note"].toMap(); };
+            auto record = [&] { return backend.state()["records"].toList().value(0).toMap(); };
+            const auto keys = Qt::ControlModifier | Qt::AltModifier;
+            backend.command("create", {{"title", "Winter"}, {"source", "Unchanged"}});
+            QTRY_COMPARE(note()["title"].toString(), "Winter");
+            QTest::keyClick(window, Qt::Key_D, keys);
+            QTRY_VERIFY(find("sourcePath") && find("sourceColumn") && find("sourceLine"));
+            find("sourcePath")->setProperty("text", "/example/plot.lisp");
+            find("sourceLine")->setProperty("text", "7");
+            find("sourceColumn")->setProperty("text", "15");
+            click("addLocation");
+            QTRY_COMPARE(note()["development"].toList().value(0).toMap()["text"].toString(),
+                         "Sextant /example/plot.lisp:7:15");
+            QVERIFY(find("calineExcerpt"));
+            find("calineExcerpt")->setProperty("text", "IRC Demo #test | 2026-12-20T18:30:00.000Z | <alex> Try it");
+            QCOMPARE(note()["development"].toList().size(), 1);
+            click("saveExcerpt");
+            QTRY_COMPARE(note()["development"].toList().size(), 2);
+            QCOMPARE(note()["source"].toString(), "Unchanged");
+            const auto basis = note()["revision"];
+            QTest::keyClick(window, Qt::Key_Escape);
+            QTRY_VERIFY(!window->findChild<QObject *>("developmentLinks")->property("visible").toBool());
+            QTest::keyClick(window, Qt::Key_E, keys);
+            QTRY_VERIFY(window->findChild<QObject *>("recordBook")->property("opened").toBool());
+            QTRY_VERIFY(find("recordType") && find("recordName"));
+            find("recordType")->setProperty("currentIndex", 2);
+            find("recordName")->setProperty("text", "Survey");
+            click("saveRecord");
+            QTRY_COMPARE(record()["kind"].toString(), "project");
+            QTRY_VERIFY(find("property:priority") && find("property:status"));
+            find("property:status")->forceActiveFocus();
+            QTest::keyClick(window, Qt::Key_A);
+            find("property:priority")->forceActiveFocus();
+            QTest::keyClick(window, Qt::Key_2);
+            QTest::keyClick(window, Qt::Key_Return);
+            QTRY_COMPARE(record()["fields"].toList().size(), 1);
+            QTRY_VERIFY(find("property:status"));
+            QCOMPARE(find("property:status")->property("text").toString(), "a");
+            click("linkRecord");
+            QTRY_COMPARE(record()["links"].toList().size(), 1);
+            QCOMPARE(note()["revision"], basis);
+            QCOMPARE(backend.state()["notes"].toList().size(), 1);
+            const auto key = record()["id"];
+            backend.command("record-set", {{"record", key}, {"basis", 1}, {"field", "status"}, {"value", "stale"}});
+            QTRY_VERIFY(!backend.busy());
+            QVERIFY(!backend.error().isEmpty());
+            QCOMPARE(record()["fields"].toList().size(), 1);
+        });
+    }
+
     void trustedExtensions() {
         QTemporaryDir dir;
         const auto file = dir.filePath("tools.lisp");

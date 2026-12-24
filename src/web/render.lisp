@@ -37,6 +37,14 @@
      (:button :type "button" :data-theme-choice "dark" :aria-label "Dark mode" :title "Dark mode"
        (:raw (icon :moon))))))
 
+(defun record-navigation (view rows)
+  (spinneret:with-html-string
+    (dolist (row rows)
+      (:button :class (when (equal (record-key row) (view-section view)) "active")
+               :data-on-click "/act" :data-param-op "section" :data-param-arg (record-key row)
+        (:raw (icon :folder)) (format nil "~A #~D" (title row) (id row))
+        (:small (length (record-links row "document")))))))
+
 (defun sidebar (view)
   (let ((folders (sort (remove-duplicates
                         (loop for n in (view-notes view) for path = (property n "collection")
@@ -56,6 +64,15 @@
                    :data-on-click "/act" :data-param-op "section" :data-param-arg name
             (:raw (icon glyph)) name
             (unless (equal name "Calendar") (:small (length (section-notes view name))))))
+        (when (some #'development-links (view-notes view))
+          (:button :data-on-click "/act" :data-param-op "section" :data-param-arg "Development links"
+            (:raw (icon :notes)) "Development links"))
+        (when (view-records view)
+          (:h2 "Records")
+          (:raw (record-navigation view (view-records view)))
+          (dolist (v (hypomnema.extensions:record-views))
+            (:h2 (hypomnema.extensions:label v))
+            (:raw (record-navigation view (ignore-errors (hypomnema.extensions:invoke v (view-records view)))))))
         (:h2 "Topics")
         (loop for page in (topics (view-notes view)) for key = (topic-key page) do
           (:button :class (when (equal key (view-section view)) "active")
@@ -91,7 +108,7 @@
       (:section :class "directory" :aria-label "Notes"
        (:header
         (:div :class "directory-title"
-         (:h1 (let ((page (topic-for (view-notes view) section)))
+         (:h1 (let ((page (or (section-record view section) (topic-for (view-notes view) section))))
                 (if page (title page) (string-left-trim "@" section))))
          (:raw (appearance)))
         (:label :class "search" (:raw (icon :search))
@@ -102,6 +119,17 @@
         (when (equal section "Journal")
           (:button :class "plain" :data-on-click "/act" :data-param-op "daily" "Open today's journal")))
        (:div :class "entries"
+        (let ((row (section-record view section)))
+          (when row
+            (:div :class "record-summary"
+             (:strong (format nil "~A #~D" (record-kind row) (id row)))
+             (loop for (name nil text) in (hypomnema::record-fields row) do
+               (:div (format nil "~A: ~A" name text)))
+             (loop for (role key) in (record-links row)
+                   for target = (find key (view-records view) :key #'id) when target do
+               (:button :class "topic-member" :data-on-click "/act" :data-param-op "section"
+                        :data-param-arg (record-key target)
+                 (format nil "~A: ~A #~D" role (title target) key))))))
         (unless notes (:p :class "muted" "No matching notes."))
         (dolist (note notes)
           (:button :class (if (eq selected note) "entry current" "entry")
@@ -233,7 +261,7 @@
                (:button :data-on-click "/act" :data-param-op "open" :data-param-arg (id action)
                  (:raw (icon :calendar)) (follow-up-day action) " " (title action)))))))
 
-(defun reading-pane (note calendar all)
+(defun reading-pane (note calendar all rows)
   (spinneret:with-html-string
     (:article :id (format nil "reading-~D" (id note))
      (:header :class "toolbar"
@@ -254,6 +282,19 @@
          (when parent
            (:button :class "topic-member" :data-on-click "/act" :data-param-op "open" :data-param-arg (id parent)
              (:raw (icon :notes)) (title parent))))
+       (when rows
+         (:details :class "record-members"
+          (:summary "Linked records")
+          (:div :class "topic-links"
+           (dolist (row rows)
+             (:button :data-on-click "/act" :data-param-op "record-link" :data-param-id (id note)
+                      :data-param-rev (revision note) :data-param-arg (id row) :data-param-basis (revision row)
+                      :aria-pressed (if (find (id note) (record-links row "document") :key #'second) "true" "false")
+               (format nil "~A: ~A #~D" (record-kind row) (title row) (id row)))))))
+       (when (development-links note)
+         (:details :class "development"
+          (:summary "Development links")
+          (loop for (nil text) in (development-links note) do (:p text))))
        (when (topics all)
          (:div :class "topic-links"
           (loop for page in (topics all) unless (= (id note) (id page)) do
@@ -382,7 +423,7 @@
         (:div :role "status" :class (if (view-notice view) "notice" "silent") (or (view-notice view) ""))
         (cond (editing (:raw (form-html view)))
               ((and calendar (not reading)) (:raw (calendar-html view)))
-              (note (:raw (reading-pane note calendar (view-notes view))))
+              (note (:raw (reading-pane note calendar (view-notes view) (view-records view))))
               (t (:section :class "empty"
                   (:img :class "threads" :src "/threads.webp" :width 1200 :height 720 :alt "")
                   (:h1 (if (view-notes view) "Nothing here yet" "Your notebook"))

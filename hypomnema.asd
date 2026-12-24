@@ -10,8 +10,8 @@
   :depends-on ("kairos" "organon" "cl-ppcre" "yason" "babel" "cl-base64" "sb-posix")
   :serial t
   :components ((:file "src/model") (:file "src/inline") (:file "src/store") (:file "src/revisions")
-               (:file "src/library") (:file "src/calendar") (:file "src/pipeline") (:file "src/ical")
-               (:file "src/protection") (:file "src/extensions")))
+               (:file "src/development") (:file "src/library") (:file "src/calendar") (:file "src/pipeline") (:file "src/ical")
+               (:file "src/extensions") (:file "src/records") (:file "src/protection")))
 
 (asdf:defsystem "hypomnema/tui"
   :depends-on ("hypomnema/core" "sb-posix")

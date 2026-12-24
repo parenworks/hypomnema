@@ -60,6 +60,10 @@ nav small {margin-left:auto;color:#99aec2;font:400 .78rem var(--mono)}
 .topic-links svg {width:15px;height:15px}
 .topic-links [aria-pressed=true],.topic-member {color:var(--green);background:var(--selected)}
 .topic-member {display:flex;margin:6px 0}
+.record-summary {padding:14px 18px;border-bottom:1px solid var(--edge);overflow-wrap:anywhere;line-height:1.65}
+.record-summary strong,.writing summary {color:var(--green);font-weight:700}
+.writing summary {cursor:pointer;margin:12px 0}
+.development p {white-space:pre-wrap;font: .9rem/1.6 var(--mono)}
 footer {border-top:1px solid #ffffff20;color:#9db4c7;display:flex;align-items:center;gap:9px;font-size:.81rem;padding:18px 10px 0}
 footer svg {width:16px}
 .directory {border-right:1px solid var(--edge);background:var(--wash)}
