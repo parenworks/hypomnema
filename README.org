@@ -21,7 +21,14 @@ background web service is needed.
 - *Web* runs locally on Fluxion. Plan a week, drag an appointment to
   another day or edit a note. Opening the web client is optional.
 
-[[file:desktop/share/calendar.png]]
+* Plan your week
+
+Press Ctrl-Alt-C on the desktop, then Ctrl-W for the hourly timetable.
+Click a free quarter hour, drag a one-off visit to a different time or
+mark just this week's meeting done. Overlapping appointments sit side
+by side. All-day events stay above the timetable as you scroll.
+
+[[file:desktop/share/week.png]]
 
 * A place to write
 
@@ -165,6 +172,8 @@ environment rather than variables from this shell.
 | Alt-N                    | Toggle Network inside the graph           |
 | Ctrl-Alt-W               | Save and open named workspaces            |
 | Ctrl-Alt-C               | Open the calendar                         |
+| Ctrl-W in Calendar       | Switch between Month and Week             |
+| Ctrl-Alt-N in Calendar   | Create an event                           |
 | F1                       | View keyboard shortcuts                   |
 
 * Development

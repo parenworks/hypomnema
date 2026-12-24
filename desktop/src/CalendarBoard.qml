@@ -10,9 +10,11 @@ Popup {
     required property var host
     required property var adapter
     property bool weekly: false
+    property bool fullDay: false
     property date current: new Date()
     property var days: []
     property var moving: null
+    property string moveDate: ""
     readonly property var colours: ({ mint:"#69dfc6", blue:"#89b6ff", amber:"#ffc778",
         rose:"#ff93a4", lilac:"#cbacff", sky:"#7cdbff" })
     readonly property string stamp: Qt.formatDate(current, "yyyy-MM-dd")
@@ -26,10 +28,42 @@ Popup {
     function load(): void {
         if (visible && !adapter.busy) adapter.command("calendar", {date: stamp, period: weekly ? "week" : "month"})
     }
+    function edit(row): void { form.edit(row) }
+    function dragEntry(row, point): void {
+        moving = row
+        ghost.x = point.x - 12
+        ghost.y = point.y - 12
+        ghost.Drag.active = true
+    }
+    function finishDrag(cancel: bool): void {
+        if (cancel) ghost.Drag.cancel()
+        else ghost.Drag.drop()
+        moving = null
+    }
+    function moveTo(day: string, time: string): void {
+        if (!moving || adapter.busy || day.length !== 10 || (moving.date === day && moving.time === time)) return
+        const fields = {id: moving.id, revision: moving.revision, date: day}
+        if (time) fields.time = time
+        moveDate = day
+        adapter.command("move", fields)
+    }
+    function title(): string {
+        const locale = Qt.locale(host.language)
+        if (!weekly || days.length !== 7) return current.toLocaleDateString(locale, "MMMM yyyy")
+        const first = new Date(days[0].date + "T12:00:00")
+        const last = new Date(days[6].date.length === 10 ? days[6].date + "T12:00:00" : "9999-12-31T12:00:00")
+        return first.toLocaleDateString(locale, first.getMonth() === last.getMonth() ? "d" : "d MMM")
+            + " - " + last.toLocaleDateString(locale, "d MMM yyyy")
+    }
     function step(direction: int): void {
         const d = new Date(current)
         if (weekly) d.setDate(d.getDate() + 7 * direction)
-        else { d.setDate(1); d.setMonth(d.getMonth() + direction) }
+        else {
+            const day = d.getDate()
+            d.setDate(1)
+            d.setMonth(d.getMonth() + direction)
+            d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()))
+        }
         if (d.getFullYear() >= 1900 && d.getFullYear() <= 9999) { current = d; load() }
     }
     onOpened: load()
@@ -40,13 +74,22 @@ Popup {
     Connections {
         target: board.adapter
         function onCalendarReady(days) {
-            board.days = days
             const expected = board.weekly ? board.stamp : board.stamp.slice(0,8) + "01"
             if (days.length !== (board.weekly ? 7 : 42) || !days.some(d => d.date === expected))
                 Qt.callLater(board.load)
+            else board.days = days
         }
         function onWorkspaceUpdated(op) {
-            if (op === "event") form.close()
+            if (op === "event" && form.visible) {
+                if (form.original.date !== date.text || !form.original.id)
+                    board.current = new Date(date.text + "T12:00:00")
+                form.close()
+            }
+            if (op === "move" && board.moveDate) {
+                board.current = new Date(board.moveDate + "T12:00:00")
+                board.moveDate = ""
+            }
+            if (op === "occurrence") form.close()
             if (board.visible) Qt.callLater(board.load)
         }
     }
@@ -59,23 +102,34 @@ Popup {
         LayoutMirroring.enabled: board.host.rtl; LayoutMirroring.childrenInherit: true
         spacing: 10
         RowLayout {
-            LabelText { Layout.fillWidth: true; font.family: board.host.displayFace; font.pixelSize: 25
-                text: board.weekly && board.days.length ? board.days[0].date + " / " + board.days[board.days.length-1].date
-                                                        : board.current.toLocaleDateString(Qt.locale(board.host.language), "MMMM yyyy") }
-            ButtonItem { glyph: "right"; rotation: 180; hint: qsTr("Previous"); onClicked: board.step(-1) }
-            ButtonItem { glyph: "right"; hint: qsTr("Next"); onClicked: board.step(1) }
+            LabelText { Layout.fillWidth: true; font.family: board.host.displayFace; font.pixelSize: board.width < 890 ? 19 : 25
+                text: board.title() }
+            ButtonItem { glyph: board.host.rtl ? "right" : "left"; hint: qsTr("Previous"); onClicked: board.step(-1) }
+            ButtonItem { glyph: board.host.rtl ? "left" : "right"; hint: qsTr("Next"); onClicked: board.step(1) }
             ButtonItem { text: qsTr("Today"); onClicked: { board.current = new Date(); board.load() } }
             ButtonItem { text: qsTr("Month"); fill: board.weekly ? "transparent" : board.host.chosen
                 onClicked: { board.weekly = false; board.load() } }
             ButtonItem { text: qsTr("Week"); fill: board.weekly ? board.host.chosen : "transparent"
                 onClicked: { board.weekly = true; board.load() } }
-            ButtonItem { text: qsTr("New event"); glyph: "plus"; ink: board.host.mint
+            ButtonItem { visible: board.weekly; text: "24 h"; hint: qsTr("Show all hours")
+                ink: board.fullDay ? board.host.mint : board.host.muted
+                fill: board.fullDay ? board.host.chosen : "transparent"
+                objectName: "fullDay"; onClicked: { board.fullDay = !board.fullDay; timetable.forceActiveFocus() } }
+            ButtonItem { text: board.width < 935 ? "" : qsTr("New event"); hint: qsTr("New event") + "   Ctrl+Alt+N"
+                glyph: "plus"; ink: board.host.mint
                 onClicked: form.edit({date: board.stamp}) }
             ButtonItem { glyph: "close"; hint: qsTr("Close panel"); onClicked: board.close() }
         }
         LabelText { visible: !!board.adapter.error; text: board.adapter.error; color: board.host.gold; Layout.fillWidth: true }
+        WeekGrid {
+            id: timetable
+            planner: board
+            visible: board.weekly
+            Layout.fillWidth: true; Layout.fillHeight: true
+        }
         GridLayout {
             id: grid
+            visible: !board.weekly
             Layout.fillWidth: true; Layout.fillHeight: true; columns: 7
             rowSpacing: 3; columnSpacing: 3
             Repeater {
@@ -87,11 +141,13 @@ Popup {
                 }
             }
             Repeater {
-                model: board.days
+                model: !board.weekly && board.days.length === 42 ? board.days : []
                 Rectangle {
                     id: day
                     required property var modelData
                     objectName: "day:" + modelData.date
+                    enabled: modelData.date.length === 10
+                    opacity: enabled ? 1 : 0
                     Layout.fillWidth: true; Layout.fillHeight: true
                     Layout.preferredWidth: 1; Layout.preferredHeight: 1
                     color: drop.containsDrag ? board.host.chosen : board.host.panel
@@ -103,7 +159,7 @@ Popup {
                         onDropped: event => {
                             const item = board.moving
                             if (!item || board.adapter.busy || day.modelData.date === item.date) return
-                            board.adapter.command("move", {id: item.id, revision: item.revision, date: day.modelData.date})
+                            board.moveTo(day.modelData.date, item.time)
                             event.acceptProposedAction()
                         }
                     }
@@ -114,51 +170,17 @@ Popup {
                         contentItem: LabelText {
                             text: day.modelData.date.slice(8); font.bold: true
                             color: day.modelData.date === board.today ? board.host.mint :
-                                board.weekly || day.modelData.date.slice(0,7) === board.stamp.slice(0,7) ? board.host.ink : board.host.muted
+                                day.modelData.date.slice(0,7) === board.stamp.slice(0,7) ? board.host.ink : board.host.muted
                         }
                     }
                     ListView {
                         anchors { top: dateButton.bottom; bottom: parent.bottom; left: parent.left; right: parent.right; margins: 3 }
                         clip: true; spacing: 3; model: day.modelData.events
                         ScrollBar.vertical: ScrollBar {}
-                        delegate: Rectangle {
-                            id: chip
+                        delegate: CalendarEntry {
                             required property var modelData
-                            objectName: "event:" + modelData.id
-                            readonly property color accent: board.colours[modelData.colour] || board.host.mint
-                            width: ListView.view.width; height: board.weekly ? 68 : 24; radius: 4
-                            color: Qt.alpha(accent, board.host.light ? 0.32 : 0.15)
-                            Rectangle { width: 3; height: parent.height; color: chip.accent }
-                            LabelText {
-                                anchors.fill: parent; anchors.margins: 4; anchors.leftMargin: 8
-                                font.pixelSize: 12; font.strikeout: !!chip.modelData.done
-                                text: (chip.modelData.due ? qsTr("Deadline") : board.weekly ? chip.modelData.range : chip.modelData.time)
-                                    + (board.weekly ? "\n" : " ") + chip.modelData.title
-                                    + (board.weekly ? "\n" + chip.modelData.calendar : "")
-                                maximumLineCount: board.weekly ? 3 : 1
-                            }
-                            MouseArea {
-                                anchors.fill: parent
-                                property point start
-                                preventStealing: true
-                                onPressed: mouse => { start = Qt.point(mouse.x, mouse.y) }
-                                onPositionChanged: mouse => {
-                                    if (!pressed || chip.modelData.done || chip.modelData.repeat || chip.modelData.due) return
-                                    if (!board.moving && Math.hypot(mouse.x - start.x, mouse.y - start.y) < 8) return
-                                    board.moving = chip.modelData
-                                    const p = mapToItem(ghost.parent, mouse.x, mouse.y)
-                                    ghost.x = p.x-12
-                                    ghost.y = p.y-12
-                                    ghost.Drag.active = true
-                                }
-                                onReleased: {
-                                    if (board.moving) {
-                                        ghost.Drag.drop()
-                                        board.moving = null
-                                    } else form.edit(chip.modelData)
-                                }
-                                onCanceled: { ghost.Drag.cancel(); board.moving = null }
-                            }
+                            planner: board; entry: modelData
+                            width: ListView.view.width; height: 24
                         }
                     }
                 }
@@ -167,7 +189,7 @@ Popup {
     }
     Rectangle {
         id: ghost
-        parent: board.contentItem.parent
+        parent: board.contentItem
         visible: !!board.moving; color: board.host.mint; width: 24; height: 24; radius: 12; z: 100
         Drag.keys: ["appointment"]; Drag.hotSpot.x: 12; Drag.hotSpot.y: 12
     }
@@ -201,17 +223,18 @@ Popup {
         contentItem: ColumnLayout {
             LayoutMirroring.enabled: board.host.rtl; LayoutMirroring.childrenInherit: true
             spacing: 9
-            LabelText { font.pixelSize: 21; text: form.original.id ? qsTr("Edit event") : qsTr("New event") }
+            LabelText { font.pixelSize: 21; text: form.original.repeat ? qsTr("Edit series")
+                : form.original.id ? qsTr("Edit event") : qsTr("New event") }
             Input { id: name; objectName: "eventTitle"; placeholderText: qsTr("Title") }
             GridLayout {
                 columns: 2; rowSpacing: 5; columnSpacing: 12
                 LabelText { text: qsTr("Date") }
                 LabelText { text: qsTr("Time") }
-                Input { id: date; placeholderText: "YYYY-MM-DD" }
-                Input { id: time; placeholderText: "HH:MM" }
+                Input { id: date; objectName: "eventDate"; placeholderText: "YYYY-MM-DD" }
+                Input { id: time; objectName: "eventTime"; placeholderText: "HH:MM" }
                 LabelText { text: qsTr("Duration (minutes)") }
                 LabelText { text: qsTr("Reminder (minutes before)") }
-                Input { id: duration; placeholderText: "60" }
+                Input { id: duration; objectName: "eventDuration"; placeholderText: "60" }
                 Input { id: lead; placeholderText: "15" }
                 LabelText { text: qsTr("Deadline") }
                 LabelText { text: qsTr("Repeat") }
@@ -240,7 +263,21 @@ Popup {
             RowLayout {
                 ButtonItem { text: qsTr("Cancel"); onClicked: form.close() }
                 Item { Layout.fillWidth: true }
+                ButtonItem {
+                    objectName: "toggleOccurrence"
+                    visible: !!form.original.id
+                    text: (form.original.done ? qsTr("Reopen") : qsTr("Done")) + "  " + (form.original.occurrence || "")
+                    ink: board.host.mint
+                    enabled: !board.adapter.busy && name.text === form.original.title && date.text === form.original.date
+                        && time.text === form.original.time && duration.text === form.original.duration
+                        && lead.text === form.original.lead && deadline.text === form.original.deadline
+                        && repeat.values[repeat.currentIndex] === form.original.repeat
+                        && calendar.text === form.original.calendar && form.colour === form.original.colour
+                    onClicked: board.adapter.command("occurrence", {id: form.original.id, revision: form.original.revision,
+                        occurrence: form.original.occurrence})
+                }
                 ButtonItem { text: qsTr("Save"); ink: board.host.mint; fill: board.host.chosen
+                    objectName: "saveEvent"
                     enabled: !board.adapter.busy && !!name.text.trim() && !!date.text
                     onClicked: board.adapter.command("event", {id: form.original.id || 0, revision: form.original.revision || 0,
                         title: name.text, date: date.text, time: time.text, duration: duration.text, lead: lead.text,

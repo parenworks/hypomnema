@@ -39,8 +39,10 @@ The notebook should remain useful without any project or business modules.
      edit Source and Rich text with independent recovery. Regular windows
      resume the last notebook workspace and can reopen named layouts.
      Outline and document search remain in the main pane.
-   - 4D: native month and week, colour calendars, reminders, recurrence
-     and drag to another date. Hourly grid scheduling is web only.
+   - 4D: native month and hourly week, colour calendars, reminders,
+     recurrence and completion per occurrence. Schedule by quarter hour
+     using the keyboard or pointer and drag unfinished one-off events.
+     Calendar filtering and reminder previews remain web features.
    - 4E: quick capture, launcher actions, Org file handling, portal
      selection, window size and appearance. Test live portal and
      notification providers separately. Global bindings are user choices.

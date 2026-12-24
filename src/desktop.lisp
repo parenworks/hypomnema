@@ -297,13 +297,39 @@
 (defun appointment (note day)
   (let ((time (property note "time")) (duration (hypomnema::event-duration note)))
     (object "id" (id note) "revision" (revision note) "title" (title note)
-            "date" (scheduled note) "time" (or time "") "range" (or (hypomnema::event-range note) "")
+            "date" (scheduled note) "occurrence" day
+            "time" (or time "") "range" (or (hypomnema::event-range note) "")
             "duration" (if (and duration time) (princ-to-string duration) "")
             "lead" (or (property note "reminder") "") "repeat" (or (property note "repeat") "")
             "deadline" (or (property note "deadline") "") "calendar" (or (property note "calendar") "")
             "colour" (or (property note "colour") "mint")
             "done" (if (hypomnema::completed-on-p note day) 1 0)
             "due" (if (hypomnema::scheduled-on-p note day) 0 1))))
+
+(defun arrange-week-day (events)
+  ;; DAY-EVENTS already sorts by start. Reuse a lane once its last card
+  ;; ends, and give a connected set of overlapping cards the same width.
+  (let ((lanes (make-array 0 :adjustable t :fill-pointer 0)) group (until 0))
+    (flet ((finish-group ()
+             (dolist (card group) (setf (gethash "lanes" card) (length lanes)))
+             (setf group nil (fill-pointer lanes) 0)))
+      (loop for card across events for time = (gethash "time" card)
+            when (and (plusp (length time)) (zerop (gethash "due" card))) do
+              (let* ((start (+ (* 60 (parse-integer time :end 2)) (parse-integer time :start 3)))
+                     (duration (gethash "duration" card))
+                     ;; Minimum hit area and default height are visual, never saved.
+                     (end (+ start (max 22 (if (equal duration "") 45 (parse-integer duration))))))
+                (when (>= start until) (finish-group))
+                (let ((lane (or (position-if (lambda (last) (<= last start)) lanes)
+                                (vector-push-extend 0 lanes))))
+                  (setf (aref lanes lane) end
+                        (gethash "lane" card) lane
+                        (gethash "start" card) start
+                        (gethash "end" card) (min end 1440)
+                        until (max end until))
+                  (push card group))))
+      (finish-group)))
+  events)
 
 (defun calendar-data (notes request)
   (let* ((day (gethash "date" request))
@@ -312,8 +338,10 @@
          (monday (shift-day base (- (weekday base)))))
     (object "days"
             (coerce (loop for i below (if week 7 42) for stamp = (shift-day monday i)
-                          collect (object "date" stamp "events"
-                                          (map 'vector (lambda (n) (appointment n stamp)) (day-events notes stamp))))
+                          for events = (if (= 10 (length stamp))
+                                           (map 'vector (lambda (n) (appointment n stamp)) (day-events notes stamp))
+                                           #())
+                          collect (object "date" stamp "events" (if week (arrange-week-day events) events)))
                     'vector))))
 
 (defun schedule (book notes request)
@@ -352,6 +380,7 @@
                                        book note (arg "title") (arg "source") (arg "rowIds")))
                    ((equal op "move") (hypomnema::move-event book note (arg "date")
                                          (or (arg "time") (property note "time"))))
+                   ((equal op "occurrence") (hypomnema::toggle-occurrence book note (arg "occurrence")))
                    ((equal op "membership")
                     (let* ((other (find (arg "target") notes :key #'id))
                            (member (if (topic-p note) other note))

@@ -280,6 +280,58 @@ private slots:
         QTRY_COMPARE(stopped.size(), 1);
     }
 
+    void weeklyOccurrences() {
+        QTemporaryDir dir;
+        Backend backend(dir.filePath("week.log"));
+        QTRY_VERIFY(!backend.busy());
+        const QString monday = "2030-04-01";
+        auto create = [&](QString title, QString time, QString duration, QString repeat = "") {
+            backend.command("event", {{"id", 0}, {"title", title}, {"date", monday}, {"time", time},
+                                      {"duration", duration}, {"repeat", repeat}, {"colour", "mint"}});
+            QTRY_VERIFY(!backend.busy());
+            QVERIFY(backend.error().isEmpty());
+        };
+        create("Supplies", "", "");
+        create("Survey", "09:00", "90", "weekly");
+        create("Coffee", "09:30", "30");
+        create("Check", "10:00", "60");
+        create("Travel", "11:00", "");
+        create("Night", "23:45", "60");
+        QSignalSpy results(&backend, &Backend::calendarReady);
+        auto week = [&](QString day) {
+            backend.command("calendar", {{"date", day}, {"period", "week"}});
+            if (results.isEmpty() && !results.wait(3000)) return QVariantList{};
+            return results.takeFirst().value(0).toList().value(0).toMap()["events"].toList();
+        };
+        const auto rows = week(monday);
+        QCOMPARE(rows.size(), 6);
+        QVERIFY(!rows.first().toMap().contains("start"));
+        const auto series = rows[1].toMap();
+        QCOMPARE(series["start"].toInt(), 540);
+        QCOMPARE(series["end"].toInt(), 630);
+        QCOMPARE(series["lanes"].toInt(), 2);
+        QCOMPARE(rows[2].toMap()["lane"].toInt(), 1);
+        QCOMPARE(rows[3].toMap()["lane"].toInt(), 1);
+        QCOMPARE(rows[4].toMap()["lanes"].toInt(), 1);
+        QCOMPARE(rows.last().toMap()["end"].toInt(), 1440);
+        QCOMPARE(rows.last().toMap()["range"].toString(), "23:45-00:45 +1d");
+        const QString next = "2030-04-08";
+        const auto second = week(next).value(0).toMap();
+        QCOMPARE(second["date"].toString(), monday);
+        QCOMPARE(second["occurrence"].toString(), next);
+        const QVariantMap toggle{{"id", second["id"]}, {"revision", second["revision"]}, {"occurrence", next}};
+        backend.command("occurrence", toggle);
+        QTRY_VERIFY(!backend.busy());
+        QVERIFY(backend.error().isEmpty());
+        backend.command("occurrence", toggle);
+        QTRY_VERIFY(!backend.error().isEmpty());
+        QCOMPARE(week(next).value(0).toMap()["done"].toInt(), 1);
+        QCOMPARE(week(monday).value(1).toMap()["done"], QVariant(0));
+        QSignalSpy stopped(&backend, &Backend::stopped);
+        backend.shutdown();
+        QTRY_COMPARE(stopped.size(), 1);
+    }
+
     void themeFallsBack() {
         QTemporaryDir dir;
         Theme theme(dir.path());
@@ -510,6 +562,78 @@ private:
     }
 
 private slots:
+    void weeklyGrid() {
+        withWindow([](QQuickWindow *window, Backend &backend, const QString &) {
+            const auto today = QDate::currentDate();
+            const auto monday = today.addDays(1 - today.dayOfWeek()).toString(Qt::ISODate);
+            const auto tuesday = today.addDays(2 - today.dayOfWeek()).toString(Qt::ISODate);
+            auto find = [&](const QString &key) { return item(window->contentItem(), key); };
+            auto point = [](QQuickItem *i) { return i->mapToScene(i->boundingRect().center()).toPoint(); };
+            auto click = [&](const QString &key) {
+                auto *button = find(key);
+                QVERIFY(button && button->isVisible());
+                QTest::mouseClick(window, Qt::LeftButton, {}, point(button));
+            };
+            QTest::keyClick(window, Qt::Key_C, Qt::AltModifier | Qt::ControlModifier);
+            auto *board = window->findChild<QObject *>("calendarBoard");
+            auto *form = window->findChild<QObject *>("appointment");
+            QTRY_VERIFY(board && board->property("opened").toBool() && !backend.busy());
+            QTest::keyClick(window, Qt::Key_W, Qt::ControlModifier);
+            QTRY_VERIFY(find("hours:" + monday) && find("hours:" + monday)->width() > 30);
+            auto *grid = find("weekGrid");
+            QVERIFY(grid && form);
+            QTRY_VERIFY(grid->hasActiveFocus());
+            const int hour = grid->property("rowHeight").toInt();
+            auto slot = [&](const QString &day, int minute) {
+                auto *column = find("hours:" + day);
+                return column->mapToScene(QPointF(column->width()/2, (minute - 480 + 5) * hour / 60.)).toPoint();
+            };
+            QTest::mouseClick(window, Qt::LeftButton, {}, slot(monday, 555));
+            QTRY_VERIFY(form->property("opened").toBool());
+            QCOMPARE(find("eventDate")->property("text").toString(), monday);
+            QCOMPARE(find("eventTime")->property("text").toString(), "09:15");
+            find("eventTitle")->setProperty("text", "Research");
+            find("eventDuration")->setProperty("text", "90");
+            click("saveEvent");
+            QTRY_VERIFY(!form->property("visible").toBool());
+            const auto key = "event:" + backend.state()["note"].toMap()["id"].toString();
+            QTRY_VERIFY(find(key) && find(key)->height() >= hour);
+            const auto from = point(find(key)), to = slot(tuesday, 645);
+            QTest::mousePress(window, Qt::LeftButton, {}, from);
+            for (int i = 1; i <= 10; ++i)
+                QTest::mouseMove(window, from + (to - from) * i / 10, 10);
+            QTest::mouseRelease(window, Qt::LeftButton, {}, to);
+            QTRY_COMPARE(backend.state()["note"].toMap()["date"].toString(), tuesday);
+            QTRY_COMPARE(backend.state()["note"].toMap()["time"].toString(), "10:45-12:15");
+            QTRY_VERIFY(find(key) && find(key)->parentItem() == find("hours:" + tuesday));
+            click(key);
+            QTRY_VERIFY(form->property("opened").toBool());
+            QCOMPARE(find("eventDuration")->property("text").toString(), "90");
+            click("toggleOccurrence");
+            QTRY_VERIFY(!form->property("visible").toBool());
+            QTRY_VERIFY(find(key) && find(key)->opacity() < 1);
+            click("allDay:" + monday);
+            QTRY_VERIFY(form->property("opened").toBool());
+            QCOMPARE(find("eventDate")->property("text").toString(), monday);
+            QVERIFY(find("eventTime")->property("text").toString().isEmpty());
+            QTest::keyClick(window, Qt::Key_Escape);
+            QTRY_VERIFY(!form->property("visible").toBool());
+            click("fullDay");
+            QTRY_COMPARE(grid->property("hours").toInt(), 24);
+            QTRY_VERIFY(grid->hasActiveFocus());
+            QTest::keyClick(window, Qt::Key_Down);
+            const auto selected = grid->property("cursorMinute").toInt();
+            QCOMPARE(selected, 570);
+            QSignalSpy refreshed(&backend, &Backend::calendarReady);
+            backend.refresh();
+            QTRY_VERIFY(!refreshed.isEmpty());
+            QCOMPARE(grid->property("cursorMinute").toInt(), selected);
+            QTest::keyClick(window, Qt::Key_Return);
+            QTRY_VERIFY(form->property("opened").toBool());
+            QCOMPARE(find("eventTime")->property("text").toString(), "09:30");
+        });
+    }
+
     void resumeWorkspace() {
         QTemporaryDir dir;
         QVERIFY(dir.isValid());

@@ -400,7 +400,7 @@ use in the terminal. Do not put key material in the desktop entry.
 | F7                   | Toggle typewriter scrolling while editing     |
 | F8                   | Toggle the current paragraph highlight        |
 | F1 / Ctrl-?          | Keyboard guide                                |
-| Ctrl-W / Ctrl-Q      | Close the window                              |
+| Ctrl-W / Ctrl-Q      | Close the window (Ctrl-W in Calendar switches views) |
 
 Drag the pane dividers to resize them. In a narrow window the panel
 button switches between the note list and library. Search matches
@@ -451,20 +451,47 @@ keep attachments and metadata, use =hypo export-all= instead.
 ** Planning on desktop
 
 Choose Calendar or press Ctrl-Alt-C. A month shows six weeks. Press
-Ctrl-W inside the calendar to switch between Month and Week. The week
-is a seven column agenda, not an hourly grid. Click a day number or
-press Ctrl-Alt-N for a new event. Use a date such as 2030-04-01 and
-24 hour time such as 09:30. Leave time and duration empty for all day.
+Ctrl-W inside the calendar to switch between Month and Week. Previous
+and Next retain the day when possible. Moving from 31 January to
+February selects the last day of February.
+
+[[file:desktop/share/week.png]]
+
+Week starts on Monday. The timetable initially covers 08:00 to 19:00
+and extends for earlier starts and later finishes. Choose *24 h* for
+the full day. Scroll vertically to see more hours. The line on today's
+column shows the local time. All-day entries and separate deadline
+reminders stay above the scrolling hours.
+
+Click a free slot to start an event at the preceding quarter hour.
+With the timetable focused, use Left and Right to change day, Up and
+Down to move by 15 minutes and Return to open the form. For an exact
+start, type a time such as 09:37. Click a day heading or press Ctrl-Alt-N
+to start with a blank time. Leave time and duration empty for all day.
+
+Overlaps appear side by side. Hover over a narrow card to read the
+full label. A timed event with no duration occupies 45 minutes on
+screen only. Very short events have a minimum click area. Overnight
+events show on their starting day, with the range ending in a day
+offset such as =+1d=. They do not create another card after midnight.
 
 Name a calendar and select a colour. An existing name reuses its
 colour. Set reminder minutes to 0 for the start, 15 for a quarter hour
 beforehand, or leave the field empty for no reminder. The reminder
 service must be running to deliver notifications.
 
-Click an event to change its schedule. A recurring event edits the
-series. Drag an unfinished one-off event to another date to keep its
-time, duration, calendar and reminder. Use the form to change the time.
+Drag an unfinished one-off event to a date in Month to keep its time,
+or to a quarter hour in Week to change both date and time. Drag all-day
+events within the all-day row. Moves preserve duration, calendar and
+reminder. A recurring, completed or deadline-only card cannot be dragged.
 If another writer wins, reopen the appointment before trying again.
+
+Click a card to edit it. *Save* in *Edit series* changes the series,
+so the date field shows its original start. The dated *Done* button
+instead marks only the occurrence you opened. Click the struck-through
+card and choose *Reopen* to undo that completion. Save or cancel any
+pending edits before changing completion. Check the result from another
+client with =hypo week 2030-04-01=, using the week you changed.
 
 ** Comparing sources
 

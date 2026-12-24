@@ -68,6 +68,15 @@ watches the notebook file. Refreshes pause during editing. A mutation
 must match both the cached document revision and the persisted revision
 checked by the core. A lost connection never replays a write.
 
+The native calendar projects a scheduled document onto each visible
+occurrence. Its start date belongs to the series, while the occurrence
+date addresses one completion flag. Both actions use the document's
+revision. The Lisp adapter assigns overlapping timed cards to lanes in
+start order, reusing a lane at its end and sharing widths within each
+overlap group. These display bounds never become stored durations.
+Qt maps pointer and keyboard positions to quarter hours. The core
+validates the move and preserves the original duration and reminder.
+
 The split editor retains its own ID, base revision, line endings and
 conflict flag. Split saves update the Lisp cache and return only the
 saved detail. They cannot replace the main draft's base revision. Each
