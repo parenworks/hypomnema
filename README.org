@@ -136,9 +136,22 @@ capacity. Save a baseline before changing the plan.
 
 [[file:desktop/share/forecast.png]]
 
-Run =hypo forecast all= for the portfolio or choose a project ID.
+Run =hypo forecast all= or choose a project, programme or portfolio ID.
 The planner works without any applications enabled. Link sessions,
 releases or client deliverables to the same work when needed.
+
+* Check capacity before taking on work
+
+Press Ctrl-Alt-Y for four weeks of bookings. A portfolio can include
+whole programmes and individual projects. A shared task counts once.
+Select a day to see its commitments, including work outside the
+portfolio. In this example a three-hour workshop and a six-hour survey
+compete for the same seven-hour day.
+
+[[file:desktop/share/capacity.png]]
+
+Use =hypo capacity all= in a shell. Time off changes availability
+without silently moving deadlines or rescheduling a client visit.
 
 * Review a request
 

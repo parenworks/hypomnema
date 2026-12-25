@@ -1195,6 +1195,61 @@ private slots:
         });
     }
 
+    void portfolioCapacity() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const auto db = dir.filePath("portfolio.log");
+        auto env = QProcessEnvironment::systemEnvironment();
+        env.insert("HYPO_DB", db);
+        env.remove("HYPO_KEY_FILE");
+        env.remove("HYPO_EXTENSIONS");
+        QProcess cli;
+        cli.setProcessEnvironment(env);
+        auto run = [&](const QStringList &args) {
+            cli.start(QFINDTESTDATA("../../bin/hypo"), args);
+            if (!cli.waitForFinished() || cli.exitCode()) return QString();
+            return QString::fromUtf8(cli.readAllStandardOutput()).section(' ', 0, 0);
+        };
+        const auto group = run({"record-new", "portfolio", "Advisory"});
+        const auto job = run({"record-new", "project", "Marine survey"});
+        const auto person = run({"record-new", "person", "Ellis", "capacity=120", "weekdays=1234567"});
+        const auto task = run({"record-new", "work-item", "Review plans", "effort=180", "weekdays=1234567"});
+        QVERIFY(!group.isEmpty() && !job.isEmpty() && !person.isEmpty() && !task.isEmpty());
+        QCOMPARE(run({"record-link", group, "project", job}), group);
+        QCOMPARE(run({"record-link", task, "project", job}), task);
+        QCOMPARE(run({"record-link", task, "assignee", person}), task);
+        withWindow([&](QQuickWindow *window, Backend &backend, const QString &) {
+            auto find = [&](const QString &name) { return item(window->contentItem(), name); };
+            auto press = [&](const QString &name) {
+                QTRY_VERIFY(find(name) && find(name)->isVisible() && find(name)->isEnabled() && !backend.busy());
+                find(name)->forceActiveFocus();
+                QTest::keyClick(window, Qt::Key_Space);
+                QTRY_VERIFY(!backend.busy());
+                QVERIFY2(backend.error().isEmpty(), qPrintable(backend.error()));
+            };
+            QTest::keyClick(window, Qt::Key_Y, Qt::ControlModifier | Qt::AltModifier);
+            const auto booking = "booking:" + task.mid(1);
+            QTRY_VERIFY(find(booking) && find(booking)->isVisible());
+            QVERIFY(find("planScope")->property("displayText").toString().contains("Advisory"));
+            const auto day = "load:" + person.mid(1) + ":";
+            QVERIFY(qAbs(find(day + "7")->width() - find(day + "6")->width()) <= 1);
+            press(day + "1");
+            QTRY_VERIFY(!find(booking) || !find(booking)->isVisible());
+            press(day + "0");
+            QTRY_VERIFY(find(booking) && find(booking)->isVisible());
+            auto range = find("capacityRange")->property("text").toString();
+            press("capacityNext");
+            QTRY_VERIFY(range != find("capacityRange")->property("text").toString());
+            QTRY_VERIFY(!find(booking) || !find(booking)->isVisible());
+            press("newPortfolio");
+            QTRY_VERIFY(find("recordName") && find("recordName")->isVisible());
+            find("recordName")->setProperty("text", "Research");
+            press("saveRecord");
+            QTest::keyClick(window, Qt::Key_Escape);
+            QTRY_VERIFY(find("planScope")->property("displayText").toString().contains("Research"));
+        }, {}, db);
+    }
+
     void projectWork() {
         withWindow([](QQuickWindow *window, Backend &backend, const QString &db) {
             auto find = [&](const QString &key) { return item(window->contentItem(), key); };

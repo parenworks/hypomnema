@@ -72,6 +72,49 @@ def exercise(root):
     assert len(plan["costs"]) == 2 and any("EV 55.00 GBP / CV -10.00 GBP" in s for s in plan["costs"])
     assert any("EAC 165.00 GBP" in s for s in plan["costs"])
     assert len(view(group)["items"]) == 5 and view(app)["finish"] == plan["finish"]
+    portfolio = new("portfolio", "Advisory")
+    second = new("portfolio", "Engineering")
+    link(portfolio, "project", pier)
+    link(second, "project", pier)
+    link(second, "programme", group)
+    link(second, "programme", pier, fail=True)
+    idle = new("person", "Rae", "capacity=300", "weekdays=15")
+    link(portfolio, "member", idle)
+    link(pier, "member", idle)
+    assert len(view(second)["items"]) == 5 and len(view(second)["projects"]) == 2
+    assert len(view(portfolio)["items"]) == 4
+    assert json.loads(cli("report-json", second))["total"] == 5
+    assert "Build packages" not in cli("work", "list", portfolio)
+    assert "Build packages" in cli("work", "list", second)
+
+    def capacity(*args):
+        return json.loads(cli("capacity-json", *args))
+
+    window = ("2027-01-08", 7)
+    load = capacity(portfolio, *window)
+    rae, sam = load["people"]
+    assert rae["id"] == idle and rae["free"] == rae["capacity"] == 600
+    assert sam["id"] == lead and sam["inside"] == 720 and sam["outside"] == 120
+    assert sam["capacity"] == 2100 and sam["booked"] == 840
+    assert sam["free"] == 1320 and sam["excess"] == 60 and load["conflicts"] == 1
+    assert sam["days"][0]["excess"] == 60 and sam["days"][1]["capacity"] == 0
+    assert {r["id"] for r in load["unassigned"]} == {fit, order}
+    assert "Build packages" in cli("capacity", portfolio, *window)
+    combined = capacity(second, *window)["people"][1]
+    assert combined["outside"] == 0 and combined["inside"] == sam["booked"]
+    for field, value in (("weekdays", "112"), ("holidays", "2027-02-29"), ("capacity", "1500")):
+        cli("record-set", lead, field, value, fail=True)
+    cli("capacity", portfolio, "2027-01-08", "367", fail=True)
+    cli("capacity", lead, fail=True)
+    cli("record-set", lead, "holidays", "2027-01-12")
+    assert capacity(portfolio, *window)["excess"] == 420
+    assert len(view(portfolio)["conflicts"]) == 2
+    cli("record-unlink", portfolio, "project", pier)
+    assert capacity(portfolio, *window)["people"] == [rae]
+    assert capacity(portfolio, *window, "b" + str(load["basis"])) == load
+    cli("record-clear", lead, "holidays")
+    print("PASS: overlapping portfolios, outside work, idle members, leave and historical capacity")
+    plan = view(pier)
     basis = "b" + str(plan["basis"])
     saved = cli("forecast-save", pier, "Agreed start")
     assert basis in saved and "Cut timber" in cli("show", saved.split()[0])
@@ -212,6 +255,7 @@ def exercise(root):
     cli("restore-copy", next(root.glob("hypomnema-*.kdb")), root / "copy")
     env.update(HYPO_KEY_FILE=env["HYPO_BACKUP_KEY_FILE"], HYPO_DB=str(root / "copy/book.log"))
     assert view(pier, basis) == plan
+    assert capacity(portfolio, *window, "b" + str(load["basis"])) == load
     assert cli("dev-resume", repo, "register", text=register) == brief
     assert cli("consult-document", job) == statement
     assert cli("module-review", "consultancy").splitlines()[2:] == report.splitlines()[2:]

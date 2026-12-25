@@ -84,7 +84,8 @@
   hypo work-add PROJECT_ID CATEGORY TITLE [YYYY-MM-DD]
   hypo forecast|forecast-json [all|SCOPE [AT [BASELINE]]]   Plan dates, capacity and costs
   hypo forecast-save all|SCOPE NAME    Capture a private baseline note
-  hypo work [list|board|schedule] [PROJECT_OR_PROGRAMME_ID]
+  hypo capacity|capacity-json [all|SCOPE [START [DAYS [AT]]]]   Check the team and outside work
+  hypo work [list|board|schedule] [PROJECT_PROGRAMME_OR_PORTFOLIO_ID]
   hypo commands                  List explicitly loaded Lisp commands
   hypo views | view NAME         List or open a trusted sidebar view
   hypo run COMMAND [ID]          Run a Lisp command with an optional note
@@ -585,6 +586,11 @@ HYPO_KEY_FILE opens an encrypted book. HYPO_BACKUP_KEY_FILE selects an archive k
                      (gethash "revision" r) (gethash "through" r))))
           ((cmd "portal-revoke" 1) (portal-revoke book (number-arg a)) (write-line "Access revoked."))
           ((cmd "portal-withdraw" 1) (portal-withdraw book (number-arg a)) (write-line "Release withdrawn."))
+          ((or (cmd "capacity" 0 4) (cmd "capacity-json" 0 4))
+           (let ((data (read-capacity book :scope (and a (not (equal a "all")) (number-arg a))
+                                           :from b :days (if c (number-arg c) 28) :at (fifth args))))
+             (if (equal op "capacity-json") (write-line (json data))
+                 (dolist (line (capacity-lines data)) (write-line (safe-text line))))))
           ((or (cmd "forecast" 0 3) (cmd "forecast-json" 0 3) (cmd "forecast-save" 2))
            (let ((data (read-forecast book :scope (and a (not (equal a "all")) (number-arg a))
                                      :at (unless (equal op "forecast-save") b) :compare c)))

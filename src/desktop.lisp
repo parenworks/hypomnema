@@ -783,6 +783,12 @@
                         (return-from dispatch
                           (object "panel" (object "runs" (hypomnema::development-runs book key basis)
                                                   "repository" key "basis" basis)))))
+                     ((equal op "capacity")
+                      (let ((scope (gethash "scope" request)) (start (gethash "start" request "")))
+                        (return-from dispatch
+                          (object "panel"
+                            (object "capacity" (read-capacity book :scope (unless (eql 0 scope) scope)
+                                                             :from (unless (equal "" start) start)))))))
                      ((equal op "forecast")
                       (let ((scope (gethash "scope" request)))
                         (return-from dispatch

@@ -168,7 +168,7 @@
                                        :compare (field params "compare" 24)))
              (error () (setf (view-notice view) "Report unchanged. Check the dates, revisions and project."))))
           ((and (equal (view-section old) "Projects") (equal op "work-mode"))
-           (when (member arg '("list" "board" "schedule" "forecast") :test #'equal)
+           (when (member arg '("list" "board" "schedule" "forecast" "capacity") :test #'equal)
              (setf (view-work-mode view) arg)))
           ((and (member (view-section old) '("Projects" "Reports") :test #'equal) (equal op "work-scope"))
            (when (or (eql number 0) (find number (work-scopes (view-records old)) :key #'id))

@@ -524,6 +524,28 @@
                 :width (max 1 (floor (* 1000 (gethash "span" card)) (gethash "span" data)))))
         (:p :class (when (plusp (gethash "late" card)) "waiting") (gethash "detail" card)))))))
 
+(defun capacity-html (data)
+  (spinneret:with-html-string
+    (:section :class "capacity"
+     (:h2 (gethash "start" data) " to " (gethash "end" data))
+     (:p (format nil "~D min free / ~D min over / ~D person-day~:P over capacity"
+                 (gethash "free" data) (gethash "excess" data) (gethash "conflicts" data)))
+     (when (zerop (length (gethash "people" data)))
+       (:p "Link a member or assign work to see capacity."))
+     (loop for person across (gethash "people" data) do
+       (:details :class "work-card"
+        (:summary (gethash "name" person)
+                  (format nil " #~D / ~D of ~D min booked / ~D outside / ~D free / ~D over"
+                          (gethash "id" person) (gethash "booked" person) (gethash "capacity" person)
+                          (gethash "outside" person) (gethash "free" person) (gethash "excess" person)))
+        (loop for day across (gethash "days" person) when (plusp (gethash "booked" day)) do
+          (:p :class (when (plusp (gethash "excess" day)) "waiting")
+              (gethash "date" day) " / " (gethash "booked" day) " of " (gethash "capacity" day) " min"
+              (loop for item across (gethash "work" day) do
+                (:br) (gethash "title" item) (when (plusp (gethash "outside" item)) " (outside)"))))))
+     (loop for item across (gethash "unassigned" data) do
+       (:p :class "waiting" "Unassigned: " (gethash "title" item))))))
+
 (defun project-html (view)
   (let* ((mode (view-work-mode view)) (scope (view-work-scope view))
          (items (work-plan (view-records view) scope (view-day view))))
@@ -535,7 +557,7 @@
                        (length items)))
         (:raw (appearance)))
        (:div :class "work-options"
-        (dolist (key '("list" "board" "schedule" "forecast"))
+        (dolist (key '("list" "board" "schedule" "forecast" "capacity"))
           (:button :data-on-click "/act" :data-param-op "work-mode" :data-param-arg key
                    :aria-pressed (if (equal key mode) "true" "false") (string-capitalize key))))
        (:raw (scope-options view scope))
@@ -552,13 +574,16 @@
                     (:small (if action (format nil "~A  ~A" (follow-up-day action) (title action))
                                 (or (property n "crm/next") ""))))))))))
        (unless items (:p "No work here yet. Add work to a project in the desktop or with hypo work-add."))
-       (if (equal mode "forecast")
-           (when items (:raw (forecast-html (forecast (view-records view) (view-day view) scope))))
-           (:div :class (format nil "work-groups ~A" mode)
-        (loop for (heading . entries) in (work-groups items mode) do
-          (:section
-           (:h2 (string-capitalize heading) " / " (length entries))
-           (dolist (item entries) (:raw (work-card item)))))))))))
+       (cond ((equal mode "forecast")
+              (when items (:raw (forecast-html (forecast (view-records view) (view-day view) scope)))))
+             ((equal mode "capacity")
+              (:raw (capacity-html (hypomnema::capacity-report (view-records view) scope (view-day view) nil nil 28))))
+             (t
+              (:div :class (format nil "work-groups ~A" mode)
+               (loop for (heading . entries) in (work-groups items mode) do
+                 (:section
+                  (:h2 (string-capitalize heading) " / " (length entries))
+                  (dolist (item entries) (:raw (work-card item))))))))))))
 
 (defun command-centre-html (review)
   (let ((queue (hypomnema::command-queue review)))

@@ -363,6 +363,17 @@ def check_browser(driver, link, cli):
         wait('q(".forecast [data-critical=yes]")?.innerText.includes("Align telescope")')
         wait('q(".forecast")?.innerText.includes("After Align telescope")')
         assert js('return q(".forecast rect").getBoundingClientRect().width > 10')
+        portfolio = cli("record-new", "portfolio", "Observing season").split()[0]
+        cli("record-link", portfolio, "project", row)
+        person = cli("record-new", "person", "Field team", "capacity=300").split()[0]
+        cli("record-link", portfolio, "member", person)
+        selector = f'[data-param-op="work-scope"][data-param-arg="{portfolio[1:]}"]'
+        wait(f'q(`{selector}`)?.innerText.includes("Observing season")')
+        click(selector)
+        click('[data-param-op="work-mode"][data-param-arg="capacity"]')
+        wait('q(".capacity summary")?.innerText.includes("Field team")')
+        assert "0 of 6000 min booked" in js('return q(".capacity summary").innerText')
+        click('[data-param-op="work-scope"][data-param-arg="' + row[1:] + '"]')
         click('[data-param-arg="list"]')
         wait('q(".work-groups.list .work-title")?.textContent.includes("Align telescope")')
         assert "state (text): done" in cli("record", first)

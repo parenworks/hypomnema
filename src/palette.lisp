@@ -114,13 +114,14 @@
                    (loop for row in (work-scopes rows)
                          collect (cons (fmt "~A  ~A" (record-kind row) (work-label row)) (id row))))))
          (mode (choose "VIEW" '(("List" . "list") ("Board" . "board") ("Schedule" . "schedule")
-                                ("Forecast" . "forecast"))))
-         (groups (if (equal mode "forecast")
+                                ("Forecast" . "forecast") ("Capacity" . "capacity"))))
+         (groups (if (member mode '("forecast" "capacity") :test #'equal)
                      (return-from project-work
-                       (setf (message desk)
-                             (choose "FORECAST"
-                               (loop for line in (forecast-lines (read-forecast (book desk) :scope scope))
-                                     collect (cons line line)))))
+                       (let ((lines (if (equal mode "capacity")
+                                        (capacity-lines (read-capacity (book desk) :scope scope))
+                                        (forecast-lines (read-forecast (book desk) :scope scope)))))
+                         (setf (message desk)
+                               (choose (string-upcase mode) (loop for line in lines collect (cons line line))))))
                      (work-groups (work-plan rows scope) mode)))
          (item (choose "WORK" (loop for (label . entries) in groups append
                         (loop for entry in entries collect
@@ -242,7 +243,7 @@
                   (jump-to desk row)))
                (:directory
                 (multiple-value-bind (all rows) (library-snapshot book)
-                  (let* ((group (pick-note (work-scopes rows) "PROJECT OR PROGRAMME"))
+                  (let* ((group (pick-note (work-scopes rows) "PROJECT, PROGRAMME OR PORTFOLIO"))
                          (entries (project-directory (id group) rows all)))
                     (unless entries (error "No directory entries or opportunities linked yet."))
                     (jump-to desk (pick-note entries "PROJECT DIRECTORY")))))

@@ -180,7 +180,7 @@ def exercise(root):
     state = json.loads(run("desktop-stdio", stdin='{"op":"refresh"}\n'))
     assert state["recordViews"][0]["ids"] == [int(volume[1:])]
     assert {r["key"] for r in state["recordTypes"]} == {
-        "subject", "project", "person", "work-item", "programme", "volume"}
+        "subject", "project", "person", "work-item", "programme", "portfolio", "volume"}
     assert b"Collected papers" not in encrypted.read_bytes()
     run("backup", root)
     record_archive, = root.glob("hypomnema-*.kdb")

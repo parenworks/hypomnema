@@ -12,10 +12,20 @@ Basic.Popup {
     required property var editor
     property int mode: 1
     property int scopeId: 0
+    function openCapacity(): void {
+        mode = 5
+        if (!name.text && !date.text && scope?.kind !== "portfolio")
+            scopeId = scopes.find(r => r.kind === "portfolio")?.id || 0
+        open()
+    }
     function receiveForecast(data) {
         if (data.scopeId === scopeId) timeline.result = data
     }
-    readonly property var scopes: (adapter.state.records || []).filter(r => ["project", "programme"].includes(r.kind))
+    function receiveCapacity(data) {
+        if (data.scopeId === scopeId) capacity.result = data
+        else Qt.callLater(capacity.load)
+    }
+    readonly property var scopes: (adapter.state.records || []).filter(r => ["project", "programme", "portfolio"].includes(r.kind))
                                      .sort((a, b) => a.id - b.id)
     readonly property var scope: scopes.find(r => r.id === scopeId)
     readonly property var directory: (adapter.state.directories || []).find(r => r.id === scopeId)?.entries || []
@@ -33,7 +43,8 @@ Basic.Popup {
     Basic.Overlay.modal: Rectangle { color: "#aa020812" }
     background: Rectangle { color: plan.host.paper; radius: plan.host.rounding; border.color: plan.host.edge }
     onOpened: {
-        if (!scope && !name.text && !date.text) scopeId = scopes.find(r => r.kind === "project")?.id || 0
+        if (mode !== 5 && !scope && !name.text && !date.text)
+            scopeId = scopes.find(r => r.kind === "project")?.id || 0
         scopeChoice.forceActiveFocus()
     }
     Connections {
@@ -55,6 +66,7 @@ Basic.Popup {
     Shortcut { sequence: "Alt+3"; enabled: plan.visible && !plan.editor.visible; onActivated: plan.mode = 2 }
     Shortcut { sequence: "Alt+4"; enabled: plan.visible && !plan.editor.visible; onActivated: plan.mode = 3 }
     Shortcut { sequence: "Alt+5"; enabled: plan.visible && !plan.editor.visible; onActivated: plan.mode = 4 }
+    Shortcut { sequence: "Alt+6"; enabled: plan.visible && !plan.editor.visible; onActivated: plan.mode = 5 }
     component Label: Text {
         Layout.fillWidth: true; color: plan.host.ink; textFormat: Text.PlainText
         font.family: plan.host.font.family; font.pixelSize: 14; elide: Text.ElideRight
@@ -139,19 +151,23 @@ Basic.Popup {
         }
         RowLayout {
             Picker {
-                id: scopeChoice
-                enabled: !name.text && !date.text
-                Layout.fillWidth: true; Layout.preferredWidth: 300
+                id: scopeChoice; objectName: "planScope"
+                enabled: !name.text && !date.text && !plan.adapter.busy
+                Layout.fillWidth: true; Layout.preferredWidth: 300; Layout.minimumWidth: 100
                 Accessible.name: qsTr("Projects")
                 model: [qsTr("All work")].concat(plan.scopes.map(r =>
-                    (r.kind === "project" ? qsTr("Project") : qsTr("Programme")) + "   /   " + r.title + "  #" + r.id))
+                    (r.kind === "project" ? qsTr("Project") : r.kind === "portfolio" ? qsTr("Portfolio") :
+                     qsTr("Programme")) + "   /   " + r.title + "  #" + r.id))
                 currentIndex: 1 + plan.scopes.findIndex(r => r.id === plan.scopeId)
                 onActivated: index => plan.scopeId = plan.scopes[index - 1]?.id || 0
             }
             Button { visible: !!plan.scope; text: qsTr("Edit"); onClicked: plan.editor.showRecord(plan.scopeId) }
             Button { text: qsTr("Forecast"); objectName: "workForecast"; fill: plan.mode === 4 ? plan.host.chosen : "transparent"
                 onClicked: plan.mode = 4 }
+            Button { text: qsTr("Capacity"); objectName: "workCapacity"; fill: plan.mode === 5 ? plan.host.chosen : "transparent"
+                onClicked: plan.mode = 5 }
             Rectangle {
+                visible: plan.width > 900
                 Layout.preferredWidth: Math.min(plan.width * 0.18, 175); implicitHeight: 6
                 radius: 3; color: plan.host.edge
                 Rectangle { height: parent.height; radius: 3; color: plan.host.mint
@@ -184,12 +200,18 @@ Basic.Popup {
             Layout.fillWidth: true; Layout.fillHeight: true
             host: plan.host; adapter: plan.adapter; editor: plan.editor; scope: plan.scopeId
         }
+        Capacity {
+            id: capacity
+            visible: plan.mode === 5
+            Layout.fillWidth: true; Layout.fillHeight: true
+            host: plan.host; adapter: plan.adapter; editor: plan.editor; scope: plan.scopeId
+        }
         Label { visible: plan.mode < 3 && !plan.items.length; text: plan.scope?.kind === "project" ? qsTr("Add your first work item above.")
             : qsTr("Choose a project to add work, or create one with New project.")
             Layout.fillHeight: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; wrapMode: Text.Wrap }
         Label {
             visible: plan.mode === 3
-            text: qsTr("Choose a project or programme. Use Edit to link contacts and opportunities as documents.")
+            text: qsTr("Choose a scope. Use Edit to link contacts and opportunities as documents.")
             color: plan.host.muted; wrapMode: Text.Wrap
         }
         ListView {

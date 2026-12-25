@@ -42,7 +42,7 @@
 (defvar *record-module* nil)
 
 (defun check-planning-field (kind name text)
-  (when (member kind '("work-item" "project") :test #'equal)
+  (when (member kind '("work-item" "project" "person") :test #'equal)
     (cond ((equal name "weekdays")
            (unless (and (cl-ppcre:scan "^[1-7]{1,7}\\z" text)
                         (= (length text) (length (remove-duplicates text))))

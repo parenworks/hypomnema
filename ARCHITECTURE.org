@@ -54,7 +54,10 @@ The direction of =depends-on= is from the waiting item to the work
 that must finish first. No reverse links are persisted.
 
 =work-plan= indexes one snapshot by ID, resolves direct blockers and
-collects the union of each item's project and programme IDs. Filtering
+collects the union of each item's project, programme and portfolio IDs.
+Portfolios link to projects and programmes, never to other portfolios.
+The scope index propagates programme membership to its projects once
+per projection. No back links are written to project records. Filtering
 does not hide an external prerequisite. One entry contributes at most
 once to a given scope. =work-groups= provides the list, board and
 due date groups. The desktop receives the resolved lanes and IDs so it
@@ -70,6 +73,15 @@ parents determine display order and never add dependency edges.
 Load is calculated across all unfinished assignments and filtered
 by the selected person and day pairs. An overlap is advice, not a
 mutation of the network. Forecasts never run repository commands.
+
+The capacity projection uses the same network and assignment shares.
+Its observation date sets the scheduling anchor. A separate window
+clips daily loads after dependency resolution. Personal working days
+and holidays change daily limits, not activity dates. Filter the team
+by membership and assignments, then include all work for those people.
+Sum spare minutes and excess minutes separately per person and date so
+an idle day cannot conceal a conflict. A historical query reads team
+membership, calendars and assignments from the same snapshot.
 
 The read API resolves both report endpoints from one Kairos snapshot.
 The desktop requests a projection on demand, not on every keystroke.

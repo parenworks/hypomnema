@@ -18,7 +18,7 @@ Basic.Popup {
     property string baseline: ""
     readonly property bool live: !endpoint || endpoint === "now"
     readonly property var scopes: [{id: 0, title: qsTr("All work")}].concat((adapter.state.records || [])
-        .filter(r => ["programme", "project"].includes(r.kind)).sort((a, b) => a.id - b.id)
+        .filter(r => ["programme", "project", "portfolio"].includes(r.kind)).sort((a, b) => a.id - b.id)
         .map(r => ({id: r.id, title: r.title + "  #" + r.id})))
     readonly property var names: ({
         "task": qsTr("Task"), "milestone": qsTr("Milestone"), "deliverable": qsTr("Deliverable"),

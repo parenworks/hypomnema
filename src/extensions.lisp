@@ -41,7 +41,8 @@
 
 (defparameter *builtins*
   (list (make-schema 'subject "Subject" '((description :text) (related :relation subject)))
-        (make-schema 'person "Person" '((role :text) (capacity :minutes) (knows :relation person)))
+        (make-schema 'person "Person" '((role :text) (capacity :minutes) (knows :relation person)
+                                        (weekdays :text) (holidays :text)))
         (make-schema 'project "Project" '((status :text) (due :date) (priority :integer)
                                           (active :boolean) (start :date) (weekdays :text) (holidays :text)
                                           (budget :money) (objective :text) (scope :text) (exclusions :text)
@@ -57,7 +58,11 @@
                        (estimate :money) (actual :money) (committed :money) (remaining :money)
                        (phase :text) (iteration :text) (acceptance :text)
                        (project :relation project) (assignee :relation person) (parent :relation work-item)
-                       (depends-on :relation work-item)))))
+                       (depends-on :relation work-item)))
+        (make-schema 'portfolio "Portfolio"
+                     '((goal :text) (due :date) (budget :money)
+                       (project :relation project) (programme :relation programme)
+                       (member :relation person)))))
 
 (defmacro define-record-type (name label &body fields)
   `(register-extension (make-schema ',name ,label ',fields)))

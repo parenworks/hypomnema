@@ -10,7 +10,7 @@
 
 (defun work-scopes (rows)
   (sort (loop for row in rows
-              when (member (record-kind row) '("project" "programme") :test #'equal)
+              when (member (record-kind row) '("project" "programme" "portfolio") :test #'equal)
                 collect row)
         #'< :key #'id))
 
@@ -21,13 +21,25 @@
   (loop for row in (work-scopes rows)
         when (find (id note) (record-links row "document") :key #'second) collect row))
 
+(defun scope-index (scopes)
+  ;; Portfolios own their links. Adding a portfolio never revises a project.
+  (let ((index (make-hash-table)))
+    (dolist (row scopes) (setf (gethash (id row) index) (list (id row))))
+    (dolist (row scopes)
+      (when (equal "portfolio" (record-kind row))
+        (loop for (role key) in (record-links row)
+              when (and (member role '("project" "programme") :test #'equal) (gethash key index))
+                do (push (id row) (gethash key index)))))
+    (dolist (row scopes index)
+      (when (equal "project" (record-kind row))
+        (loop for (nil group) in (record-links row "programme") do
+          (dolist (key (gethash group index))
+            (pushnew key (gethash (id row) index))))))))
+
 (defun scope-members (scope rows)
-  (let ((scopes (work-scopes rows)))
-    (unless (find scope scopes :key #'id) (error "Choose a project or programme ID."))
-    (loop for row in scopes
-          when (or (= (id row) scope)
-                   (and (equal "project" (record-kind row))
-                        (find scope (record-links row "programme") :key #'second))) collect row)))
+  (let* ((scopes (work-scopes rows)) (index (scope-index scopes)))
+    (unless (gethash scope index) (error "Choose a project, programme or portfolio ID."))
+    (loop for row in scopes when (member scope (gethash (id row) index)) collect row)))
 
 (defun project-directory (scope rows notes)
   "Include direct programme links and member projects, never infer an employer's commitments."
@@ -41,18 +53,17 @@
 
 (defun work-plan (rows &optional scope (day (today)))
   "Resolve all links before filtering. One row per item, even in a shared programme."
-  (let ((index (make-hash-table)))
+  (let ((index (make-hash-table)) (groups (scope-index (work-scopes rows))))
     (dolist (row rows) (setf (gethash (id row) index) row))
-    (when (and scope (not (find scope (work-scopes rows) :key #'id)))
-      (error "Choose a project or programme ID."))
+    (when (and scope (not (gethash scope groups)))
+      (error "Choose a project, programme or portfolio ID."))
     (labels ((linked (row role)
                (loop for (nil key) in (record-links row role)
                      for target = (gethash key index) when target collect target))
              (entry (row)
                (let* ((projects (linked row "project"))
                       (scopes (remove-duplicates
-                               (append (mapcar #'id projects)
-                                       (loop for p in projects append (mapcar #'id (linked p "programme"))))))
+                               (loop for p in projects append (gethash (id p) groups))))
                       (due (record-value row "due"))
                       (blocked (unless (finished-p row)
                                  (remove-if #'finished-p (linked row "depends-on")))))

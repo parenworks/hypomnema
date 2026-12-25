@@ -147,9 +147,11 @@ overlap. An initial capability is not completion of the whole phase.
     allocations, approve and issue retained PDFs and prepare unsent
     correspondence. Next: agreed scope variations, billing corrections
     and renewals. Keep acceptance, issue and payment separate.
-17. Portfolio. Working: shared programme and all-work views with
-    project rollups and allocation warnings. Next: named portfolios,
-    individual availability calendars and resource levelling.
+17. Portfolio. Working: named portfolios spanning projects and
+    programmes, individual working weeks and leave, four-week team
+    capacity, outside bookings and historical capacity reports.
+    Next: compare prospective work against existing commitments,
+    prioritise projects and preview resource levelling before applying it.
 18. Business planning. Working: monthly contract cash scenarios.
     Next: multiple income streams, utilisation and employment comparisons.
 19. Research and publication management.

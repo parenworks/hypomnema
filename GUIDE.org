@@ -424,6 +424,7 @@ use in the terminal. Do not put key material in the desktop entry.
 | Ctrl-Alt-D           | Development links for a saved note            |
 | Ctrl-Alt-E           | Independent records and views                 |
 | Ctrl-Alt-B           | Projects and programmes                       |
+| Ctrl-Alt-Y           | Portfolio and team capacity                   |
 | F5                   | Hide or restore panes                         |
 | F6                   | Switch light and dark for this window         |
 | F7                   | Toggle typewriter scrolling while editing     |
@@ -1248,7 +1249,7 @@ CLI for field editing and relationships between records.
 ** CLI and history
 
 Run =hypo record-types= for the current schema. The built-in types are
-=subject=, =person=, =project=, =programme= and =work-item=. Use the IDs printed on your machine
+=subject=, =person=, =project=, =programme=, =portfolio= and =work-item=. Use the IDs printed on your machine
 in place of 8, 6, 1 and 3 in this example.
 
 #+begin_src sh
@@ -1438,6 +1439,72 @@ copy of the original forecast, not a lock on the live plan.
   Earned value (EV) weights estimates by progress. CV is EV less actual
   cost. SV is EV less PV, in money, not days. These metrics use the
   plan at the selected revision, not a frozen approved financial baseline.
+
+** Check portfolio capacity
+
+Press Ctrl-Alt-Y to open *Capacity*. It selects a portfolio if one is
+available. In Projects use Alt-6 to keep the current selection instead.
+Choose *New portfolio*, give it a name and save. In the relationship
+picker, add =project= for a single project, =programme= for a group
+of projects and =member= for a person. Close Records with Escape.
+Return to *Edit* to change membership. A project can belong to more
+than one portfolio without being copied. Shared work still counts once.
+
+[[file:desktop/share/capacity.png]]
+
+The desktop shows 28 days in hours and minutes. Use *Previous* and
+*Next* to move by four weeks, or *Today* to return. Each cell shows a
+day of the month. Select a day for the full date, bookings and any
+excess. Choose a booking to open its work item. Gold marks a conflict.
+An outside booking consumes time even if the selected project does not
+appear on it. Unassigned work has no person to charge and is listed
+separately. Assign it before relying on the free time.
+
+On a Person record, set =capacity= in minutes per working day,
+=weekdays= as digits from Monday 1 to Sunday 7 and =holidays= as
+comma-separated dates. Defaults are 480 minutes, Monday to Friday and
+no holidays. The personal calendar limits availability, not the task
+schedule. A visit during leave is a conflict. The planner does not
+silently reschedule it. Explicit members of the portfolio or its
+projects appear even when idle. Assignees also appear. An unrelated
+Person record does not add capacity.
+
+Try this example in a separate notebook:
+
+#+begin_src sh
+new_id() { hypo "$@" | awk 'NR == 1 {print $1}'; }
+studio=$(new_id record-new portfolio "Studio")
+survey=$(new_id record-new project "Pier survey" start=2027-01-04)
+other=$(new_id record-new project "Workshop" start=2027-01-04)
+alex=$(new_id record-new person "Alex" capacity=420 weekdays=12345)
+hypo record-link "$studio" project "$survey"
+visit=$(new_id work-add "$survey" task "Measure the deck")
+class=$(new_id work-add "$other" task "Teach a class")
+hypo record-set "$visit" effort 360
+hypo record-set "$class" effort 180
+hypo record-link "$visit" assignee "$alex"
+hypo record-link "$class" assignee "$alex"
+hypo capacity "$studio" 2027-01-04 7
+#+end_src
+
+Monday has 540 minutes booked against 420 available. The two hours
+overbooked on Monday are not cancelled by 28 free hours on the other
+four weekdays. A person-day over means one person exceeded their
+limit on one date, not that they owe a full extra day.
+
+=hypo capacity-json all= returns every day and work ID. Supply a scope,
+start date and 1 to 366 days to choose a window. A final Kairos basis
+or past date reads earlier membership, calendars and work. For example,
+=hypo capacity 1 2027-01-04 7 b42= uses the plan at b42, not today's
+version. Changing only the window never changes the start of undated
+work. Calculations use exact shares. The CLI reports whole minutes,
+rounding bookings up and spare time down. Rounded rows can differ
+from their combined total.
+
+In the terminal palette select *Project work*, a scope and *Capacity*.
+In the local browser choose *Projects*, the scope and *Capacity*.
+These views start with four weeks from today. Only scheduled work
+items reserve time, not calendar events or unaccepted quotations.
 
 ** Connect work to development and consultancy
 
@@ -1856,8 +1923,8 @@ in the desktop or CLI.
 [[file:desktop/share/reports.png]]
 
 Press Ctrl-Alt-L. The top right shows the report date and Kairos basis.
-Use the project selector to limit the report. A programme includes
-member projects and counts shared work once. Use the filter row to
+Use the scope selector to limit the report. Programmes and portfolios
+include member projects and count shared work once. Use the filter row to
 inspect outstanding items, overdue work, blockers, milestones or
 pending requests. Select a live row to open it. The counts describe
 the whole scope, not just the filtered rows.

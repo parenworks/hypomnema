@@ -79,20 +79,35 @@
   (or (record-value (activity-row task) "effort")
       (* 480 (activity-duration task) (length (activity-people task)))))
 
-(defun capacity-conflicts (tasks)
-  ;; Include other projects in the load, but only report days used by this scope.
-  (let ((loads (make-hash-table :test #'equal)) issues)
+(defun resource-calendar (person)
+  (let ((week (or (record-value person "weekdays") "12345"))
+        (leave (mapcar #'plan-day (module-words (or (record-value person "holidays") ""))))
+        (minutes (or (record-value person "capacity") 480)))
+    (lambda (day)
+      (if (and (find (digit-char (1+ (mod day 7))) week) (not (member day leave))) minutes 0))))
+
+(defun activity-loads (tasks &optional start end)
+  ;; Split before filtering so shared tasks keep the same weight in every view.
+  (let ((loads (make-hash-table :test #'equal)))
     (loop for task in tasks for row = (activity-row task) for people = (activity-people task)
           for days = (activity-duration task)
           when (and people (plusp days) (plusp (activity-effort task)) (not (finished-p row))) do
             (let ((share (/ (activity-effort task) days (length people))))
-              (loop for day from (activity-start task) to (activity-finish task)
+              (loop for day from (max (or start 0) (activity-start task))
+                    to (min (or end (activity-finish task)) (activity-finish task))
                     when (working-p task day) do
                       (dolist (person people)
                         (let ((key (cons person day)))
                           (push (cons task share) (gethash key loads)))))))
+    loads))
+
+(defun capacity-conflicts (tasks)
+  ;; Include other projects in the load, but only report days used by this scope.
+  (let ((loads (activity-loads tasks)) (calendars (make-hash-table)) issues)
     (loop for (person . day) being the hash-keys of loads using (hash-value assignments)
-          for capacity = (or (record-value person "capacity") 480)
+          for calendar = (or (gethash person calendars)
+                             (setf (gethash person calendars) (resource-calendar person)))
+          for capacity = (funcall calendar day)
           for minutes = (reduce #'+ assignments :key #'cdr)
           when (and (> minutes capacity) (some (lambda (a) (activity-selected (car a))) assignments))
             do (push (format nil "~A / ~A: ~D of ~D min / ~{~A~^, ~}"
