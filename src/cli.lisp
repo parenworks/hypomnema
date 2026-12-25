@@ -23,6 +23,7 @@
   hypo consult-quote CARD REV CLIENT UNITS TITLE   Create a proposal at a captured rate
   hypo consult-start PROPOSAL REV [PROJECT]        Plan an accepted engagement
   hypo consult-document ID [BASIS] | consult-draft ID [BASIS]   Preview Org or save a private draft
+  hypo consult-pdf ID NEW.pdf [BASIS]   Export a client draft with local Typst
   hypo portal-grant PERSON ORG reader|reviewer THROUGH
   hypo portal-preview NOTE        Check the exact text and revision before sharing
   hypo portal-share GUEST NOTE REVISION THROUGH
@@ -511,6 +512,9 @@ HYPO_KEY_FILE opens an encrypted book. HYPO_BACKUP_KEY_FILE selects an archive k
            (write-string (hypomnema::consult-document book (number-arg a) (and b (number-arg b)))))
           ((cmd "consult-draft" 1 2)
            (display-row (hypomnema::consult-document book (number-arg a) (and b (number-arg b)) :save t)))
+          ((cmd "consult-pdf" 2 3)
+           (format t "Draft PDF saved / b~D~%"
+                   (hypomnema::consult-pdf book (number-arg a) b :basis (and c (number-arg c)))))
           ((cmd "dev-centre" 0 1)
            (let ((queue (hypomnema::command-lines book (and a (number-arg a)))))
              (write-line (first queue))

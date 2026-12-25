@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 
@@ -13,6 +14,7 @@ APP = Path(__file__).resolve().parents[1] / "bin/hypo"
 def exercise(root):
     env = {k: v for k, v in os.environ.items() if not k.startswith("HYPO_")}
     env["HYPO_DB"] = str(root / "book.log")
+    env["XDG_DATA_HOME"] = str(root / "data")
 
     def cli(*args, text=None, fail=False):
         result = subprocess.run([APP, *map(str, args)], env=env, cwd=root, text=True, input=text,
@@ -167,6 +169,31 @@ def exercise(root):
     saved = cli("consult-draft", invoice).split()[0]
     assert "Invoice total: 500 GBP" in cli("show", saved)
     assert "state (text): draft" in cli("record", invoice)
+    if shutil.which("typst") and shutil.which("pdftotext"):
+        def pdf_text(key, name, *point):
+            path = root / name
+            cli("consult-pdf", key, path, *point)
+            assert path.stat().st_mode & 0o777 == 0o600
+            return subprocess.check_output(["pdftotext", path, "-"], text=True)
+
+        past = pdf_text(offer, "Old offer.pdf", original)
+        assert "DRAFT" in past and "Check timber" in past and "8000.00 GBP" in past
+        assert "Later edit" not in past and "Private minimum" not in past and "60%" not in past
+        cli("consult-pdf", invoice, root / "Old offer.pdf", fail=True)
+        assert "Check timber" in subprocess.check_output(["pdftotext", root / "Old offer.pdf", "-"], text=True)
+        letterhead = root / "data/hypomnema/letterhead.typ"
+        letterhead.parent.mkdir(parents=True, exist_ok=True)
+        letterhead.write_text('#let letterhead(body) = body\n#let masthead() = [Harbour lab]\n')
+        statement_pdf = pdf_text(job, "Work.pdf")
+        assert "Harbour lab" in statement_pdf and "Signed copy" in statement_pdf
+        cli("record-set", invoice, "description", 'Tide #panic("literal") [test] \\ sample')
+        invoice_pdf = pdf_text(invoice, "Bill.pdf")
+        assert "S-01" in invoice_pdf and "500 GBP" in invoice_pdf and "#panic" in invoice_pdf
+        letterhead.write_text('#panic("broken letterhead")')
+        cli("consult-pdf", job, root / "broken.pdf", fail=True)
+        assert not (root / "broken.pdf").exists()
+        assert "state (text): draft" in cli("record", invoice)
+        print("PASS: historical PDF, private branding, literal fields, no overwrite or partial file")
     report = cli("module-review", "consultancy")
     assert "Priced pipeline 2000.00 GBP / weighted 700.00 GBP" in report
     print("PASS: rate validity, client scope, pipeline, captured terms, engagement and private drafts")

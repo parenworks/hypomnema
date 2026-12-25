@@ -106,9 +106,10 @@ the [[file:examples/fieldwork/fieldwork.lisp][Common Lisp example]].
 Press Ctrl-Alt-U for Consultancy. A rate card can serve several
 clients or just one. The proposal keeps the quoted terms when the
 card changes. Follow accepted work into Projects, draft a statement
-of work and compare invoices with payments. Client drafts are
-editable Org notes, not outgoing messages. The figures below are
-fictional.
+of work and compare invoices with payments. Create an editable Org
+note or choose *Export draft PDF* to render the record with local
+Typst. An optional letterhead stays on your machine. Neither action
+sends anything. The figures below are fictional.
 
 [[file:desktop/share/consultancy.png]]
 

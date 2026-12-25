@@ -3,6 +3,7 @@
 #include <QDBusMessage>
 #include <QDBusObjectPath>
 #include <QDBusVirtualObject>
+#include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -52,6 +53,7 @@ private slots:
         qunsetenv("HYPO_EXTENSIONS");
         qunsetenv("HYPO_KEY_FILE");
         qputenv("HYPO_DB", db.toUtf8());
+        qputenv("XDG_DATA_HOME", dir.path().toUtf8());
         Backend backend(db);
         QTRY_VERIFY(!backend.busy());
         backend.command("create", {{"title", "Local draft"}, {"source", "* Field study\n- [ ] Tea"}});
@@ -75,12 +77,38 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(mock.notification.contains("Test alert"), 10000);
         QTRY_COMPARE(notifier.state(), QProcess::NotRunning);
         QCOMPARE(notifier.exitCode(), 0);
+        if (!QStandardPaths::findExecutable("typst").isEmpty()) {
+            const auto pdf = dir.filePath("Client draft.pdf");
+            const auto cli = QCoreApplication::applicationDirPath() + "/../../bin/hypo";
+            QCOMPARE(QProcess::execute(cli, {"module-enable", "consultancy"}), 0);
+            QProcess proposal;
+            proposal.start(cli, {"record-new", "proposal", "Survey", "client=Trust", "scope=Site", "fee=100 GBP"});
+            QVERIFY(proposal.waitForFinished());
+            QCOMPARE(proposal.exitCode(), 0);
+            const auto result = QString::fromUtf8(proposal.readAllStandardOutput()).simplified().split(' ');
+            QVERIFY(result.size() >= 2);
+            const auto key = result.at(0).mid(1).toLongLong();
+            const auto revision = result.at(1).mid(1).toLongLong();
+            QSignalSpy pdfSaved(&backend, &Backend::pdfExported);
+            mock.uri = QUrl::fromLocalFile(pdf).toString();
+            QTRY_VERIFY(!backend.busy());
+            backend.chooseConsultPdf(key, revision - 1);
+            QTRY_VERIFY(!backend.error().isEmpty());
+            QVERIFY(!QFile::exists(pdf));
+            backend.chooseConsultPdf(key, revision);
+            QTRY_COMPARE(pdfSaved.size(), 1);
+            QFile document(pdf);
+            QVERIFY(document.open(QIODevice::ReadOnly));
+            QVERIFY(document.read(5) == "%PDF-");
+            QCOMPARE(exported.size(), 1);
+            mock.uri = QUrl::fromLocalFile(file).toString();
+        }
         backend.chooseOrg(false);
         QTRY_COMPARE(imported.size(), 1);
         QCOMPARE(imported.first().at(0).toString(), "Local draft");
         QCOMPARE(imported.first().at(1).toString(), "* Field study\n- [ ] Tea");
         QVERIFY(backend.editing());
-        QCOMPARE(mock.requests, 3);
+        QCOMPARE(mock.requests, QStandardPaths::findExecutable("typst").isEmpty() ? 3 : 5);
         QCOMPARE(backend.state()["library"].toList().size(), 2);
         QSignalSpy stopped(&backend, &Backend::stopped);
         backend.shutdown();

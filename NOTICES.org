@@ -24,3 +24,7 @@ The build uses separately installed Common Lisp systems and Qt.
 Their licences remain in effect. Before distributing a compiled Lisp
 image or a bundled Qt runtime, review the notices and corresponding
 source requirements for the versions actually included.
+
+Consultancy PDF export calls the independently installed
+[[https://typst.app/][Typst]] compiler (Apache-2.0). No compiler binary, private
+letterhead, logo or signature is distributed with this layout.

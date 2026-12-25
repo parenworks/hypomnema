@@ -1546,6 +1546,65 @@ a new note. Both accept a proposal, engagement or invoice ID and
 an optional historical basis. These are drafts, not approved contracts,
 tax documents or proof that a client has agreed to anything.
 
+** Export a client draft as PDF
+
+Install the Typst command line program (tested with 0.15.1). Press
+Ctrl-Alt-U, choose a proposal, engagement or invoice, then *Export
+draft PDF*. Choose a new local filename ending in =.pdf=. The desktop
+checks the selected record revision when the file chooser returns.
+An engagement produces a statement of work. The CLI equivalents are:
+
+#+begin_src sh
+hypo consult-pdf "$offer" "Proposal draft.pdf"
+hypo consult-pdf "$job" "Statement of work.pdf"
+hypo consult-pdf "$invoice" "Invoice draft.pdf"
+hypo consult-pdf "$offer" "Earlier proposal.pdf" "$basis"
+#+end_src
+
+Supply a notebook basis such as =b42= to use the records and date at
+that point. The date labelled *As of* describes the snapshot, not
+an invoice issue date. The layout and letterhead are always the ones
+on this machine now.
+
+PDF and Org use the same client fields, including the agreed scope,
+deliverables, dates, terms and recorded amounts. The PDF is generated
+from the records, not from subsequent edits to a saved Org note.
+An invoice needs a reference, amount and exactly one engagement with
+a client. Check the entered amounts and terms yourself. No payment
+instructions, signature, tax calculation or invoice number are
+generated. Every page says DRAFT. Export does not change the notebook,
+send mail or advance a workflow.
+
+The PDF is an ordinary unencrypted file even if the notebook is
+encrypted. Choose a private folder. Hypomnema writes owner-only files
+and does not replace existing ones.
+
+*** Local letterhead
+
+By default the A4 layout is unbranded. To opt into a trusted local
+Typst letterhead, put a file or symlink at
+=$XDG_DATA_HOME/hypomnema/letterhead.typ=. The default location is
+=~/.local/share/hypomnema/letterhead.typ=. It applies to all notebooks
+for this user. The target directory is the Typst project root, so
+logos can be relative to the original file. Use only a template you
+trust. It is code, separate from the notebook. A minimal example:
+
+#+begin_src typst
+#let letterhead(body) = {
+  set page(paper: "a4", margin: 22mm)
+  body
+}
+#let masthead() = {
+  text(size: 18pt, weight: "bold", "Harbour survey practice")
+  v(10pt)
+}
+#+end_src
+
+The exporter calls =letterhead(body)= and =masthead()=, not a
+template's invoice, remittance or signature functions. Inspect your
+masthead and footer for details you intend to share. An invalid
+template stops the export. Test layout changes with fictional data.
+
 ** Model a contract before accepting
 
 #+begin_src sh

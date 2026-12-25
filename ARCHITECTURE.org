@@ -130,6 +130,16 @@ drafts are a separate projection from the internal review. They
 select client fields from one snapshot and save its basis and source
 record on a new note without advancing the workflow.
 
+Org and PDF share the same ordered client fields. The PDF path
+releases the notebook lock before invoking Typst with fixed arguments.
+It passes a quoted JSON string through standard input. Template code
+comes from the bundled layout and an optional user-installed Typst
+letterhead, never from the record. Rendering runs in the resolved
+letterhead directory so relative assets work without copying them
+into the notebook. Only after Typst succeeds and the bounded output
+has a PDF header does the writer create a new owner-only file.
+Historical selection pins data and date, not fonts or template files.
+
 Record creation stores the application ID beside the type. Reads
 of raw records need no extension code. Writes resolve the current
 owner against the writer's view, bind the entity schema only for the

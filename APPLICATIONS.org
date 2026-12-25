@@ -23,6 +23,9 @@ Consultancy offers version 3. Existing books retain their pinned definitions. Us
 =hypo module-check NAME upgrade= before =hypo module-upgrade NAME=.
 Development session and release records and Consultancy deliverables
 can refer to work items. Personal finance adds cash scenarios.
+Ctrl-Alt-U opens Consultancy. The desktop and =hypo consult-pdf=
+render proposals, statements of work and invoices as draft PDFs
+when Typst is installed. No schema upgrade is needed for PDF export.
 
 * Development and research
 

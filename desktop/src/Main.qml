@@ -350,7 +350,8 @@ ApplicationWindow {
             backend.setSpacing(bodyField.textDocument, win.leading)
             bodyField.forceActiveFocus()
         }
-        function onExported() { exported.open() }
+        function onExported() { exported.show(qsTr("Org file saved")) }
+        function onPdfExported() { exported.show(qsTr("Draft PDF saved")) }
         function onWorkspaceUpdated(op) {
             if (win.startToday && win.reading) {
                 win.startToday = false
@@ -1412,7 +1413,7 @@ ApplicationWindow {
             }
         }
     }
-    ToolTip { id: exported; text: qsTr("Org file saved"); timeout: 2500; anchors.centerIn: Overlay.overlay }
+    ToolTip { id: exported; timeout: 2500; anchors.centerIn: Overlay.overlay }
     Popup {
         id: layouts
         objectName: "workspaces"

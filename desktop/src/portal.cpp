@@ -29,7 +29,19 @@ void Backend::portalError() {
 }
 
 void Backend::chooseOrg(bool exporting) {
+    auto data = exporting ? selection() : QJsonObject{};
+    data.insert("op", exporting ? "export-org" : "import-org");
+    chooseFile(exporting ? tr("Export Org") : tr("Import Org"), exporting ? "note.org" : "", data);
+}
+
+void Backend::chooseConsultPdf(qint64 record, qint64 revision) {
+    chooseFile(tr("Export draft PDF"), "draft.pdf",
+               {{"op", "consult-pdf"}, {"record", record}, {"basis", revision}});
+}
+
+void Backend::chooseFile(const QString &title, const QString &suggested, const QJsonObject &operation) {
     if (!m_requestPath.isEmpty() || busy() || m_editing) return;
+    m_export = operation;
     auto bus = QDBusConnection::sessionBus();
     const auto token = "hypo" + QUuid::createUuid().toString(QUuid::Id128);
     const auto sender = bus.baseService().mid(1).replace('.', '_');
@@ -37,13 +49,10 @@ void Backend::chooseOrg(bool exporting) {
     if (!bus.connect(service, m_requestPath, request, "Response", this, SLOT(fileChosen(uint,QVariantMap))))
         return portalError();
     auto call = QDBusMessage::createMethodCall(service, "/org/freedesktop/portal/desktop",
-        "org.freedesktop.portal.FileChooser", exporting ? "SaveFile" : "OpenFile");
+        "org.freedesktop.portal.FileChooser", suggested.isEmpty() ? "OpenFile" : "SaveFile");
     QVariantMap options{{"handle_token", token}, {"modal", true}};
-    if (exporting) {
-        options["current_name"] = "note.org";
-        m_export = selection();
-    }
-    call << QString() << (exporting ? tr("Export Org") : tr("Import Org")) << options;
+    if (!suggested.isEmpty()) options["current_name"] = suggested;
+    call << QString() << title << options;
     auto *watch = new QDBusPendingCallWatcher(bus.asyncCall(call), this);
     connect(watch, &QDBusPendingCallWatcher::finished, this, [this, path = m_requestPath, watch] {
         QDBusPendingReply<QDBusObjectPath> reply = *watch;
@@ -62,7 +71,6 @@ void Backend::fileChosen(uint response, const QVariantMap &results) {
     const auto uri = QUrl(results.value("uris").toStringList().value(0));
     if (response || !uri.isLocalFile() || !uri.host().isEmpty() || m_editing || busy()) return portalError();
     auto data = selected;
-    data.insert("op", selected.isEmpty() ? "import-org" : "export-org");
     data.insert("path", uri.toLocalFile());
     send(data);
 }

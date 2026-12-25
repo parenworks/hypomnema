@@ -167,10 +167,13 @@ ColumnLayout {
                     Button { objectName: "practiceStart"; visible: desk.upgraded && !!desk.current?.canStart
                         text: qsTr("Start engagement"); fill: desk.host.chosen
                         onClicked: desk.submit("consult-start", {}) }
-                    Button { objectName: "practiceDraft"; visible: ["proposal", "engagement", "invoice"].includes(desk.kind)
+                    Button { id: draftButton; objectName: "practiceDraft"; visible: ["proposal", "engagement", "invoice"].includes(desk.kind)
                         text: desk.kind === "proposal" ? qsTr("Draft proposal") :
                               desk.kind === "engagement" ? qsTr("Draft statement of work") : qsTr("Draft invoice")
                         fill: desk.host.chosen; onClicked: desk.submit("consult-draft", {}) }
+                    Button { objectName: "practicePdf"; visible: draftButton.visible
+                        text: qsTr("Export draft PDF")
+                        onClicked: desk.adapter.chooseConsultPdf(desk.current.id, desk.current.revision) }
                 }
                 Repeater {
                     model: desk.current?.related || []

@@ -2218,10 +2218,17 @@ private slots:
             QTest::keyClick(window, Qt::Key_Z, ctrl | Qt::ShiftModifier);
             QCOMPARE(draft(), source);
             auto *headingButton = item(window->contentItem(), "headingButton");
-            QTest::mouseClick(window, Qt::LeftButton, {}, headingButton->mapToScene(headingButton->boundingRect().center()).toPoint());
+            // Undo changes the toolbar width. Wait for the new geometry before hit testing.
+            auto clickAfterLayout = [window](QQuickItem *button) {
+                QTRY_VERIFY(button && button->isVisible() && button->isEnabled());
+                QSignalSpy frame(window, &QQuickWindow::frameSwapped);
+                window->update();
+                QTRY_VERIFY(!frame.isEmpty());
+                QTest::mouseClick(window, Qt::LeftButton, {}, button->mapToScene(button->boundingRect().center()).toPoint());
+            };
+            clickAfterLayout(headingButton);
             QTRY_VERIFY(item(window->contentItem(), "level1"));
-            auto *level = item(window->contentItem(), "level1");
-            QTest::mouseClick(window, Qt::LeftButton, {}, level->mapToScene(level->boundingRect().center()).toPoint());
+            clickAfterLayout(item(window->contentItem(), "level1"));
             QTRY_VERIFY(!window->findChild<QObject *>("headingMenu")->property("visible").toBool());
             QTRY_COMPARE(draft(), QString(source).replace("\n\n", "\n\n* "));
             QTRY_VERIFY(rich->hasActiveFocus());

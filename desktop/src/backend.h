@@ -36,6 +36,7 @@ public:
     Q_INVOKABLE QVariantMap schedulePreview(const QString &date, const QString &time, const QString &duration,
                                             const QString &lead, const QString &deadline) const;
     Q_INVOKABLE void chooseOrg(bool exporting);
+    Q_INVOKABLE void chooseConsultPdf(qint64 record, qint64 revision);
     void setImportFile(const QString &path);
     void setWorkspaceFile(const QString &path) { m_workspaceFile = path; }
     Q_INVOKABLE QStringList layoutNames() const;
@@ -86,6 +87,7 @@ signals:
     void workspaceUpdated(const QString &op);
     void imported(const QString &title, const QString &source);
     void exported();
+    void pdfExported();
     void checkpointed(const QVariantMap &stats);
     void splitCheckpointed();
     void splitSaved(const QVariantMap &note);
@@ -93,6 +95,7 @@ signals:
 
 private:
     Q_SLOT void fileChosen(uint response, const QVariantMap &results);
+    void chooseFile(const QString &title, const QString &suggested, const QJsonObject &operation);
     void portalError();
     QString m_requestPath, m_importFile;
     QJsonObject m_export;

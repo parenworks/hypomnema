@@ -241,7 +241,8 @@ void Backend::receive() {
                 continue;
             }
         } else if (data.contains("exported")) {
-            emit exported();
+            if (op == "consult-pdf") emit pdfExported();
+            else emit exported();
         } else if (data.contains("calendar")) {
             emit calendarReady(data["calendar"].toObject()["days"].toArray().toVariantList());
         } else if (data.contains("panel")) {
@@ -258,6 +259,8 @@ void Backend::receive() {
             m_error = (op == "save" || op == "split-save")
                 ? tr("Changed elsewhere. Your draft is intact. Save a copy or cancel to reload.")
                 : tr("Changed elsewhere. Refresh before trying again.");
+        } else if (op == "consult-pdf") {
+            m_error = tr("Cannot save PDF. Check the record, Typst and letterhead, and choose a new PDF filename.");
         } else if (!data.contains("notes")) {
             m_error = tr("Could not complete the request. Check the notebook and refresh before retrying.");
         } else {

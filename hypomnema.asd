@@ -16,7 +16,8 @@
                (:file "src/requests") (:file "src/reports") (:file "src/sharing")
                (:file "src/applications") (:file "src/system-map") (:file "src/builds")
                (:file "src/specialists") (:file "src/consultancy") (:file "src/forecast")
-               (:file "src/protection")))
+               (:file "src/protection") (:file "src/consult-pdf")
+               (:static-file "src/consultancy.typ")))
 
 (asdf:defsystem "hypomnema/tui"
   :depends-on ("hypomnema/core" "sb-posix")
