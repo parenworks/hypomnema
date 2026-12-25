@@ -2870,6 +2870,64 @@ private slots:
         });
     }
 
+    void orgFileAndTable() {
+        withWindow([this](QQuickWindow *window, Backend &backend, const QString &db) {
+            const auto path = QFileInfo(db).dir().filePath("VPS providers #1.org");
+            QVERIFY(write(path, "Local document"));
+            const QString source = "Working file: [[file:" + path + "][Providers.org]]. Snapshot.\n"
+                                   "| Host | Notes | Price |\n|---+---+---|\n"
+                                   "| A | [[https://example.org][A & B]] | 15 |\n"
+                                   "| B | | -3 |\n| C | =code= |\n"
+                                   "#+begin_src\n| [[file:/tmp/literal]] |\n#+end_src";
+            backend.command("create", {{"title", "Lab"}, {"source", source}});
+            QTRY_VERIFY(!backend.busy());
+            const auto note = backend.state()["note"].toMap();
+            const auto rows = note["blocks"].toList();
+            QCOMPARE(rows.size(), 9);
+            QCOMPARE(note["preview"].toString(), "Working file: Providers.org. Snapshot.");
+            QVERIFY(rows[1].toMap()["tableHeader"].toBool());
+            QVERIFY(rows[2].toMap()["tableRule"].toBool());
+            QVERIFY(!rows[2].toMap().contains("runs"));
+            QVERIFY(!rows[7].toMap().contains("cells"));
+            QVERIFY(!rows[7].toMap().contains("runs"));
+            auto cell = [&](int row, int index) {
+                return item(window->contentItem(), QString("tableCell:%1:%2")
+                            .arg(rows[row].toMap()["id"].toInt()).arg(index));
+            };
+            QTRY_VERIFY(cell(1, 1) && cell(3, 1) && cell(4, 1) && cell(5, 2));
+            QCOMPARE(cell(1, 1)->width(), cell(3, 1)->width());
+            QCOMPARE(cell(4, 1)->property("text").toString(), "");
+            QCOMPARE(cell(4, 2)->property("text").toString(), "-3");
+            QCOMPARE(cell(5, 2)->property("text").toString(), "");
+            QVERIFY(cell(3, 1)->property("text").toString().contains("A &amp; B"));
+            auto *label = item(window->contentItem(), "formattedBlock");
+            QVERIFY(label);
+            QCOMPARE(label->property("text").toString(), "Working file: <a href=\"u1\">Providers.org</a>. Snapshot.");
+            opened.clear();
+            QDesktopServices::setUrlHandler("file", this, "receiveUrl");
+            QMetaObject::invokeMethod(label, "linkActivated", Q_ARG(QString, "u1"));
+            auto *dialog = window->findChild<QObject *>("localFile");
+            QTRY_VERIFY(dialog && dialog->property("opened").toBool());
+            QCOMPARE(dialog->property("path").toString(), path);
+            QVERIFY(opened.isEmpty());
+            auto *open = item(window->contentItem(), "openLocalFile");
+            QVERIFY(open);
+            QTest::mouseClick(window, Qt::LeftButton, {}, open->mapToScene(open->boundingRect().center()).toPoint());
+            QDesktopServices::unsetUrlHandler("file");
+            QCOMPARE(opened, QUrl::fromLocalFile(path));
+            QTRY_VERIFY(!dialog->property("visible").toBool());
+            QTest::keyClick(window, Qt::Key_E, Qt::ControlModifier);
+            QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
+            QTRY_VERIFY(item(window->contentItem(), "richField")->hasActiveFocus());
+            QVERIFY(item(window->contentItem(), "richField")->property("text").toString().contains("Providers.org"));
+            QCOMPARE(item(window->contentItem(), "bodyField")->property("rawText").toString(), source);
+            QVERIFY(!window->property("dirty").toBool());
+            QTest::keyClick(window, Qt::Key_P, Qt::ControlModifier);
+            QTRY_VERIFY(item(window->contentItem(), "tableCell:-4:1"));
+            QCOMPARE(backend.state()["note"].toMap()["revision"], note["revision"]);
+        });
+    }
+
     void longDraftNavigation() {
         withWindow([](QQuickWindow *window, Backend &backend, const QString &) {
             const auto ctrl = Qt::ControlModifier;

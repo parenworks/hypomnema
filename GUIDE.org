@@ -156,6 +156,23 @@ reader, click the link to open your browser (a new tab in the web
 client). Click a checklist box separately to mark the task done.
 Desktop Preview lets you follow a link before saving.
 
+For a local document, use an Org file link in Source:
+
+#+begin_example
+Working file: [[file:/home/me/research/notes.org][Research notes]]
+#+end_example
+
+The desktop reader and Preview show *Research notes*. Click it to
+inspect the path, copy it or open the document with your desktop's
+default application. Relative paths are copy-only because a notebook
+has no original file directory. A link does not attach or synchronise a
+file. Executables, desktop launchers and symbolic links cannot be opened
+from this prompt.
+
+Write tables in Source, using pipes between cells and a rule such as
+=|---+---|= below the headings. The desktop reader and Preview align
+columns and wrap long cells. Examples inside literal blocks stay literal.
+
 In the terminal workspace, press =W= on a note to append a link. Press
 =L=, select a destination and press Enter to open it with =xdg-open=.
 The reader and =hypo show= also emit clickable links on terminals with
@@ -2407,6 +2424,22 @@ Sections are ordered. Set =scope= to a project ID where applicable,
 =month= or =range= with =from= and =through=. Filter is =all= or
 =attention=, layout =review=, =brief= or =letterhead=, audience
 =private= or =summary=. Unknown settings are rejected.
+
+For a private project report, enter an optional briefing note ID in
+*Scope and dates* (JSON: =briefing=). This includes the entire body of
+one note linked directly to that project, at the reporting basis, before
+the selected sections. Review all of it, even when filtering tasks by
+date or attention. Use headings and plain paragraphs. Other Org markup
+is literal. The note is not included in totals-only reports or compared
+against the prior period. Attachments are not included.
+
+For a standalone briefing, deselect every section (JSON: =sections: []=)
+and leave *Compare with* blank. With *Letterhead*, the PDF shows the
+masthead, note title, date, report reference, report title and note text,
+without the notebook name, basis or record numbers. The local template
+controls the font and page footer. Review the note itself before sharing:
+its contents are not redacted. The Org copy and frozen snapshot retain
+internal provenance. Selecting Letterhead does not approve or issue a report.
 
 #+begin_src sh
 hypo report-save review.json

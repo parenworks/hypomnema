@@ -145,7 +145,7 @@ FocusScope {
     property var tabs: []
     property var marked: []
     property var pendingMenu: null
-    readonly property bool noteDialog: actions.visible || details.visible || bookSearch.visible || dashboard.visible || studio.visible
+    readonly property bool noteDialog: actions.visible || details.visible || bookSearch.visible || dashboard.visible || studio.visible || localFile.visible
     function showActions(row, point): void {
         if (!navigating || !canSwitch || !row.id) return
         if (row.id === note.id) actions.show(point)
@@ -260,7 +260,10 @@ FocusScope {
         else backend.command(op, {})
     }
     function activateRun(run): void {
-        if (run.target) {
+        if (run.kind === "file") {
+            localFile.path = run.url
+            localFile.open()
+        } else if (run.target) {
             if (reading) openNote(run.target, run.anchor || 0)
         } else backend.openLink(run.url)
     }
@@ -315,7 +318,8 @@ FocusScope {
         const tags = {"*": "b", "/": "i", "+": "s"}
         return runs.map((run, index) => {
             const text = run.text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
-            if (run.kind === "link" || run.kind === "wiki") return `<a href="u${index}">${text}</a>`
+            if (run.kind === "link" || run.kind === "wiki" || run.kind === "file")
+                return `<a href="u${index}">${text}</a>`
             let result = run.kind === "code" ? `<tt>${text}</tt>` : text
             for (const marker of run.marks || "") {
                 const tag = tags[marker]
@@ -619,7 +623,7 @@ FocusScope {
     Shortcut { sequence: "Ctrl+Shift+X"; enabled: win.navigating && win.canSwitch; onActivated: trash.browse() }
     Shortcut { sequence: "Ctrl+W"; enabled: trash.visible; onActivated: trash.close() }
     Shortcut { sequence: "Ctrl+W"; enabled: win.noteDialog
-        onActivated: studio.visible ? studio.close() : dashboard.visible ? dashboard.close() : actions.visible ? actions.close() : details.visible ? details.close() : bookSearch.close() }
+        onActivated: localFile.visible ? localFile.close() : studio.visible ? studio.close() : dashboard.visible ? dashboard.close() : actions.visible ? actions.close() : details.visible ? details.close() : bookSearch.close() }
     Shortcut { sequence: "Ctrl+W"; enabled: !win.noteDialog && !trash.visible && !board.visible && !board.editing
         onActivated: navigator.visible ? navigator.close() : guests.visible ? guests.close() : recordBook.visible ? recordBook.close() : apps.visible ? apps.close() : reports.visible ? reports.close() : inbox.visible ? inbox.close() : projects.visible ? projects.close() : development.visible ? development.close() : dayPlan.visible ? dayPlan.close() : win.close() }
     Shortcut { sequence: "Ctrl+Shift+B"; enabled: win.canSwitch && (win.navigating || !backend.state.section)
@@ -739,6 +743,54 @@ FocusScope {
         font.pixelSize: 15
         textFormat: Text.PlainText
         elide: Text.ElideRight
+    }
+    component RunText: Caption {
+        id: prose
+        required property var runs
+        property string fallback: ""
+        readonly property string destination: hoveredLink ? runs[Number(hoveredLink.slice(1))]?.url || "" : ""
+        wrapMode: Text.Wrap; elide: Text.ElideNone
+        textFormat: runs.length ? Text.StyledText : Text.PlainText
+        text: runs.length ? win.styled(runs) : fallback
+        linkColor: win.mint
+        onLinkActivated: link => win.activateRun(runs[Number(link.slice(1))])
+        ToolTip.text: destination
+        ToolTip.visible: !!destination
+        ToolTip.delay: 350
+        HoverHandler { cursorShape: prose.destination ? Qt.PointingHandCursor : Qt.ArrowCursor }
+    }
+    component TableLine: Rectangle {
+        id: line
+        required property var dataRow
+        readonly property var columns: dataRow.columns || []
+        readonly property real total: columns.reduce((a, b) => a + b, 0)
+        readonly property real minimum: Math.min(112, width / Math.max(1, columns.length))
+        readonly property bool header: !!dataRow.tableHeader
+        visible: !!dataRow.cells || !!dataRow.tableRule
+        implicitHeight: dataRow.tableRule ? 2 : Math.max(32, contents.implicitHeight)
+        color: dataRow.tableRule ? win.mint : header ? win.chosen : win.panel
+        Row {
+            id: contents
+            width: parent.width
+            Repeater {
+                model: line.columns
+                RunText {
+                    required property int index
+                    required property real modelData
+                    objectName: "tableCell:" + line.dataRow.id + ":" + index
+                    width: line.minimum + (line.width - line.minimum * line.columns.length) * modelData / line.total
+                    runs: line.dataRow.cells[index] || []
+                    padding: Math.min(9, width / 10)
+                    font.family: win.proseFace
+                    font.pixelSize: Math.max(13, win.writingSize - 2)
+                    font.weight: line.header ? Font.Bold : Font.Normal
+                    color: line.header ? win.mint : win.ink
+                    Rectangle { visible: parent.index > 0; width: 1; height: line.height; color: win.edge }
+                }
+            }
+        }
+        Rectangle { visible: !line.dataRow.tableRule; width: parent.width; height: 1
+            anchors.bottom: parent.bottom; color: win.edge }
     }
     component Fine: Caption {
         color: win.muted
@@ -1333,11 +1385,10 @@ FocusScope {
                             readonly property bool code: modelData.region === "src"
                             readonly property bool label: code && modelData.edge === "open"
                             readonly property bool divider: !!modelData.rule
+                            readonly property bool table: !!modelData.cells || !!modelData.tableRule
                             readonly property var runs: modelData.runs || []
-                            readonly property string hoveredUrl: blockText.hoveredLink
-                                ? runs[Number(blockText.hoveredLink.slice(1))]?.url || "" : ""
                             width: reader.width
-                            height: divider ? 28 : modelData.edge && !label ? 9
+                            height: table ? tableLine.implicitHeight : divider ? 28 : modelData.edge && !label ? 9
                                 : Math.max(check ? 43 : 25, blockText.implicitHeight + (heading ? 36 : label ? 14 : code ? 1 : 6))
                             Rectangle {
                                 visible: win.reading && win.highlightedBlock === block.modelData.id
@@ -1346,7 +1397,8 @@ FocusScope {
                             }
                             TapHandler {
                                 acceptedButtons: Qt.RightButton
-                                enabled: win.reading && win.available && !block.divider && !block.modelData.edge && !!block.modelData.text.trim()
+                                enabled: win.reading && win.available && !block.divider && !block.modelData.tableRule
+                                    && !block.modelData.edge && !!block.modelData.text.trim()
                                 onTapped: eventPoint => {
                                     const point = block.mapToItem(win.contentItem, eventPoint.position)
                                     passage.show(block.modelData, point)
@@ -1387,8 +1439,14 @@ FocusScope {
                                     win.folded = next
                                 }
                             }
+                            TableLine {
+                                id: tableLine
+                                dataRow: block.modelData
+                                width: reader.measure
+                                anchors.horizontalCenter: parent.horizontalCenter
+                            }
                             RowLayout {
-                                visible: !block.divider && (!block.modelData.edge || block.label)
+                                visible: !block.table && !block.divider && (!block.modelData.edge || block.label)
                                 width: reader.measure - (block.quote ? 48 : block.code ? 32 : 0)
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 anchors.verticalCenter: parent.verticalCenter; anchors.verticalCenterOffset: block.heading ? 7 : 0
@@ -1404,19 +1462,12 @@ FocusScope {
                                     text: block.modelData.date || ""; ink: win.mint; hint: qsTr("Schedule task")
                                     onClicked: win.planItem(block.modelData)
                                 }
-                                Caption {
+                                RunText {
                                     id: blockText
-                                    objectName: block.label ? "codeLanguage" : block.quote ? "quotation" : block.runs.length ? "formattedBlock" : ""
-                                    Layout.fillWidth: true; wrapMode: Text.Wrap; elide: Text.ElideNone
-                                    textFormat: block.runs.length ? Text.StyledText : Text.PlainText
-                                    text: block.label ? (block.modelData.language || qsTr("Code")).toUpperCase()
-                                        : block.runs.length ? win.styled(block.runs) : block.modelData.text
-                                    linkColor: win.mint
-                                    onLinkActivated: link => win.activateRun(block.runs[Number(link.slice(1))])
-                                    ToolTip.text: block.hoveredUrl
-                                    ToolTip.visible: !!block.hoveredUrl
-                                    ToolTip.delay: 350
-                                    HoverHandler { cursorShape: block.hoveredUrl ? Qt.PointingHandCursor : Qt.ArrowCursor }
+                                    objectName: block.label ? "codeLanguage" : block.quote ? "quotation" : runs.length ? "formattedBlock" : ""
+                                    Layout.fillWidth: true
+                                    runs: block.table ? [] : block.runs
+                                    fallback: block.label ? (block.modelData.language || qsTr("Code")).toUpperCase() : block.modelData.text
                                     font.family: block.heading ? win.displayFace : block.code ? win.mono : win.proseFace
                                     font.pixelSize: block.label ? 13 : win.writingSize + (block.heading ? (block.modelData.depth === 1 ? 6 : 3) : block.code ? -1 : 0)
                                     font.italic: block.quote
@@ -1631,20 +1682,29 @@ FocusScope {
                     delegate: Basic.AbstractButton {
                         id: referenceRow
                         required property var modelData
-                        width: referenceList.width; padding: 6
-                        enabled: !!modelData.title && (win.reading || !!modelData.url)
-                        onClicked: win.side.timeline ? backend.command("past", {basis: modelData.revision, id: modelData.id})
-                            : modelData.url ? backend.openLink(modelData.url) : win.openNote(modelData.id, modelData.block || 0)
+                        width: referenceList.width; padding: modelData.cells || modelData.tableRule ? 0 : 6
+                        enabled: !!win.side?.blocks || (!!modelData.title && (win.reading || !!modelData.url))
+                        onClicked: {
+                            if (win.side.blocks) return
+                            if (win.side.timeline) backend.command("past", {basis: modelData.revision, id: modelData.id})
+                            else if (modelData.url) backend.openLink(modelData.url)
+                            else win.openNote(modelData.id, modelData.block || 0)
+                        }
                         ToolTip.visible: hovered && !!modelData.url
                         ToolTip.text: modelData.url || ""
                         contentItem: ColumnLayout {
                             spacing: 4
-                            Caption {
+                            TableLine {
+                                dataRow: referenceRow.modelData
                                 Layout.fillWidth: true
-                                text: win.side?.timeline ? qsTr("Revision %1").arg(referenceRow.modelData.revision || 0)
+                            }
+                            RunText {
+                                Layout.fillWidth: true
+                                visible: !referenceRow.modelData.cells && !referenceRow.modelData.tableRule
+                                runs: referenceRow.modelData.runs || []
+                                fallback: win.side?.timeline ? qsTr("Revision %1").arg(referenceRow.modelData.revision || 0)
                                     + "   " + referenceRow.modelData.title
                                     : referenceRow.modelData.heading || referenceRow.modelData.title || referenceRow.modelData.text || ""
-                                wrapMode: Text.Wrap; elide: Text.ElideNone
                                 font.pixelSize: referenceRow.modelData.heading || referenceRow.modelData.depth ? 19 : 15
                                 color: referenceRow.modelData.title ? win.mint : win.ink
                             }
@@ -2050,6 +2110,34 @@ FocusScope {
                 Tool { text: qsTr("Cancel"); onClicked: picker.close() }
                 Primary { visible: picker.creatingTopic; text: qsTr("Create topic"); enabled: !!filterField.text.trim()
                     onClicked: picker.choose(null) }
+            }
+        }
+    }
+    Popup {
+        id: localFile
+        objectName: "localFile"
+        property string path: ""
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(520, win.width - 48)
+        modal: true; focus: true; padding: 20
+        background: Rectangle { color: win.panel; border.color: win.edge; radius: win.rounding }
+        contentItem: ColumnLayout {
+            spacing: 16
+            Caption {
+                Layout.fillWidth: true
+                text: localFile.path; font.family: win.mono
+                wrapMode: Text.Wrap; elide: Text.ElideNone
+            }
+            RowLayout {
+                Tool { text: qsTr("Copy"); onClicked: { backend.copyReference(localFile.path); localFile.close() } }
+                Item { Layout.fillWidth: true }
+                Tool { text: qsTr("Cancel"); onClicked: localFile.close() }
+                Primary {
+                    objectName: "openLocalFile"
+                    text: qsTr("Open file")
+                    visible: localFile.path.startsWith("/") && !localFile.path.startsWith("//")
+                    onClicked: { backend.openLocalDocument(localFile.path); localFile.close() }
+                }
             }
         }
     }

@@ -301,6 +301,13 @@ planner and review functions. Comparisons match by section, document
 and block, plus occurrence date where appropriate. Summary mode removes
 rows before comparison, serialization, template processing and storage.
 
+An optional positive =briefing= ID is accepted only for a private,
+single-project report. At the selected basis, the project must have a
+direct document link to the note. Only its title, ID, revision and text
+lines enter the briefing, not attachments or properties. Headings are
+labels, other lines literal text. The comparison and work filters apply
+to section rows, not the explicitly selected note.
+
 The review token covers the normalized definition, projection, individual
 bases and layout and letterhead fingerprints. It detects changes, not
 authority. Export recomputes the projection. Retention verifies it again
@@ -580,6 +587,14 @@ destination. The terminal clips source ranges before adding OSC 8.
 The web client escapes link text and suppresses the referrer. Native
 styled text uses run indices, never raw user markup. The preview uses
 the same block classifier without creating a revision.
+
+Only the desktop adapter projects Org file links into labelled runs.
+The destination remains separate from the label and the original Org
+spelling. Reading a note does not access the filesystem. The file prompt
+shows the path before an explicit open action, separate from web URLs.
+Table rows retain their block IDs, including separator rows. The adapter
+computes column weights over the entire table, so scrolling individual
+rows into view does not change their alignment.
 
 The source buffer owns the draft. The desktop adapter uses Organon
 inside emphasis spans to identify nested styles. The rich surface keeps

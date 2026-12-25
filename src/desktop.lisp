@@ -19,19 +19,25 @@
 
 (defun run-data (run text notes)
   (let* ((raw (subseq text (run-start run) (run-end run)))
-         (link (and notes (eq :plain (run-kind run)) (uiop:string-prefix-p "[[" raw)
+         (link (and (eq :plain (run-kind run)) (uiop:string-prefix-p "[[" raw)
                     (first (organon:parse-inline raw))))
          (url (and (organon:inline-link-p link) (organon:inline-link-url link)))
          (target (and url (wiki-target url notes))))
-    (if target
+    (cond
+      (target
         (object "kind" "wiki" "target" (id target) "url" (title target)
                 "anchor" (let ((hash (and (uiop:string-prefix-p "hypo:" url) (position #\# url))))
                            (if hash (parse-integer url :start (1+ hash)) 0))
                 "destination" url "spelling" raw
                 "text" (if (equal url (organon:inline-link-description link))
-                           (title target) (organon:inline-link-description link)))
-        (object "kind" (string-downcase (run-kind run)) "text" (run-text run)
-                "spelling" raw "url" (or (run-url run) "")))))
+                           (title target) (organon:inline-link-description link))))
+      ((and url (uiop:string-prefix-p "file:" url) (> (length url) 5))
+       (let ((path (subseq url (if (uiop:string-prefix-p "file:///" url) 7 5)))
+             (label (organon:inline-link-description link)))
+         (object "kind" "file" "destination" url "url" path "spelling" raw
+                 "text" (if (or (equal url label) (equal label "")) path label))))
+      (t (object "kind" (string-downcase (run-kind run)) "text" (run-text run)
+                 "spelling" raw "url" (or (run-url run) ""))))))
 
 (defun styled-runs (block runs text notes &optional (marks ""))
   ;; Organon returns the contents of an emphasis span as text. Reuse its
@@ -58,7 +64,7 @@
   (let* ((text (block-content block)) (runs (inline-runs block text))
          (data (object "id" (id block) "kind" "plain" "text" text
                        "prefix" (subseq (source block) 0 (- (length (source block)) (length text))))))
-    (when (or (and notes (not (typep block 'hypomnema::literal-block)) (search "[[" text))
+    (when (or (and (not (typep block 'hypomnema::literal-block)) (search "[[" text))
               (some (lambda (run) (not (eq (run-kind run) :plain))) runs))
       (setf (gethash "runs" data) (coerce (styled-runs block runs text notes) 'vector)))
     (typecase block
@@ -67,6 +73,42 @@
       (check-item (setf (gethash "kind" data) "check"
                         (gethash "checked" data) (if (checked-p block) 1 0))))
     data))
+
+(defun table-line (row)
+  (when (and (equal (gethash "kind" row) "plain") (not (gethash "literal" row)))
+    (let ((text (string-trim '(#\Space #\Tab #\Return) (gethash "text" row))))
+      (when (and (> (length text) 1) (char= #\| (char text 0))) text))))
+
+(defun present-table (rows start end notes)
+  ;; Keep one block per line, including rules, so passage links and editing
+  ;; retain the same IDs. Share column proportions across virtualised rows.
+  (let ((columns 0) (header-end nil))
+    (loop for i from start below end for row = (aref rows i)
+          for text = (table-line row)
+          do (cond
+               ((cl-ppcre:scan "^\\|-[-+|]*$" text)
+                (unless header-end (setf header-end i))
+                (remhash "runs" row)
+                (setf (gethash "tableRule" row) 1))
+               (t
+                (let* ((stop (if (char= #\| (char text (1- (length text))))
+                                 (1- (length text)) (length text)))
+                       (parts (uiop:split-string (subseq text 1 stop) :separator '(#\|))))
+                  (setf columns (max columns (length parts))
+                        (gethash "cells" row)
+                        (map 'vector
+                             (lambda (part)
+                               (let ((cell (string-trim '(#\Space #\Tab) part)))
+                                 (coerce (styled-runs nil (inline-runs nil cell) cell notes) 'vector)))
+                             parts))))))
+    (let ((weights (make-array columns :initial-element 12)))
+      (loop for i from start below end for row = (aref rows i)
+            when (gethash "cells" row) do
+              (when (and header-end (< i header-end)) (setf (gethash "tableHeader" row) 1))
+              (loop for cell across (gethash "cells" row) for j from 0
+                    for size = (loop for run across cell sum (length (gethash "text" run)))
+                    do (setf (aref weights j) (max (aref weights j) (min 32 size))))
+              (setf (gethash "columns" row) weights)))))
 
 (defun presentation-blocks (blocks notes)
   ;; Keep every source line and ID for editing. Only decorate a literal
@@ -91,12 +133,25 @@
                     (setf (gethash "language" row) language))))
                ((and (equal (gethash "kind" row) "plain") (cl-ppcre:scan "^-{5,}$" line))
                 (setf (gethash "rule" row) 1))))
+    (loop with end = 0
+          for start = (position-if #'table-line rows :start end) while start
+          do (setf end (or (position-if-not #'table-line rows :start start) (length rows)))
+             (present-table rows start end notes))
     rows))
+
+(defun preview-line (block)
+  (let ((text (block-content block)))
+    (if (and (search "[[file:" text) (not (typep block 'hypomnema::literal-block)))
+        (with-output-to-string (out)
+          (dolist (run (inline-runs block))
+            (let ((data (run-data run text nil)))
+              (write-string (gethash "text" data) out))))
+        text)))
 
 (defun summary (note)
   (multiple-value-bind (done total) (progress note)
     (let* ((line (find-if (lambda (block) (plusp (length (source block)))) (blocks note)))
-           (preview (if line (block-content line) "")))
+           (preview (if line (preview-line line) "")))
       (object "id" (id note) "revision" (revision note) "title" (title note)
               "topic" (if (topic-p note) 1 0)
               "preview" (subseq preview 0 (min 160 (length preview)))

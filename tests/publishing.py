@@ -50,6 +50,22 @@ def exercise(root):
     scoped = dict(spec, scope=int(project[1:]))
     text = cli("report-org", "-", spec=scoped)
     assert "Collect readings" in text and "Private work" not in text and "Harbour" not in text
+    note = cli("note", "Technical brief", "* Findings\nTest result\n#+include: other.org").split()[0]
+    brief = dict(scoped, briefing=int(note[1:]), layout="brief")
+    cli("report-preview", "-", spec=brief, fail=True)
+    cli("record-link", project, "document", note)
+    assert "Test result" not in cli("report-org", "-", spec=scoped)
+    text = cli("report-org", "-", spec=brief)
+    assert "** Findings\n: Test result\n: #+include: other.org" in text and "Private work" not in text
+    cli("report-preview", "-", spec=dict(brief, scope=int(other_project[1:])), fail=True)
+    cli("report-preview", "-", spec=dict(brief, audience="summary"), fail=True)
+    cli("report-preview", "-", spec=dict(brief, scope=0), fail=True)
+    frozen = preview(brief)
+    standalone = dict(brief, sections=[], at="b" + str(frozen["sources"][0]["basis"]), layout="letterhead")
+    cli("report-preview", "-", spec=dict(standalone, compare=point), fail=True)
+    cli("record-unlink", project, "document", note)
+    cli("report-preview", "-", spec=brief, fail=True)
+    assert preview(dict(brief, at="b" + str(frozen["sources"][0]["basis"])))["sources"] == frozen["sources"]
     report = preview(dict(spec, compare=point))
     career = report["sources"][0]["sections"][0]
     assert career["count"] == 2 and career["before-count"] == 1
@@ -105,7 +121,19 @@ def exercise(root):
     if not shutil.which("typst"):
         print("SKIP: retained editions require Typst")
         return
-    (data / "letterhead.typ").write_text('#let letterhead(body) = body\n#let masthead() = [Survey Office]\n')
+    (data / "letterhead.typ").write_text(
+        '#let letterhead(body) = { set page(footer: [Office footer]); body }\n'
+        '#let masthead() = [Survey Office]\n')
+    for k in private:
+        del env[k]
+    single = preview(standalone)
+    assert not single["sources"][0]["sections"]
+    cli("report-export", "-", single["token"], "note.pdf", spec=standalone)
+    if shutil.which("pdftotext"):
+        text = subprocess.check_output(["pdftotext", "note.pdf", "-"], cwd=root, text=True)
+        assert all(s in text for s in ("Survey Office", "Office footer", "TECHNICAL BRIEF", "Test result")), text
+        assert not any(s in text for s in ("Collect readings", "Personal", "Open review", "Scope "))
+    env.update(private)
     layout = dict(spec, layout="letterhead", title='Winter "proof" #not-code', compare=day(-1))
     previewed = preview(layout, "Personal")
     token = previewed["token"]

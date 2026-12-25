@@ -41,6 +41,7 @@ Basic.Popup {
     readonly property var selected: editions.find(e => e.edition === edition)
     readonly property var definition: ({
         title: titleField.text.trim(), sections: sections, scope: scopeId,
+        briefing: scopeId && audience.currentIndex === 0 && briefing.text ? Number(briefing.text) : 0,
         period: ["all","week","month","range"][period.currentIndex],
         audience: audience.currentIndex === 1 ? "summary" : "private",
         layout: ["review","brief","letterhead"][layout.currentIndex],
@@ -52,7 +53,8 @@ Basic.Popup {
     property int scopeId: 0
     readonly property var parameters: ({definition: definition, include: extra})
     readonly property bool ready: !!library && !adapter.busy
-    readonly property bool valid: ready && !!definition.title && !!sections.length && (!scopeId ||
+    readonly property bool valid: ready && !!definition.title &&
+        (!!sections.length || (definition.briefing > 0 && !definition.compare)) && (!scopeId ||
         (!extra.length && scopes.some(s => s.id === scopeId) && sections.every(k => ["projects","agenda","requests","career"].includes(k))))
     readonly property var rows: {
         const list = []
@@ -60,6 +62,12 @@ Basic.Popup {
             list.push({kind: "book", title: source.name + "   /   " + source.day + "   b" + source.basis,
                 sub: (source.window === "Open review" ? qsTr("Open review") : source.window)
                     + (source.before ? "   /   " + qsTr("Compared with %1").arg(source.before) : "")})
+            if (source.briefing) {
+                const note = source.briefing
+                list.push({kind: "area", title: note.title, sub: "#" + note.id + " b" + note.revision})
+                for (const line of note.lines)
+                    if (line.text) list.push({kind: line.heading ? "area" : "item", title: line.text, sub: ""})
+            }
             for (const s of source.sections) {
                 const delta = s["before-count"] === undefined ? "" : "   /   " + qsTr("Previously: %1").arg(s["before-count"])
                 list.push({kind: "area", title: labels[s.key],
@@ -87,6 +95,7 @@ Basic.Popup {
         titleField.text = index < Object.keys(labels).length ? presets[index].label : spec.title
         sections = spec.sections
         scopeId = spec.scope
+        briefing.text = spec.briefing ? String(spec.briefing) : ""
         period.currentIndex = ["all","week","month","range"].indexOf(spec.period)
         audience.currentIndex = spec.audience === "summary" ? 1 : 0
         layout.currentIndex = ["review","brief","letterhead"].indexOf(spec.layout)
@@ -259,7 +268,19 @@ Basic.Popup {
                     Label { text: qsTr("Scope and dates"); font.bold: true; color: studio.host.mint }
                     Choice { model: studio.scopes; textRole: "title"; Accessible.name: qsTr("Project")
                         currentIndex: studio.scopes.findIndex(s => s.id === studio.scopeId)
-                        onActivated: index => studio.scopeId = studio.scopes[index].id }
+                        onActivated: index => { studio.scopeId = studio.scopes[index].id; briefing.clear() } }
+                    Field {
+                        id: briefing
+                        objectName: "studioBriefing"
+                        visible: studio.scopeId > 0 && audience.currentIndex === 0
+                        placeholderText: qsTr("Include project note body (optional ID)")
+                        validator: RegularExpressionValidator { regularExpression: /[1-9][0-9]{0,14}/ }
+                    }
+                    Label {
+                        visible: studio.definition.briefing > 0
+                        text: qsTr("For the note alone, deselect all sections and clear Compare with.")
+                        color: studio.host.muted; font.pixelSize: 12
+                    }
                     Label { visible: studio.scopeId > 0 && !studio.valid; color: studio.host.gold
                         text: qsTr("Use one notebook and only projects, requests, agenda or pipeline for a project scope.") }
                     Choice { id: period; Accessible.name: qsTr("Date range")

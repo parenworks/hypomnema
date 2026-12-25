@@ -99,6 +99,7 @@ public:
     Q_INVOKABLE QString raw(QQuickTextDocument *document) const;
     Q_INVOKABLE bool webAddress(const QString &address) const;
     Q_INVOKABLE void openLink(const QString &address);
+    Q_INVOKABLE void openLocalDocument(const QString &path);
     Q_INVOKABLE void copyReference(const QString &reference);
     Q_INVOKABLE void replaceSelection(QQuickTextDocument *document, int start, int end, const QString &text);
     Q_INVOKABLE bool project(QQuickTextDocument *document, const QVariantList &blocks,

@@ -53,6 +53,14 @@
         (format out "~%* ~A / ~A b~D~%~A~%~@[Compared with ~A~%~]"
                 (org-cell (gethash "name" source)) (gethash "day" source) (gethash "basis" source)
                 (gethash "window" source) (gethash "before" source))
+        (let ((note (gethash "briefing" source)))
+          (when note
+            (format out "~%Briefing: #~D b~D / ~A~%" (gethash "id" note) (gethash "revision" note)
+                    (org-cell (gethash "title" note)))
+            (loop for line across (gethash "lines" note) for text = (gethash "text" line)
+                  do (cond ((plusp (gethash "heading" line)) (format out "~%** ~A~%" (org-cell text)))
+                           ((plusp (length text)) (format out ": ~A~%" text))
+                           (t (terpri out))))))
         (loop for section across (gethash "sections" source)
               for previous = (gethash "before-count" section) do
           (format out "~%** ~A~%" (gethash "label" section))

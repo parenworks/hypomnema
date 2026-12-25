@@ -68,6 +68,19 @@ void Backend::openLink(const QString &address) {
     }
 }
 
+void Backend::openLocalDocument(const QString &path) {
+    // Notes have no filesystem base. Never resolve a relative link against
+    // the launch directory or send an arbitrary URI to the desktop.
+    const QFileInfo file(path);
+    if (!path.startsWith('/') || path.startsWith("//") || path.contains(QChar::Null)
+        || !file.isFile() || !file.isReadable() || file.isExecutable() || file.isSymLink()
+        || file.suffix().compare("desktop", Qt::CaseInsensitive) == 0
+        || !QDesktopServices::openUrl(QUrl::fromLocalFile(path))) {
+        m_error = tr("Could not open this local file.");
+        emit changed();
+    }
+}
+
 void Backend::replaceSelection(QQuickTextDocument *document, int start, int end, const QString &text) {
     if (!document || !m_editing || busy())
         return;

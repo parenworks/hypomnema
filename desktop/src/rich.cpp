@@ -259,12 +259,13 @@ bool Backend::project(QQuickTextDocument *document, const QVariantList &blocks,
             const auto marker = kind == "code" ? raw.left(1) : QString();
             auto format = style(run.value("marks").toString(), marker, depth);
             if (quote && !edge) format.setFontItalic(true);
-            else if (paragraph.boolProperty(Literal)) format.setFontFamilies({"IBM Plex Mono"});
+            else if (paragraph.boolProperty(Literal) || block.contains("cells") || block.contains("tableRule"))
+                format.setFontFamilies({"IBM Plex Mono"});
             if (edge || block.contains("rule")) {
                 format.setForeground(accent);
                 format.setProperty(QTextFormat::FontSizeAdjustment, -1);
             }
-            if (kind == "link" || kind == "wiki") {
+            if (kind == "link" || kind == "wiki" || kind == "file") {
                 const auto destination = run.value("destination", run.value("url")).toString();
                 format = linkStyle(destination, accent, depth, ++m_linkSerial);
                 format.setProperty(Original, text);
