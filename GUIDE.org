@@ -425,6 +425,7 @@ use in the terminal. Do not put key material in the desktop entry.
 | Ctrl-Alt-E           | Independent records and views                 |
 | Ctrl-Alt-B           | Projects and programmes                       |
 | Ctrl-Alt-Y           | Portfolio and team capacity                   |
+| Ctrl-Alt-J           | Portfolio review and contract simulation      |
 | F5                   | Hide or restore panes                         |
 | F6                   | Switch light and dark for this window         |
 | F7                   | Toggle typewriter scrolling while editing     |
@@ -1505,6 +1506,87 @@ In the terminal palette select *Project work*, a scope and *Capacity*.
 In the local browser choose *Projects*, the scope and *Capacity*.
 These views start with four weeks from today. Only scheduled work
 items reserve time, not calendar events or unaccepted quotations.
+
+** Would another contract fit?
+
+Press Ctrl-Alt-J or choose *Review* in Projects (Alt-7). Choose a
+portfolio, programme, project or all work. *Current plan* shows existing
+commitments. Choose a person in that menu to test an offer. Set a start
+date and a window of 1 to 366 calendar days. Enter weekday digits
+(Monday is 1), minutes per booked day and the rate with its currency.
+Press *Preview*. Nothing is written to the notebook.
+
+[[file:desktop/share/portfolio.png]]
+
+For example, substitute your scope and person IDs for 1 and 3:
+
+#+begin_src sh
+hypo portfolio 1 2026-12-28 28
+hypo portfolio 1 2026-12-28 28 3 1234 420 '600 GBP'
+hypo portfolio-json 1 2026-12-28 28 3 135 420 '750 GBP'
+#+end_src
+
+The second example asks for four seven-hour days per week for four
+weeks, or 9,600 GBP gross. The third asks for Monday, Wednesday and
+Friday at a higher rate, or 9,000 GBP gross. These are hypothetical
+fees for all requested days, including clashes. They are not invoices,
+cash receipts, profit or an indication that the work can be delivered.
+The offer does not create an engagement or reserve a person.
+
+*Conflicts* includes assignments outside the selected portfolio. Compare
+the extra overload with the existing overload. Leave and nonworking
+days have zero availability. A requested day during leave is a clash,
+not an automatic reduction in the offer. Unassigned work still needs a
+person and may invalidate an apparently clear schedule. Team totals
+are not a substitute for the proposed person's availability.
+
+*** Review alternatives
+
+The planner looks at ready, unstarted work wholly inside the window,
+starting today or later. It proposes the first later slot that fits
+all assignees, the task calendar and any task and project deadlines.
+It cannot delay another task, even in another portfolio. For a single
+assignee it can also offer the first available alternative member common
+to every linked project. It does not check skill, location or permission
+to undertake client work. Check those before approval.
+
+Each suggestion stands alone. Two options may use the same spare time.
+Select *Review* on one suggestion, check the person and date, then choose
+*Approve move* or *Cancel*. Approval changes one real task. It never
+accepts the contract. Reopen the offer after approval to see the effect
+on the remaining clashes. If the notebook changed, preview again.
+
+In the CLI pass the displayed basis, task ID and exact target followed
+by the original preview inputs. A target is a date or =person:ID=.
+For example, only if that review recommends assigning task 22 to
+person 6 and you want to commit the change:
+
+#+begin_src sh
+hypo level-apply b37 22 person:6 1 2026-12-28 28 3 1234 420 '600 GBP'
+#+end_src
+
+*** Read the priority scores
+
+*Priorities* ranks the selected projects as of today, independent of
+the scenario window. Use *Edit* to set project ratings from 0 to 5.
+A missing rating contributes zero and displays as a question mark.
+The score is a decision aid, not a replacement for the project's
+manual =priority= field. Mark a project =active=false= to leave it out
+of the ranking. Its unfinished assignments still consume capacity.
+
+| Factor | Points | Meaning |
+| Commercial | 0 to 30 | =commercial= times 6, the value of delivering this work. |
+| Strategic | 0 to 25 | =strategic= times 5, its importance to longer term plans. |
+| Risk | 0 to 15 | =risk= times 3, the consequence of deferring it. |
+| Urgency | 0 to 20 | Earliest project or unfinished task due date, scored 0 to 5 times 4. |
+| Effort | 0 to 10 | Ten less one per full 480 minutes of unfinished work, floored at zero. |
+
+Urgency is 5 for today or overdue, 4 within a week, 3 within two weeks,
+2 within 30 days, 1 for later and 0 without a deadline. No effort bonus
+is given for an empty plan or unknown effort. Assigned tasks without
+estimates use the planner's usual 480 minutes per assignee per workday.
+Each project includes its own shared tasks. Do not add project scores
+or their effort subtotals to estimate team load.
 
 ** Connect work to development and consultancy
 

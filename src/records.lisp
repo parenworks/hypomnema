@@ -52,6 +52,8 @@
              (unless dates (error "List dates separated by spaces or commas."))
              (mapc #'day-time dates)))
           ((equal name "start") (day-time text))
+          ((and (equal kind "project") (member name '("commercial" "strategic" "risk") :test #'equal))
+           (unless (<= 0 (parse-integer text) 5) (error "Rate ~A from 0 to 5." name)))
           ((and (equal kind "work-item") (equal name "duration"))
            (unless (<= 1 (parse-integer text) 3660) (error "Use 1 to 3660 working days.")))
           ((and (equal kind "work-item") (equal name "percent"))

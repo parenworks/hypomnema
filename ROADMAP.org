@@ -150,10 +150,13 @@ overlap. An initial capability is not completion of the whole phase.
 17. Portfolio. Working: named portfolios spanning projects and
     programmes, individual working weeks and leave, four-week team
     capacity, outside bookings and historical capacity reports.
-    Next: compare prospective work against existing commitments,
-    prioritise projects and preview resource levelling before applying it.
+    Preview contract patterns and gross fees, rank projects and
+    approve individual date or assignee changes after review.
+    Further work: calendar reservations, skills and joint levelling
+    across several tasks.
 18. Business planning. Working: monthly contract cash scenarios.
-    Next: multiple income streams, utilisation and employment comparisons.
+    Next: compare employment and consultancy with multiple income
+    streams, billable utilisation, overheads and payment delays.
 19. Research and publication management.
 20. Advanced reporting and document generation.
 21. Inspection scheduling and engineering specialisation are deferred.
@@ -163,7 +166,7 @@ overlap. An initial capability is not completion of the whole phase.
 
 The catalogue supplies working starter registers. Domain-specific
 revision migrations beyond additive changes, new authenticated roles,
-resource levelling, specialist document layouts, formal certification
+joint resource levelling, specialist document layouts, formal certification
 and accounting controls are future work.
 
 ** Inspection management

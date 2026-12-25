@@ -83,6 +83,20 @@ Sum spare minutes and excess minutes separately per person and date so
 an idle day cannot conceal a conflict. A historical query reads team
 membership, calendars and assignments from the same snapshot.
 
+Portfolio review overlays a proposed weekday pattern on this network
+in memory. A person and date balance includes the proposal and every
+assignment, except the task being tested for a move. This exclusion
+avoids double charging partially overlapping dates. A later start must
+fit before every successor and respect task and project deadlines.
+Replacement assignees must be members of all linked projects. Options
+are alternatives, not a jointly feasible schedule.
+
+Approval checks the notebook basis and recomputes the options under
+the writer lock. Only a currently offered task and target can change.
+Replacing an assignee retires the old link and adds the new one in a
+single revision. Ranking reads project ratings and the open network,
+never writes priorities and never treats a budget as revenue.
+
 The read API resolves both report endpoints from one Kairos snapshot.
 The desktop requests a projection on demand, not on every keystroke.
 Saving a baseline creates one private document containing the summary,

@@ -84,6 +84,13 @@ it can count towards either. Shared time or expense lines are likewise
 excluded from the line comparison. This is not a ledger or a tax
 calculation.
 
+Before accepting an offer, open *Portfolio review* with Ctrl-Alt-J.
+This planner works without installing a module. Select a team member
+and test a proposed working pattern and daily rate. The simulation
+does not change proposals, engagements or scheduled work. Approving
+an alternative changes one existing work item. Gross fees are not
+cash receipts. For payment timing use the Finance cash scenarios.
+
 Amounts use exact decimals and a three-letter upper case code. The
 default is two decimal places. JOD, BHD, KWD, OMR, TND, IQD and LYD
 allow three. JPY, KRW, VND, ISK, CLP, XAF and XOF allow none. This is

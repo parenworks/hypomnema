@@ -220,6 +220,7 @@ ApplicationWindow {
         {title: qsTr("Records"), invoke: () => recordBook.open()},
         {title: qsTr("Projects"), invoke: () => projects.open()},
         {title: qsTr("Capacity"), invoke: () => projects.openCapacity()},
+        {title: qsTr("Portfolio review"), invoke: () => projects.openCapacity(6)},
         {title: qsTr("Requests"), invoke: () => inbox.open()},
         {title: qsTr("Reports"), invoke: () => reports.open()},
         {title: qsTr("Guest access"), invoke: () => guests.open()},
@@ -394,6 +395,7 @@ ApplicationWindow {
             else if (document.report) reports.result = document.report
             else if (document.forecast) projects.receiveForecast(document.forecast)
             else if (document.capacity) projects.receiveCapacity(document.capacity)
+            else if (document.portfolio) projects.receivePortfolio(document.portfolio)
             else if (document.projects) { if (development.visible) development.projects = document.projects }
             else if (document.graph) { graph.connections = document; graph.open() }
             else if (!backend.splitEditing) win.side = document
@@ -526,6 +528,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+Alt+E"; enabled: win.navigating; onActivated: recordBook.open() }
     Shortcut { sequence: "Ctrl+Alt+B"; enabled: win.navigating; onActivated: projects.open() }
     Shortcut { sequence: "Ctrl+Alt+Y"; enabled: win.navigating; onActivated: projects.openCapacity() }
+    Shortcut { sequence: "Ctrl+Alt+J"; enabled: win.navigating; onActivated: projects.openCapacity(6) }
     Shortcut { sequence: "Ctrl+Alt+R"; enabled: win.navigating; onActivated: inbox.open() }
     Shortcut { sequence: "Ctrl+Alt+L"; enabled: win.navigating; onActivated: reports.open() }
     Shortcut { sequence: "Ctrl+Alt+G"; enabled: win.navigating; onActivated: guests.open() }
@@ -1909,6 +1912,7 @@ ApplicationWindow {
                     ["Ctrl+Alt+E", qsTr("Records")], ["Ctrl+Alt+D", qsTr("Development links")],
                     ["Ctrl+Alt+B", qsTr("Projects")],
                     ["Ctrl+Alt+Y", qsTr("Capacity")],
+                    ["Ctrl+Alt+J", qsTr("Portfolio review")],
                     ["Ctrl+Alt+R", qsTr("Requests")],
                     ["Ctrl+Alt+L", qsTr("Reports")],
                     ["Ctrl+Alt+G", qsTr("Guest access")],

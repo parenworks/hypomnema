@@ -12,8 +12,8 @@ Basic.Popup {
     required property var editor
     property int mode: 1
     property int scopeId: 0
-    function openCapacity(): void {
-        mode = 5
+    function openCapacity(view = 5) {
+        mode = view
         if (!name.text && !date.text && scope?.kind !== "portfolio")
             scopeId = scopes.find(r => r.kind === "portfolio")?.id || 0
         open()
@@ -24,6 +24,9 @@ Basic.Popup {
     function receiveCapacity(data) {
         if (data.scopeId === scopeId) capacity.result = data
         else Qt.callLater(capacity.load)
+    }
+    function receivePortfolio(data) {
+        if (data.scopeId === scopeId && mode === 6) review.receive(data)
     }
     readonly property var scopes: (adapter.state.records || []).filter(r => ["project", "programme", "portfolio"].includes(r.kind))
                                      .sort((a, b) => a.id - b.id)
@@ -43,7 +46,7 @@ Basic.Popup {
     Basic.Overlay.modal: Rectangle { color: "#aa020812" }
     background: Rectangle { color: plan.host.paper; radius: plan.host.rounding; border.color: plan.host.edge }
     onOpened: {
-        if (mode !== 5 && !scope && !name.text && !date.text)
+        if (mode < 5 && !scope && !name.text && !date.text)
             scopeId = scopes.find(r => r.kind === "project")?.id || 0
         scopeChoice.forceActiveFocus()
     }
@@ -67,6 +70,7 @@ Basic.Popup {
     Shortcut { sequence: "Alt+4"; enabled: plan.visible && !plan.editor.visible; onActivated: plan.mode = 3 }
     Shortcut { sequence: "Alt+5"; enabled: plan.visible && !plan.editor.visible; onActivated: plan.mode = 4 }
     Shortcut { sequence: "Alt+6"; enabled: plan.visible && !plan.editor.visible; onActivated: plan.mode = 5 }
+    Shortcut { sequence: "Alt+7"; enabled: plan.visible && !plan.editor.visible; onActivated: plan.mode = 6 }
     component Label: Text {
         Layout.fillWidth: true; color: plan.host.ink; textFormat: Text.PlainText
         font.family: plan.host.font.family; font.pixelSize: 14; elide: Text.ElideRight
@@ -166,14 +170,16 @@ Basic.Popup {
                 onClicked: plan.mode = 4 }
             Button { text: qsTr("Capacity"); objectName: "workCapacity"; fill: plan.mode === 5 ? plan.host.chosen : "transparent"
                 onClicked: plan.mode = 5 }
+            Button { text: qsTr("Review"); objectName: "workReview"; fill: plan.mode === 6 ? plan.host.chosen : "transparent"
+                onClicked: plan.mode = 6 }
             Rectangle {
-                visible: plan.width > 900
+                visible: plan.width > 1020
                 Layout.preferredWidth: Math.min(plan.width * 0.18, 175); implicitHeight: 6
                 radius: 3; color: plan.host.edge
                 Rectangle { height: parent.height; radius: 3; color: plan.host.mint
                     width: plan.items.length ? parent.width * plan.completed / plan.items.length : 0 }
             }
-            Label { Layout.fillWidth: false; text: plan.completed + " / " + plan.items.length + "   " + qsTr("Done") }
+            Label { visible: plan.width > 820; Layout.fillWidth: false; text: plan.completed + " / " + plan.items.length + "   " + qsTr("Done") }
         }
         RowLayout {
             visible: plan.mode < 3 && plan.scope?.kind === "project"
@@ -203,6 +209,12 @@ Basic.Popup {
         Capacity {
             id: capacity
             visible: plan.mode === 5
+            Layout.fillWidth: true; Layout.fillHeight: true
+            host: plan.host; adapter: plan.adapter; editor: plan.editor; scope: plan.scopeId
+        }
+        Portfolio {
+            id: review
+            visible: plan.mode === 6
             Layout.fillWidth: true; Layout.fillHeight: true
             host: plan.host; adapter: plan.adapter; editor: plan.editor; scope: plan.scopeId
         }

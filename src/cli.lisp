@@ -85,6 +85,8 @@
   hypo forecast|forecast-json [all|SCOPE [AT [BASELINE]]]   Plan dates, capacity and costs
   hypo forecast-save all|SCOPE NAME    Capture a private baseline note
   hypo capacity|capacity-json [all|SCOPE [START [DAYS [AT]]]]   Check the team and outside work
+  hypo portfolio|portfolio-json [all|SCOPE [START DAYS [PERSON WEEKDAYS MINUTES 'RATE CCY']]]
+  hypo level-apply BASIS TASK TARGET all|SCOPE START DAYS [PERSON WEEKDAYS MINUTES 'RATE CCY']
   hypo work [list|board|schedule] [PROJECT_PROGRAMME_OR_PORTFOLIO_ID]
   hypo commands                  List explicitly loaded Lisp commands
   hypo views | view NAME         List or open a trusted sidebar view
@@ -494,6 +496,22 @@ HYPO_KEY_FILE opens an encrypted book. HYPO_BACKUP_KEY_FILE selects an archive k
         (format t "~A exit ~D~%" (fifth args) code)
         (unless (zerop code) (finish-output) (uiop:quit code))))))
 
+(defun portfolio-command (book op params)
+  (let* ((apply-p (equal op "level-apply"))
+         (inputs (if apply-p (nthcdr 3 params) params)))
+    (unless (member (length inputs) (if apply-p '(3 7) '(0 1 3 7)))
+      (error "Use a scope, start and day count, then optionally person, weekdays, minutes and rate."))
+    (destructuring-bind (&optional (scope "all") start days person week minutes rate) inputs
+      (let ((options (hypomnema::portfolio-options (unless (equal scope "all") (number-arg scope))
+                        start (if days (number-arg days) 28) (and person (number-arg person))
+                        week (and minutes (number-arg minutes)) rate)))
+        (if apply-p
+            (display-record (hypomnema::approve-move book options (number-arg (first params))
+                                                     (number-arg (second params)) (third params)) t)
+            (let ((report (hypomnema::read-portfolio book options)))
+              (if (equal op "portfolio-json") (write-line (json report))
+                  (dolist (line (hypomnema::portfolio-lines report)) (write-line (safe-text line))))))))))
+
 (defun main (args)
   (let ((op (first args)) (a (second args)) (b (third args)) (c (fourth args)))
     (when (member op '("help" "--help" "-h") :test #'equal)
@@ -586,6 +604,8 @@ HYPO_KEY_FILE opens an encrypted book. HYPO_BACKUP_KEY_FILE selects an archive k
                      (gethash "revision" r) (gethash "through" r))))
           ((cmd "portal-revoke" 1) (portal-revoke book (number-arg a)) (write-line "Access revoked."))
           ((cmd "portal-withdraw" 1) (portal-withdraw book (number-arg a)) (write-line "Release withdrawn."))
+          ((member op '("portfolio" "portfolio-json" "level-apply") :test #'equal)
+           (portfolio-command book op (rest args)))
           ((or (cmd "capacity" 0 4) (cmd "capacity-json" 0 4))
            (let ((data (read-capacity book :scope (and a (not (equal a "all")) (number-arg a))
                                            :from b :days (if c (number-arg c) 28) :at (fifth args))))

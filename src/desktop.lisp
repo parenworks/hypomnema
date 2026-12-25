@@ -783,6 +783,13 @@
                         (return-from dispatch
                           (object "panel" (object "runs" (hypomnema::development-runs book key basis)
                                                   "repository" key "basis" basis)))))
+                     ((equal op "portfolio")
+                      (return-from dispatch
+                        (object "panel" (object "portfolio" (hypomnema::read-portfolio book request)))))
+                     ((equal op "level-apply")
+                      (setf updated (hypomnema::approve-move book request (gethash "basis" request)
+                                                            (gethash "record" request) (gethash "target" request)))
+                      (multiple-value-setq (notes rows events) (library-snapshot book)))
                      ((equal op "capacity")
                       (let ((scope (gethash "scope" request)) (start (gethash "start" request "")))
                         (return-from dispatch

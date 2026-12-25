@@ -6,6 +6,7 @@ test:
 	python3 tests/applications.py
 	python3 tests/development.py
 	python3 tests/planning.py
+	python3 tests/portfolio.py
 	python3 tests/billing.py
 	python3 tests/migration.py
 

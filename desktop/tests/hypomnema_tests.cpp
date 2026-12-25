@@ -1213,7 +1213,7 @@ private slots:
         const auto group = run({"record-new", "portfolio", "Advisory"});
         const auto job = run({"record-new", "project", "Marine survey"});
         const auto person = run({"record-new", "person", "Ellis", "capacity=120", "weekdays=1234567"});
-        const auto task = run({"record-new", "work-item", "Review plans", "effort=180", "weekdays=1234567"});
+        const auto task = run({"record-new", "work-item", "Review plans", "effort=120", "weekdays=1234567"});
         QVERIFY(!group.isEmpty() && !job.isEmpty() && !person.isEmpty() && !task.isEmpty());
         QCOMPARE(run({"record-link", group, "project", job}), group);
         QCOMPARE(run({"record-link", task, "project", job}), task);
@@ -1241,6 +1241,34 @@ private slots:
             press("capacityNext");
             QTRY_VERIFY(range != find("capacityRange")->property("text").toString());
             QTRY_VERIFY(!find(booking) || !find(booking)->isVisible());
+            press("workReview");
+            QTRY_VERIFY(find("reviewAction:0") && find("reviewAction:0")->isVisible());
+            auto *selector = find("offerPerson");
+            QVERIFY(selector);
+            QVERIFY(QMetaObject::invokeMethod(selector, "activated", Q_ARG(int, 1)));
+            QTRY_VERIFY(find("offerRate")->isVisible());
+            find("offerWeek")->setProperty("text", "1234567");
+            press("offerPreview");
+            QTRY_VERIFY(find("offerSummary")->property("text").toString().contains("16800"));
+            press("reviewTab:1");
+            QTRY_VERIFY(find("reviewTab:1")->property("text").toString().endsWith("28"));
+            find("offerWeek")->setProperty("text", QString::number(QDate::currentDate().dayOfWeek()));
+            press("offerPreview");
+            press("reviewTab:2");
+            press("reviewAction:0");
+            QTRY_COMPARE(find("reviewAction:0")->property("text").toString(), QString("Approve move"));
+            press("reviewAction:0");
+            QTRY_VERIFY(!backend.busy() && backend.state()["updatedRecord"].toInt() == task.mid(1).toInt());
+            const auto next = QDate::currentDate().addDays(1).toString(Qt::ISODate);
+            QTRY_VERIFY([&]() {
+                for (const auto &entry : backend.state()["records"].toList()) {
+                    if (entry.toMap()["id"].toInt() != task.mid(1).toInt()) continue;
+                    for (const auto &field : entry.toMap()["fields"].toList())
+                        if (field.toList().value(0) == "start" && field.toList().value(2) == next) return true;
+                }
+                return false;
+            }());
+            press("workCapacity");
             press("newPortfolio");
             QTRY_VERIFY(find("recordName") && find("recordName")->isVisible());
             find("recordName")->setProperty("text", "Research");

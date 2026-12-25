@@ -44,6 +44,7 @@
         (make-schema 'person "Person" '((role :text) (capacity :minutes) (knows :relation person)
                                         (weekdays :text) (holidays :text)))
         (make-schema 'project "Project" '((status :text) (due :date) (priority :integer)
+                                          (commercial :integer) (strategic :integer) (risk :integer)
                                           (active :boolean) (start :date) (weekdays :text) (holidays :text)
                                           (budget :money) (objective :text) (scope :text) (exclusions :text)
                                           (assumptions :text) (acceptance :text) (method :text)

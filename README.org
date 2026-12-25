@@ -153,6 +153,13 @@ compete for the same seven-hour day.
 Use =hypo capacity all= in a shell. Time off changes availability
 without silently moving deadlines or rescheduling a client visit.
 
+Press Ctrl-Alt-J for *Portfolio review*. Choose a person and preview
+an offer to see gross fees and new clashes without booking the work.
+Inspect competing projects, try different weekdays or review a move.
+Only *Approve move* changes a task.
+
+[[file:desktop/share/portfolio.png]]
+
 * Review a request
 
 Press Ctrl-Alt-R in the notebook. Paste a message, choose a project

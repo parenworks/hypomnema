@@ -16,6 +16,7 @@
         <file>ProjectPlan.qml</file>
         <file>Forecast.qml</file>
         <file>Capacity.qml</file>
+        <file>Portfolio.qml</file>
         <file>RequestInbox.qml</file>
         <file>ReportBook.qml</file>
         <file>GuestAccess.qml</file>
