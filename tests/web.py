@@ -423,6 +423,13 @@ def check_browser(driver, link, cli):
         wait('!!q("[data-app=research]")')
         cli("module-disable", "research")
         wait('!q("[data-app=research]") && !q("#app-new")')
+        cli("module-enable", "consultancy")
+        cli("record-new", "proposal", "Jetty renewal", "fee=500 GBP", "probability=70")
+        wait('!!q("[data-param-arg=consultancy]")')
+        click('[data-param-arg=consultancy]')
+        wait('q(".specialist strong")?.textContent.includes("weighted 350.00 GBP")')
+        cli("module-disable", "consultancy")
+        wait('!q("[data-app=consultancy]")')
         cli("module-enable", "development")
         repo = cli("record-new", "repository", "Chart <b>tools</b>").split()[0]
         wait('!!q("[data-param-arg=development]")')

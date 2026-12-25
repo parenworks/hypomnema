@@ -101,6 +101,17 @@ specialist products. They share a record editor, workflow rules and
 reports. Use the [[file:GUIDE.org][user guide]] to try them, design your own or load
 the [[file:examples/fieldwork/fieldwork.lisp][Common Lisp example]].
 
+* From a quote to an engagement
+
+Press Ctrl-Alt-U for Consultancy. A rate card can serve several
+clients or just one. The proposal keeps the quoted terms when the
+card changes. Follow accepted work into Projects, draft a statement
+of work and compare invoices with payments. Client drafts are
+editable Org notes, not outgoing messages. The figures below are
+fictional.
+
+[[file:desktop/share/consultancy.png]]
+
 * See what can start
 
 Press Ctrl-Alt-B for Projects. In this survey the first observation
@@ -342,6 +353,7 @@ environment rather than variables from this shell.
 | Ctrl-Alt-W               | Save and open named workspaces            |
 | Ctrl-Alt-D               | Development links on the current note     |
 | Ctrl-Alt-K               | Development command centre                |
+| Ctrl-Alt-U               | Consultancy                               |
 | Ctrl-Alt-E               | Browse and edit records                   |
 | Ctrl-Alt-B               | Projects, programmes and work             |
 | Ctrl-Alt-R in notebook   | Review incoming requests                  |

@@ -17,6 +17,12 @@ Basic.Popup {
     property string createdKey: ""
     property bool reviewing: false
     property bool centre: false
+    property bool commercial: false
+    function openConsultancy(): void {
+        select("consultancy")
+        commercial = true
+        if (!visible) open()
+    }
     function openCentre(): void {
         select("development")
         centre = true
@@ -57,6 +63,7 @@ Basic.Popup {
     function load() { if (!adapter.busy) adapter.command("module-list", {}) }
     function select(id) {
         centre = false
+        commercial = false
         key = id
         designing = false
         reviewing = !!grid?.review?.cards.length
@@ -75,7 +82,7 @@ Basic.Popup {
         const definition = {id: createdKey, label: label.text.trim(), version: 1, requires: requires.text.trim(), entities: drafts}
         adapter.command("module-action", {module: createdKey, action: "install", expected: 0, definition: JSON.stringify(definition)})
     }
-    function design() { centre = false; designing = true; label.forceActiveFocus() }
+    function design() { centre = false; commercial = false; designing = true; label.forceActiveFocus() }
     function fieldValue(row, name) {
         return row.fields.find(f => f[0] === name)?.[2] ||
             row.links.filter(link => link.startsWith(name + ": ")).map(link => link.slice(name.length + 2)).join(", ")
@@ -90,14 +97,16 @@ Basic.Popup {
         drafts = drafts.filter((d, i) => i !== index)
     }
     onOpened: { load(); if (centre) desk.focusTable(); else filter.forceActiveFocus() }
-    onClosed: { centre = false; dataSet = ({}) }
+    onClosed: { centre = false; commercial = false; dataSet = ({}) }
+    Shortcut { sequence: "Alt+4"; enabled: panel.visible && !panel.editor.visible && !panel.designing
+        onActivated: panel.commercial ? panel.select("consultancy") : panel.openConsultancy() }
     Shortcut { sequence: "Alt+3"; enabled: panel.visible && !panel.editor.visible && !panel.designing
         onActivated: panel.centre ? panel.select("development") : panel.openCentre() }
     Shortcut { sequence: "Ctrl+N"; enabled: panel.visible && !panel.editor.visible && !panel.designing; onActivated: panel.design() }
     Shortcut { sequence: "Alt+1"; enabled: panel.visible && !panel.editor.visible && !panel.designing && panel.cards.length > 0
         onActivated: panel.select(panel.cards[0].definition.id) }
     Shortcut { sequence: "Alt+2"; enabled: panel.visible && !panel.editor.visible && !panel.designing && !!panel.grid?.review
-        onActivated: { panel.centre = false; panel.reviewing = !panel.reviewing } }
+        onActivated: { panel.centre = false; panel.commercial = false; panel.reviewing = !panel.reviewing } }
     Connections {
         target: panel.editor
         function onClosed() { if (panel.visible) panel.load() }
@@ -106,11 +115,14 @@ Basic.Popup {
         target: panel.adapter
         function onWorkspaceUpdated(op) {
             if (!panel.visible || panel.editor.visible) return
-            if (op === "module-draft") { panel.close(); return }
+            if (op === "module-draft" || op === "consult-draft") { panel.close(); return }
             if (op === "record-set") { panel.load(); return }
             if (!panel.adapter.state.applications) return
             panel.dataSet = panel.adapter.state.applications
             if (panel.centre && !panel.grid) panel.select("development")
+            if (panel.commercial && !panel.grid) panel.select("consultancy")
+            if (op === "consult-start" || op === "consult-quote")
+                practice.selectRecord(panel.adapter.state.updatedRecord)
             if (op === "module-action" && panel.designing && panel.createdKey) {
                 panel.select(panel.createdKey)
                 panel.drafts = []
@@ -151,14 +163,17 @@ Basic.Popup {
         LayoutMirroring.enabled: panel.host.rtl; LayoutMirroring.childrenInherit: true
         spacing: 12
         RowLayout {
-            Label { text: panel.centre ? qsTr("Development command centre") : qsTr("Applications")
+            Label { text: panel.centre ? qsTr("Development command centre") :
+                          panel.commercial ? qsTr("Consultancy") : qsTr("Applications")
                 font.family: panel.host.displayFace; font.pixelSize: panel.width < 900 ? 20 : 26 }
             Button { visible: !panel.centre && !panel.designing && panel.key === "development" && !!panel.grid
                 text: qsTr("Command centre"); fill: panel.host.chosen; onClicked: panel.openCentre() }
-            Button { text: panel.centre ? qsTr("Applications") : qsTr("Home")
-                onClicked: panel.select(panel.centre ? "development" : "") }
+            Button { visible: !panel.commercial && !panel.designing && panel.key === "consultancy" && !!panel.grid
+                text: qsTr("Consultancy"); fill: panel.host.chosen; onClicked: panel.openConsultancy() }
+            Button { text: panel.centre || panel.commercial ? qsTr("Applications") : qsTr("Home")
+                onClicked: panel.select(panel.centre ? "development" : panel.commercial ? "consultancy" : "") }
             Button { text: qsTr("Refresh"); onClicked: panel.load() }
-            Button { visible: !panel.centre; text: qsTr("Designer"); objectName: "appDesigner"; fill: panel.host.chosen; onClicked: panel.design() }
+            Button { visible: !panel.centre && !panel.commercial; text: qsTr("Designer"); objectName: "appDesigner"; fill: panel.host.chosen; onClicked: panel.design() }
             Button { glyph: "close"; hint: qsTr("Close panel"); onClicked: panel.close() }
         }
         Label { visible: !!text; text: panel.adapter.error; color: panel.host.gold }
@@ -171,8 +186,18 @@ Basic.Popup {
             cards: panel.centre ? (panel.grid?.review?.cards || []) : []
             onNoteRequested: function(key) { panel.close(); panel.host.openNote(key) }
         }
+        Consultancy {
+            id: practice
+            visible: panel.commercial
+            Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredHeight: 1; Layout.preferredWidth: 1
+            host: panel.host; adapter: panel.adapter; editor: panel.editor
+            review: panel.commercial ? panel.grid?.review : null
+            items: panel.commercial ? (panel.grid?.items || []) : []
+            onAdvance: (row, stage) => panel.advance(row, stage)
+            upgraded: panel.types.includes("rate-card")
+        }
         RowLayout {
-            visible: !panel.designing && !panel.centre; Layout.fillHeight: true; spacing: 16
+            visible: !panel.designing && !panel.centre && !panel.commercial; Layout.fillHeight: true; spacing: 16
             ColumnLayout {
                 Layout.preferredWidth: Math.min(260, panel.width * .27); Layout.maximumWidth: Layout.preferredWidth
                 Layout.fillHeight: true

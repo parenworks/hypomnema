@@ -120,6 +120,16 @@ catalogue tombstone. Types stay reserved, even when disabled.
 The supported migration is additive: new optional fields are absent
 on older rows, not filled by a synthetic rewrite.
 
+Consultancy captures a rate card's commercial terms on a proposal.
+The writer checks the source revision, client and validity dates
+before inserting the new record, source revision and link together.
+Starting an engagement checks the accepted proposal and existing
+links under the same lock. A later rate change never reprices either
+record. Pipeline totals use exact arithmetic per currency. Client
+drafts are a separate projection from the internal review. They
+select client fields from one snapshot and save its basis and source
+record on a new note without advancing the workflow.
+
 Record creation stores the application ID beside the type. Reads
 of raw records need no extension code. Writes resolve the current
 owner against the writer's view, bind the entity schema only for the

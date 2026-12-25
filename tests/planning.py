@@ -118,6 +118,58 @@ def exercise(root):
     link(new("engagement", "Other", "fee=400 GBP"), "time", hours)
     report = cli("module-review", "consultancy")
     assert "350.00 GBP margin" not in report and "Check allocations" in report
+    card = new("rate-card", "Site days", "client=Trust", "billing=daily", "rate=500 GBP",
+               "day-minutes=450", "terms=Thirty days")
+    def rev(key):
+        return cli("record", key).split()[1]
+
+    def quote(client, revision, fail=False):
+        return cli("consult-quote", card, revision, client, 16, "Pier oversight", fail=fail)
+
+    draft = rev(card)
+    quote("Trust", draft, fail=True)
+    cli("record-set", card, "state", "active")
+    quote("Trust", draft, fail=True)
+    quote("College", rev(card), fail=True)
+    offer = quote("Trust", rev(card)).split()[0]
+    cli("record-set", card, "rate", "640 GBP")
+    cli("record-set", card, "due", "2000-01-01")
+    quote("Trust", rev(card), fail=True)
+    cli("record-set", offer, "scope", "Check timber")
+    cli("record-set", offer, "exclusions", "No dredging")
+    cli("record-set", offer, "next", "Private minimum rate")
+    cli("record-set", offer, "probability", "60")
+    new("proposal", "Museum", "fee=125 EUR", "probability=50")
+    new("proposal", "Declined", "fee=150 GBP", "probability=70", "withdrawn=true")
+    pending = cli("module-review", "consultancy")
+    assert "Priced pipeline 10000.00 GBP / weighted 5500.00 GBP" in pending
+    assert "Priced pipeline 125.00 EUR / weighted 62.50 EUR" in pending
+    original = rev(offer)
+    doc = cli("consult-document", offer)
+    assert "8000.00 GBP" in doc and "500 GBP" in doc and "Private" not in doc and "60%" not in doc
+    cli("consult-start", offer, original, fail=True)
+    for stage in ("drafted", "sent", "accepted"):
+        cli("record-set", offer, "state", stage)
+    cli("consult-start", offer, original, fail=True)
+    cli("consult-start", offer, rev(offer), hours, fail=True)
+    job = cli("consult-start", offer, rev(offer), pier).split()[0]
+    cli("consult-start", offer, rev(offer), fail=True)
+    cli("record-set", offer, "scope", "Later edit")
+    assert cli("consult-document", offer, original) == doc
+    link(new("deliverable", "Timber report", "criteria=Signed copy"), "engagement", job)
+    statement = cli("consult-document", job)
+    assert all(s in statement for s in ("Timber report", "Signed copy", "Check timber", "No dredging",
+                                         "Thirty days", "Units: 16", "Minutes per day: 450"))
+    assert "Later edit" not in statement and "project -> #" in cli("record", job)
+    invoice = new("invoice", "Mobilisation", "reference=S-01", "amount=500 GBP")
+    cli("consult-document", invoice, fail=True)
+    link(invoice, "engagement", job)
+    saved = cli("consult-draft", invoice).split()[0]
+    assert "Invoice total: 500 GBP" in cli("show", saved)
+    assert "state (text): draft" in cli("record", invoice)
+    report = cli("module-review", "consultancy")
+    assert "Priced pipeline 2000.00 GBP / weighted 700.00 GBP" in report
+    print("PASS: rate validity, client scope, pipeline, captured terms, engagement and private drafts")
     cli("module-enable", "finance")
     scenario = new("cash-scenario", "Six months", "start=2027-01-01", "months=6", "days=16",
                    "reserves=4500 GBP", "monthly=3000 GBP", "rate=500 GBP", "lag=30")
@@ -134,6 +186,7 @@ def exercise(root):
     env.update(HYPO_KEY_FILE=env["HYPO_BACKUP_KEY_FILE"], HYPO_DB=str(root / "copy/book.log"))
     assert view(pier, basis) == plan
     assert cli("dev-resume", repo, "register", text=register) == brief
+    assert cli("consult-document", job) == statement
     assert cli("module-review", "consultancy").splitlines()[2:] == report.splitlines()[2:]
     print("PASS: private Mnemosyne and Sextant handover, client work, margin and delayed receipts")
 

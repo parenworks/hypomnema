@@ -42,13 +42,15 @@
   ("contract" "draft agreed active expired" "!party value:money signed:date due:date terms")
   ("obligation" "open fulfilled confirmed" "!contract:@contract responsible due:date")
   ("variation" "proposed approved executed" "!contract:@contract impact:money due:date"))
-(define-module "consultancy" "Consultancy" 2 "contracts time"
-  ("proposal" "discovery drafted sent accepted" "!client scope fee:money assumptions due:date probability:integer")
-  ("engagement" "planned active delivered accepted closed" "client proposal:@proposal contract:@contract project:@project fee:money next due:date billing rate:money day-minutes:minutes periods:integer time:@time-entry expense:@expense")
+(define-module "consultancy" "Consultancy" 3 "contracts time"
+  ("proposal" "discovery drafted sent accepted" "!client scope fee:money assumptions due:date probability:integer exclusions acceptance terms billing rate:money day-minutes:minutes units:integer card:@rate-card withdrawn:boolean next")
+  ("engagement" "planned active delivered accepted closed" "client proposal:@proposal contract:@contract project:@project fee:money next due:date billing rate:money day-minutes:minutes periods:integer time:@time-entry expense:@expense scope assumptions exclusions acceptance terms start:date units:integer")
   ("deliverable" "planned drafted submitted accepted" "!engagement:@engagement criteria due:date work:@work-item")
-  ("invoice" "draft issued paid" "!amount:money engagement:@engagement time:@time-entry expense:@expense reference due:date"
+  ("invoice" "draft issued paid" "!amount:money engagement:@engagement time:@time-entry expense:@expense reference due:date description terms"
    "{title} / Invoice {reference} / {amount} / due {due}")
-  ("payment" "received reconciled" "!amount:money !invoice:@invoice date:date"))
+  ("payment" "received reconciled" "!amount:money !invoice:@invoice date:date")
+  ("rate-card" "draft active retired" "!billing !rate:money client start:date due:date day-minutes:minutes terms"
+   "{title} / {client} / {billing} / {rate}"))
 
 (define-module "writing" "Writing and publishing" 1 "library"
   ("manuscript" "outline draft editing proof published" "author:@author audience target:integer due:date")

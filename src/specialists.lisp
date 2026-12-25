@@ -517,25 +517,6 @@
         (append projects contracts pending tasks invoices logs expenses)
         :attention (or expired problems pending (not work) (some (complement #'finished-p) tasks))))))
 
-(defun proposal-card (row)
-  (let ((fee (record-value row "fee")) (chance (record-value row "probability")))
-    (review-card row "Open proposal" (or (record-value row "client") "No client")
-      (list (if (and fee chance)
-                (multiple-value-bind (amount unit) (module-amount fee :money)
-                  (format nil "~A at ~D% / weighted ~A" fee chance (rounded-money (* amount chance 1/100) unit)))
-                "Enter fee and probability for a weighted value")
-            (record-value row "scope")) nil :attention t)))
-
-(defun consultancy-review (context owned)
-  (review-board "Delivery and invoice reconciliation"
-    (loop for row in owned for kind = (record-kind row) collect
-      (cond ((equal kind "invoice") (invoice-card context row))
-            ((and (equal kind "payment") (not (record-links row "invoice")))
-             (review-card row "Unallocated payment" (or (record-value row "amount") "Missing amount")
-                          nil nil :attention t))
-            ((and (equal kind "proposal") (not (at-stage-p row "accepted"))) (proposal-card row))
-            ((equal kind "engagement") (engagement-card context row))))))
-
 (defun next-month (date)
   (let ((year (parse-integer date :end 4)) (month (parse-integer date :start 5 :end 7)))
     (format nil "~4,'0D-~2,'0D-01" (if (= month 12) (1+ year) year) (1+ (mod month 12)))))

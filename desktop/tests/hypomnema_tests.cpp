@@ -779,6 +779,55 @@ private slots:
         }, {}, db);
     }
 
+    void consultancy() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const auto db = dir.filePath("consultancy.log");
+        auto env = QProcessEnvironment::systemEnvironment();
+        env.insert("HYPO_DB", db);
+        env.remove("HYPO_KEY_FILE");
+        env.remove("HYPO_EXTENSIONS");
+        QProcess cli;
+        cli.setProcessEnvironment(env);
+        auto run = [&](const QStringList &args) {
+            cli.start(QFINDTESTDATA("../../bin/hypo"), args);
+            if (!cli.waitForFinished() || cli.exitCode()) return QString();
+            return QString::fromUtf8(cli.readAllStandardOutput()).section(' ', 0, 0);
+        };
+        run({"module-enable", "consultancy"});
+        auto rate = run({"record-new", "rate-card", "Fieldwork", "rate=500 GBP", "billing=daily"});
+        QVERIFY(!rate.isEmpty());
+        QCOMPARE(run({"record-set", rate, "state", "active"}), rate);
+        auto offer = run({"record-new", "proposal", "Pier survey", "client=Harbour", "fee=800 GBP", "scope=Deck survey"});
+        for (const auto &state : {"drafted", "sent", "accepted"})
+            QCOMPARE(run({"record-set", offer, "state", state}), offer);
+        withWindow([&](QQuickWindow *window, Backend &backend, const QString &) {
+            auto find = [&](const QString &name) { return item(window->contentItem(), name); };
+            auto press = [&](const QString &name) {
+                QTRY_VERIFY(find(name) && find(name)->isVisible() && find(name)->isEnabled());
+                find(name)->forceActiveFocus();
+                QTest::keyClick(window, Qt::Key_Space);
+                QTRY_VERIFY(!backend.busy());
+                QVERIFY2(backend.error().isEmpty(), qPrintable(backend.error()));
+            };
+            QTest::keyClick(window, Qt::Key_U, Qt::ControlModifier | Qt::AltModifier);
+            QTRY_VERIFY(find("practiceRows") && find("practiceRows")->property("count").toInt() == 1);
+            press("practice:rate-card");
+            QTRY_VERIFY(find("quoteTitle") && find("quoteTitle")->isVisible());
+            find("quoteTitle")->setProperty("text", "Tide tables");
+            find("quoteClient")->setProperty("text", "Harbour");
+            find("quoteUnits")->setProperty("text", "4");
+            press("quoteCreate");
+            QTRY_COMPARE(find("practiceRows")->property("count").toInt(), 2);
+            QVERIFY(QJsonDocument::fromVariant(backend.state()).toJson().contains("2000.00 GBP"));
+            find("practiceFilter")->setProperty("text", "Pier survey");
+            press("practiceStart");
+            press("practiceDraft");
+            QTRY_VERIFY(!window->findChild<QObject *>("applications")->property("opened").toBool());
+            QVERIFY(QJsonDocument::fromVariant(backend.state()).toJson().contains("DRAFT: Statement of work"));
+        }, {}, db);
+    }
+
     void applicationDesigner() {
         withWindow([](QQuickWindow *window, Backend &backend, const QString &) {
             auto *panel = window->findChild<QObject *>("applications");

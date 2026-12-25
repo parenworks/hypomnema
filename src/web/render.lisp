@@ -582,6 +582,7 @@
   (spinneret:with-html-string
     (:details :class "specialist"
      (:summary (format nil "~A / ~D need attention" (gethash "title" review) (gethash "attention" review)))
+     (loop for total across (gethash "pipeline" review #()) do (:p (:strong total)))
      (loop for card across (gethash "cards" review) do
        (:article :class "work-card" :data-attention (gethash "attention" card)
         (:div :class "work-end"

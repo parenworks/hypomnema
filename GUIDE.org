@@ -1441,7 +1441,7 @@ copy of the original forecast, not a lock on the live plan.
 
 ** Connect work to development and consultancy
 
-These examples use version 2 of the optional applications. For a
+These examples use Development and Finance version 2 and Consultancy version 3. For a
 previous installation inspect =hypo module-check development upgrade=
 then run =hypo module-upgrade development=. Substitute =consultancy=
 or =finance= as appropriate. New installations use the latest version.
@@ -1476,6 +1476,75 @@ including draft entries only if intended. The review compares fees
 with those costs, not cash receipts. It excludes draft invoices and
 withholds the margin for ambiguous allocations or incompatible units.
 It does not allocate costs by project membership or send invoices.
+
+** Quote, agree scope and draft client documents
+
+Press Ctrl-Alt-U or choose Applications then Alt-4. Enable Consultancy
+if necessary. Existing notebooks retain their installed schema. For
+version 1 or 2 review =hypo module-check consultancy upgrade= and then
+run =hypo module-upgrade consultancy=. Use =hypo module-enable consultancy=
+for a new notebook.
+
+1. Choose *Rate cards*, then *New record*. Enter =billing= as =hourly=,
+   =daily=, =fixed= or =retainer=, a positive =rate= such as =500 GBP=,
+   and optional =terms=. A blank client allows reuse. Otherwise the
+   client must match, ignoring case. Set =start= and =due= to limit the
+   dates on which you can use the card. Move the card to active.
+2. Select the card. Enter the client, title and whole units (hours,
+   days, one fixed fee or retainer periods). Choose *Create proposal*.
+   It starts in discovery with a copy of the rate and terms.
+3. Edit the proposal. Enter scope, assumptions, exclusions, acceptance
+   criteria, probability, next action and validity date as needed.
+   The pipeline groups open, consistently priced fees by currency.
+   Missing probabilities are counted but contribute no weighted value.
+   Mark a lost bid =withdrawn=true=. Accepted and withdrawn bids leave
+   the pipeline. A date alone never accepts or withdraws an offer.
+4. *Draft proposal* opens a private Org note. Check it before sharing.
+   Record each stage explicitly. Moving to sent does not send email.
+   After acceptance, choose *Start engagement* once. This creates a
+   planned record with the agreed scope, fee and billing terms.
+5. Link the engagement to one or more projects and a contract. Use the
+   register to add deliverables linked to the engagement, each with
+   criteria and a date. *Draft statement of work* includes these and
+   the agreed scope. Internal cost rates, win probability, next actions
+   and private notes are not client fields.
+6. Add an invoice with a reference, amount and one engagement. Supply
+   a description, due date and terms. *Draft invoice* uses the entered
+   total. It does not calculate tax or issue a number. Link payment
+   records to reconcile the invoice separately.
+
+The same operations from the CLI, using fictional data:
+
+#+begin_src sh
+hypo module-enable consultancy
+rev() { hypo record "$1" | awk 'NR == 1 {print $2}'; }
+card=$(hypo record-new rate-card "Site support" billing=daily \
+       "rate=500 GBP" "terms=Thirty days" | awk 'NR == 1 {print $1}')
+hypo record-set "$card" state active
+offer=$(hypo consult-quote "$card" "$(rev "$card")" "Harbour Trust" \
+        16 "Pier oversight" | awk 'NR == 1 {print $1}')
+hypo record-set "$offer" scope "Survey the deck and report on repairs"
+hypo record-set "$offer" probability 60
+hypo module-review consultancy
+hypo consult-document "$offer"
+#+end_src
+
+The fee is 8000 GBP. Its contribution to the weighted pipeline is
+4800 GBP, not a receipt. To simulate acceptance in a test notebook:
+
+#+begin_src sh
+for stage in drafted sent accepted; do
+  hypo module-move "$offer" "$(rev "$offer")" "$stage"
+done
+job=$(hypo consult-start "$offer" "$(rev "$offer")" | awk 'NR == 1 {print $1}')
+hypo consult-draft "$job"
+#+end_src
+
+An optional project ID after the proposal revision links it at
+creation. =consult-document= previews Org and =consult-draft= saves
+a new note. Both accept a proposal, engagement or invoice ID and
+an optional historical basis. These are drafts, not approved contracts,
+tax documents or proof that a client has agreed to anything.
 
 ** Model a contract before accepting
 

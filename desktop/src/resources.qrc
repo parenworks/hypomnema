@@ -21,6 +21,7 @@
         <file>Applications.qml</file>
         <file>SpecialistReview.qml</file>
         <file>DevelopmentCentre.qml</file>
+        <file>Consultancy.qml</file>
         <file>DevelopmentLinks.qml</file>
         <file>CalendarEntry.qml</file>
         <file>WeekGrid.qml</file>

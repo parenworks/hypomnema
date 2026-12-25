@@ -139,11 +139,12 @@ overlap. An initial capability is not completion of the whole phase.
     Compare a build output with an installed file, a running Linux
     executable or a local deployment copy. Later: system selection
     for builds, editor session capture and opt-in GitHub sync.
-16. Consultancy. Working: weighted proposals, billing models, linked
-    work, cost and invoice review. Next priority: reusable rate cards,
-    scoped proposals and statements of work. Carry agreed scope into
-    shared projects and draft invoices from accepted work and
-    reviewed charges. Keep acceptance, issue and payment separate.
+16. Consultancy. Working: reusable rate cards, weighted pipeline by
+    currency, scoped proposals, engagement handover, linked project
+    work, cost and invoice review. Draft proposals, statements of
+    work and invoices as Org notes. Next: reusable branded layouts,
+    invoice numbering, charges from reviewed allocations and changes
+    to agreed scope. Keep acceptance, issue and payment separate.
 17. Portfolio. Working: shared programme and all-work views with
     project rollups and allocation warnings. Next: named portfolios,
     individual availability calendars and resource levelling.

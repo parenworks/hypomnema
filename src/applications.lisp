@@ -87,7 +87,8 @@
   (let ((totals (make-hash-table :test #'equal)))
     (dolist (row rows)
       (loop for (name kind value) in (record-fields row)
-            when (and (not (equal name "rate")) (member kind '("money" "quantity" "minutes") :test #'equal)) do
+            when (and (not (member name '("rate" "day-minutes") :test #'equal))
+                      (member kind '("money" "quantity" "minutes") :test #'equal)) do
               (multiple-value-bind (amount unit precision)
                   (if (equal kind "minutes") (values (parse-integer value) "min" 0)
                       (module-amount value (if (equal kind "money") :money :quantity)))
@@ -151,6 +152,7 @@
 (defun write-review (out review)
   (format out "** ~A~%~D of ~D need attention~%" (gethash "title" review)
           (gethash "attention" review) (length (gethash "cards" review)))
+  (loop for total across (gethash "pipeline" review #()) do (format out "- ~A~%" total))
   (loop for card across (gethash "cards" review) do
     (format out "*** ~A / ~A #~D / b~D~%   ~A~%" (gethash "status" card)
             (gethash "title" card) (gethash "id" card) (gethash "revision" card)
