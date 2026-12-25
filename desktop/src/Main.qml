@@ -386,6 +386,7 @@ ApplicationWindow {
         function onPanelReady(document) {
             if (document.guests) guests.receive(document)
             else if (document.report) reports.result = document.report
+            else if (document.forecast) projects.receiveForecast(document.forecast)
             else if (document.projects) { if (development.visible) development.projects = document.projects }
             else if (document.graph) { graph.connections = document; graph.open() }
             else if (!backend.splitEditing) win.side = document

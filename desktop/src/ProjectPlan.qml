@@ -12,6 +12,9 @@ Basic.Popup {
     required property var editor
     property int mode: 1
     property int scopeId: 0
+    function receiveForecast(data) {
+        if (data.scopeId === scopeId) timeline.result = data
+    }
     readonly property var scopes: (adapter.state.records || []).filter(r => ["project", "programme"].includes(r.kind))
                                      .sort((a, b) => a.id - b.id)
     readonly property var scope: scopes.find(r => r.id === scopeId)
@@ -51,6 +54,7 @@ Basic.Popup {
     Shortcut { sequence: "Alt+2"; enabled: plan.visible && !plan.editor.visible; onActivated: plan.mode = 1 }
     Shortcut { sequence: "Alt+3"; enabled: plan.visible && !plan.editor.visible; onActivated: plan.mode = 2 }
     Shortcut { sequence: "Alt+4"; enabled: plan.visible && !plan.editor.visible; onActivated: plan.mode = 3 }
+    Shortcut { sequence: "Alt+5"; enabled: plan.visible && !plan.editor.visible; onActivated: plan.mode = 4 }
     component Label: Text {
         Layout.fillWidth: true; color: plan.host.ink; textFormat: Text.PlainText
         font.family: plan.host.font.family; font.pixelSize: 14; elide: Text.ElideRight
@@ -145,6 +149,8 @@ Basic.Popup {
                 onActivated: index => plan.scopeId = plan.scopes[index - 1]?.id || 0
             }
             Button { visible: !!plan.scope; text: qsTr("Edit"); onClicked: plan.editor.showRecord(plan.scopeId) }
+            Button { text: qsTr("Forecast"); objectName: "workForecast"; fill: plan.mode === 4 ? plan.host.chosen : "transparent"
+                onClicked: plan.mode = 4 }
             Rectangle {
                 Layout.preferredWidth: Math.min(plan.width * 0.18, 175); implicitHeight: 6
                 radius: 3; color: plan.host.edge
@@ -154,7 +160,7 @@ Basic.Popup {
             Label { Layout.fillWidth: false; text: plan.completed + " / " + plan.items.length + "   " + qsTr("Done") }
         }
         RowLayout {
-            visible: plan.mode !== 3 && plan.scope?.kind === "project"
+            visible: plan.mode < 3 && plan.scope?.kind === "project"
             enabled: !plan.adapter.busy
             Picker { id: kind; model: plan.categories; Layout.preferredWidth: 150; Accessible.name: qsTr("Type") }
             Field { id: name; objectName: "workName"; placeholderText: qsTr("New work item")
@@ -172,7 +178,13 @@ Basic.Popup {
             }
         }
         Label { visible: !!text; text: plan.adapter.error; color: plan.host.gold; wrapMode: Text.Wrap }
-        Label { visible: plan.mode !== 3 && !plan.items.length; text: plan.scope?.kind === "project" ? qsTr("Add your first work item above.")
+        Forecast {
+            id: timeline
+            visible: plan.mode === 4
+            Layout.fillWidth: true; Layout.fillHeight: true
+            host: plan.host; adapter: plan.adapter; editor: plan.editor; scope: plan.scopeId
+        }
+        Label { visible: plan.mode < 3 && !plan.items.length; text: plan.scope?.kind === "project" ? qsTr("Add your first work item above.")
             : qsTr("Choose a project to add work, or create one with New project.")
             Layout.fillHeight: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; wrapMode: Text.Wrap }
         Label {

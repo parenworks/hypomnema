@@ -122,6 +122,32 @@ findings, and consultancy delivery and invoice balances. Their
 historical projections are available across clients. Review findings
 do not confer approval or change underlying workflow stages.
 
+* Delivery priorities
+
+The planner is independent of any industry. The following phases
+overlap. An initial capability is not completion of the whole phase.
+
+14. General project and programme management. Working: breakdown,
+    critical path, calendars, milestones, capacity conflicts, earned
+    value and baseline comparisons. Next: summary activities, lag and
+    relationship types, network diagrams and repeatable plans.
+15. Development. Working: resume a linked session, match local
+    Mnemosyne references and show Sextant locations, project work and
+    release dependencies. Next: ASDF graphs, test runs with revision
+    provenance, build identity and explicitly configured GitHub sync.
+16. Consultancy. Working: weighted proposals, billing models, linked
+    work, cost and invoice review. Next: reusable rate cards, scoped
+    proposals, statements of work and rendered invoice documents.
+17. Portfolio. Working: shared programme and all-work views with
+    project rollups and allocation warnings. Next: named portfolios,
+    individual availability calendars and resource levelling.
+18. Business planning. Working: monthly contract cash scenarios.
+    Next: multiple income streams, utilisation and employment comparisons.
+19. Research and publication management.
+20. Advanced reporting and document generation.
+21. Inspection scheduling and engineering specialisation are deferred.
+    Retain existing local readiness checks.
+
 * Further specialist work
 
 The catalogue supplies working starter registers. Domain-specific

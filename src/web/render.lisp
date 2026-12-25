@@ -501,6 +501,29 @@
                        :data-param-arg (gethash "id" row) (gethash "title" row)))
           (:p (gethash "detail" row))))))))
 
+(defun forecast-html (data)
+  (spinneret:with-html-string
+    (:section :class "forecast"
+     (:h2 (format nil "~A to ~A / ~D critical" (gethash "start" data) (gethash "finish" data)
+                  (gethash "critical" data)))
+     (loop for p across (gethash "projects" data) do (:p (gethash "text" p)))
+     (loop for issue across (gethash "conflicts" data) do (:p :class "waiting" "Over capacity: " issue))
+     (loop for cost across (gethash "costs" data) do (:p cost))
+     (loop for card across (gethash "items" data) for slack = (gethash "float" card) do
+       (:article :class "work-card" :data-critical (if (zerop slack) "yes" "no")
+        (:div :class "work-end"
+         (:button :class "work-title" :data-on-click "/act" :data-param-op "section"
+                  :data-param-arg (format nil "record/~D" (gethash "id" card))
+                  (gethash "title" card))
+         (:strong (if (zerop slack) "Critical" (format nil "Float: ~D" slack))))
+        (:small (format nil "~A to ~A / ~D% / ~A" (gethash "start" card)
+                        (gethash "finish" card) (gethash "percent" card) (gethash "lane" card)))
+        (:svg :viewbox "0 0 1000 10" :preserveaspectratio "none" :aria-hidden "true"
+         (:rect :y "0" :height "10"
+                :x (floor (* 1000 (gethash "offset" card)) (gethash "span" data))
+                :width (max 1 (floor (* 1000 (gethash "span" card)) (gethash "span" data)))))
+        (:p :class (when (plusp (gethash "late" card)) "waiting") (gethash "detail" card)))))))
+
 (defun project-html (view)
   (let* ((mode (view-work-mode view)) (scope (view-work-scope view))
          (items (work-plan (view-records view) scope (view-day view))))
@@ -512,7 +535,7 @@
                        (length items)))
         (:raw (appearance)))
        (:div :class "work-options"
-        (dolist (key '("list" "board" "schedule"))
+        (dolist (key '("list" "board" "schedule" "forecast"))
           (:button :data-on-click "/act" :data-param-op "work-mode" :data-param-arg key
                    :aria-pressed (if (equal key mode) "true" "false") (string-capitalize key))))
        (:raw (scope-options view scope))
@@ -529,11 +552,13 @@
                     (:small (if action (format nil "~A  ~A" (follow-up-day action) (title action))
                                 (or (property n "crm/next") ""))))))))))
        (unless items (:p "No work here yet. Add work to a project in the desktop or with hypo work-add."))
-       (:div :class (format nil "work-groups ~A" mode)
+       (if (equal mode "forecast")
+           (when items (:raw (forecast-html (forecast (view-records view) (view-day view) scope))))
+           (:div :class (format nil "work-groups ~A" mode)
         (loop for (heading . entries) in (work-groups items mode) do
           (:section
            (:h2 (string-capitalize heading) " / " (length entries))
-           (dolist (item entries) (:raw (work-card item))))))))))
+           (dolist (item entries) (:raw (work-card item)))))))))))
 
 (defun review-html (review)
   (spinneret:with-html-string

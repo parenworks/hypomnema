@@ -51,6 +51,7 @@
   hypo leave ID TOPIC            Remove membership, keeping the document
   hypo journal [DATE]            Open or create a daily entry
   hypo dev-catalog               List project and ADR IDs from mnemo references-json on stdin
+  hypo dev-resume REPOSITORY [register]   Handover, optionally check references-json on stdin
   hypo dev-link ID PROJECT [ADR_ID]  Select one link from the same input
   hypo dev-sextant ID PATH LINE COLUMN   Record a one-based source location
   hypo dev-caline ID [REVIEW]    Review one copied channel line on stdin, then confirm
@@ -63,6 +64,8 @@
   hypo record-history ID | record-restore ID BASIS
   hypo record-views | record-view NAME
   hypo work-add PROJECT_ID CATEGORY TITLE [YYYY-MM-DD]
+  hypo forecast|forecast-json [all|SCOPE [AT [BASELINE]]]   Plan dates, capacity and costs
+  hypo forecast-save all|SCOPE NAME    Capture a private baseline note
   hypo work [list|board|schedule] [PROJECT_OR_PROGRAMME_ID]
   hypo commands                  List explicitly loaded Lisp commands
   hypo views | view NAME         List or open a trusted sidebar view
@@ -491,6 +494,14 @@ HYPO_KEY_FILE opens an encrypted book. HYPO_BACKUP_KEY_FILE selects an archive k
                      (gethash "revision" r) (gethash "through" r))))
           ((cmd "portal-revoke" 1) (portal-revoke book (number-arg a)) (write-line "Access revoked."))
           ((cmd "portal-withdraw" 1) (portal-withdraw book (number-arg a)) (write-line "Release withdrawn."))
+          ((or (cmd "forecast" 0 3) (cmd "forecast-json" 0 3) (cmd "forecast-save" 2))
+           (let ((data (read-forecast book :scope (and a (not (equal a "all")) (number-arg a))
+                                     :at (unless (equal op "forecast-save") b) :compare c)))
+             (cond ((equal op "forecast-json") (write-line (json data)))
+                   ((equal op "forecast-save")
+                    (display-row (save-forecast book data b))
+                    (format t "Baseline b~D~%" (gethash "basis" data)))
+                   (t (dolist (line (forecast-lines data)) (write-line (safe-text line)))))))
           ((or (cmd "report" 0 3) (cmd "report-json" 0 3))
            (let ((report (read-report book :scope (and a (not (equal a "all")) (number-arg a))
                                       :at b :compare c)))
@@ -504,6 +515,11 @@ HYPO_KEY_FILE opens an encrypted book. HYPO_BACKUP_KEY_FILE selects an archive k
                (uiop:string-prefix-p "record-" op))
            (record-command book args))
           ((cmd "desktop-stdio" 0) (hypomnema.desktop:serve book))
+          ((cmd "dev-resume" 1 2)
+           (when (and b (not (equal b "register"))) (error "Use dev-resume REPOSITORY [register]."))
+           (dolist (line (if b (hypomnema::resume-development book (number-arg a) (mnemosyne-catalog *standard-input*))
+                             (hypomnema::resume-development book (number-arg a))))
+             (write-line (safe-text line))))
           ((cmd "dev-catalog" 0)
            (loop for (key name decisions) in (mnemosyne-catalog *standard-input*) do
              (format t "#~D  ~A~%" key (safe-text name))

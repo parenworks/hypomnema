@@ -102,6 +102,17 @@ Select a programme to see work across projects without counting shared
 items twice. Use =hypo work board= from a shell, *Project work* in
 the terminal palette or *Projects* in the local browser.
 
+Press Alt-5 for a forecast. In this quay repair, ordering timber
+controls the handover date. Preparing the landing can slip by two
+working days. Open *Load and costs* to see when the crew is over
+capacity. Save a baseline before changing the plan.
+
+[[file:desktop/share/forecast.png]]
+
+Run =hypo forecast all= for the portfolio or choose a project ID.
+The planner works without any applications enabled. Link sessions,
+releases or client deliverables to the same work when needed.
+
 * Review a request
 
 Press Ctrl-Alt-R in the notebook. Paste a message, choose a project

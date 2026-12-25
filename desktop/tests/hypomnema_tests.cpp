@@ -1094,6 +1094,14 @@ private slots:
             QTRY_COMPARE(plan->property("mode").toInt(), 2);
             click("advance:" + key);
             QTRY_COMPARE(plan->property("completed").toInt(), 1);
+            QTest::keyClick(window, Qt::Key_5, Qt::AltModifier);
+            QTRY_COMPARE(plan->property("mode").toInt(), 4);
+            QTRY_VERIFY(find("forecast:" + key) && find("forecast:" + key)->isVisible());
+            click("saveBaseline");
+            QTRY_VERIFY(find("forecastCompare")->property("text").toString().startsWith("b"));
+            QTRY_VERIFY(!backend.busy());
+            click("forecastCosts");
+            QTRY_VERIFY(!find("forecast:" + key) || !find("forecast:" + key)->isVisible());
             QTest::keyClick(window, Qt::Key_1, Qt::AltModifier);
             QTRY_COMPARE(plan->property("mode").toInt(), 0);
             click("workTitle:" + key);

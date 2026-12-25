@@ -250,6 +250,11 @@ textarea {flex:1;resize:vertical;line-height:1.65;min-height:270px;padding:0;fon
 .work-options,.work-end {display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .work-end {justify-content:space-between}
 .work-options {margin:14px 0}
+.forecast {overflow-wrap:anywhere}
+.forecast .work-card {margin:10px 0}
+.forecast svg {display:block;width:100%;height:10px;background:var(--edge);fill:var(--green);border-radius:3px;margin:8px 0}
+.forecast [data-critical=yes] svg {fill:var(--accent)}
+.forecast [data-critical=yes] strong {color:var(--accent)}
 .work-options [aria-pressed=true],.work-end button[data-param-state] {background:var(--selected);color:var(--green)}
 .work-groups {display:grid;gap:16px;margin-top:22px}
 .work-groups.board {grid-template-columns:repeat(auto-fit,minmax(min(100%,218px),1fr))}

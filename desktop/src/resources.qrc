@@ -14,6 +14,7 @@
         <file>DayPlan.qml</file>
         <file>RecordBook.qml</file>
         <file>ProjectPlan.qml</file>
+        <file>Forecast.qml</file>
         <file>RequestInbox.qml</file>
         <file>ReportBook.qml</file>
         <file>GuestAccess.qml</file>

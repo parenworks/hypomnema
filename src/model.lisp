@@ -19,6 +19,7 @@
            #:record-value #:set-record-value #:record-links #:set-record-link
            #:record-documents #:record-history #:restore-record #:library-snapshot
            #:add-work #:work-plan #:work-groups #:work-label #:work-scopes
+           #:forecast #:read-forecast #:forecast-lines #:save-forecast
            #:propose-request #:review-request #:request-stage #:request-work #:requests
            #:read-report #:snapshot-report #:report-lines
            #:portal-grant #:portal-share #:portal-revoke #:portal-withdraw

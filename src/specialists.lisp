@@ -66,6 +66,24 @@
   (remove-if (lambda (defect) (at-stage-p defect "verified"))
              (incoming context row "repository" "defect")))
 
+(defun handover-documents (context owners)
+  (remove-duplicates (loop for row in owners append (outgoing context row "document")) :key #'id))
+
+(defun development-handover (context owners)
+  ;; Reference labels only. Do not copy note bodies or correspondence into reports.
+  (loop for doc in (handover-documents context owners)
+        append (loop for (key label) in (development-links doc)
+                     when (some (lambda (prefix) (uiop:string-prefix-p prefix key))
+                                '("dev/project/" "dev/decision/" "dev/sextant/"))
+                       collect (format nil "~A / ~A" (work-label doc) label))))
+
+(defun work-context (context work)
+  (loop for item in work
+        for blocked = (remove-if #'finished-p (outgoing context item "depends-on"))
+        collect (format nil "~A / ~A~@[ / due ~A~]~@[ / waiting for ~{~A~^, ~}~]"
+                        (work-label item) (or (record-value item "state") "ready")
+                        (record-value item "due") (mapcar #'work-label blocked))))
+
 (defun checkout-review (context row)
   (let* ((day (review-context-day context))
          (issues (repository-issues day row))
@@ -74,6 +92,8 @@
          (projects (outgoing context row "project"))
          (sessions (remove-if (lambda (s) (at-stage-p s "complete"))
                               (incoming context row "repository" "session")))
+         (work (remove-duplicates (loop for session in sessions append (outgoing context session "work"))
+                                  :key #'id))
          (dependencies (outgoing context row "depends"))
          (blocked (loop for dep in dependencies
                         when (or (repository-issues day dep) (open-defects context dep))
@@ -96,23 +116,62 @@
                       (or (record-value row "deployed") "?")))
              (when (record-value row "next") (format nil "Next: ~A" (record-value row "next"))))
        (loop for session in sessions collect
-         (format nil "Resume ~A~@[ / ~A~]" (title session) (record-value session "next"))))
-      (append projects sessions defects dependencies) :attention (or issues defects blocked))))
+         (format nil "Resume ~A~@[ / ~A~]~@[ / Source: ~A~]~@[ / Decision: ~A~]"
+                 (title session) (record-value session "next")
+                 (record-value session "source") (record-value session "decision")))
+       (work-context context work)
+       (development-handover context (append (list row) sessions work projects)))
+      (append projects sessions work defects dependencies) :attention (or issues defects blocked))))
+
+(defun resume-development (book key &optional (catalog nil supplied-p))
+  "Match only explicitly linked projects against an optional fresh Mnemosyne register."
+  (multiple-value-bind (notes rows events) (library-snapshot book)
+    (let* ((index (make-hash-table))
+           (owned (loop for row in rows when (equal (property row "module") "development") collect row))
+           (repo (find key owned :key #'id))
+           (context (review-context owned index (today))))
+      (unless (and (module-enabled-p (module-entry "development" events)) repo
+                   (equal (record-kind repo) "repository"))
+        (error "Choose an enabled Development repository."))
+      (dolist (item (append notes rows)) (setf (gethash (id item) index) item))
+      (let* ((card (checkout-review context repo))
+             (owners (cons repo (loop for link across (gethash "related" card)
+                                      collect (gethash (gethash "id" link) index))))
+             (docs (handover-documents context owners)))
+        (append (list (format nil "~A / ~A" (work-label repo) (gethash "status" card))
+                      (gethash "summary" card))
+                (coerce (gethash "details" card) 'list)
+                (loop for doc in docs collect (format nil "Note: ~A" (work-label doc)))
+                (when supplied-p
+                  (loop for project in
+                    (remove-duplicates
+                     (loop for doc in docs append
+                       (loop for (name) in (development-links doc)
+                             when (or (uiop:string-prefix-p "dev/project/" name)
+                                      (uiop:string-prefix-p "dev/decision/" name))
+                               collect (parse-integer (third (uiop:split-string name :separator "/"))))))
+                    for match = (assoc project catalog)
+                    collect (if match
+                                (format nil "Register #~D: ~A / ~{~A~^, ~}" project (second match)
+                                        (loop for (label ref) in (third match) collect (format nil "~A #~D" label ref)))
+                                (format nil "Missing from register: #~D" project)))))))))
 
 (defun release-review (context row)
   (let* ((repos (repository-dependencies context (outgoing context row "repository")))
+         (work (outgoing context row "work"))
          (defects (remove-duplicates (loop for repo in repos append (open-defects context repo)) :key #'id))
          (issues (append
                   (unless (record-value row "version") '("Supply a release version"))
                   (unless repos '("Link a repository"))
                   (unless (equal (record-value row "tests") "pass") '("Verify release tests"))
+                  (work-context context (remove-if #'finished-p work))
                   (loop for repo in repos for checks = (repository-issues (review-context-day context) repo)
                         when checks collect (format nil "~A: ~{~A~^, ~}" (work-label repo) checks))
                   (loop for defect in defects collect (format nil "Verify defect: ~A" (work-label defect))))))
     (review-card row (if issues "Release checks" "Ready for review")
       (format nil "~A / ~D repositor~:@P / ~D unverified defect~:P"
               (or (record-value row "version") "Unversioned") (length repos) (length defects))
-      issues (append repos defects) :attention issues)))
+      issues (append work repos defects) :attention issues)))
 
 (defun development-review (context owned)
   (review-board "Checkout and release review"
@@ -286,6 +345,82 @@
           (append engagements payments time expenses)
           :attention (not (equal status "Settled")))))))
 
+(defun rounded-money (value unit)
+  (let ((scale (expt 10 (currency-places unit))))
+    (currency-text (/ (round (* value scale)) scale) unit)))
+
+(defun engagement-terms (context row logs expenses invoices)
+  (let* ((mode (or (record-value row "billing") "fixed"))
+         (amount (record-value row (if (equal mode "fixed") "fee" "rate")))
+         (minutes (loop for entry in logs
+                        unless (rest (incoming context entry "time" "engagement"))
+                          sum (or (record-value entry "minutes") 0)))
+         (periods (record-value row "periods"))
+         (problems nil))
+    (unless (and amount (or periods (not (equal mode "retainer"))))
+      (return-from engagement-terms (values "Check fee, rate and billing periods" t)))
+    (multiple-value-bind (rate currency) (module-amount amount :money)
+      (let ((fees (* rate (cond ((equal mode "fixed") 1)
+                                ((equal mode "retainer") periods)
+                                ((equal mode "hourly") (/ minutes 60))
+                                (t (/ minutes (or (record-value row "day-minutes") 480))))))
+            (cost 0) (billed 0))
+        (dolist (line (append logs expenses invoices))
+          (let* ((kind (record-kind line))
+                 (invoice (equal kind "invoice"))
+                 (time (equal kind "time-entry"))
+                 (role (if time "time" "expense"))
+                 (shared (if invoice (rest (record-links line "engagement"))
+                             (rest (incoming context line role "engagement")))))
+            (unless (and invoice (at-stage-p line "draft"))
+              (let ((text (record-value line "amount")))
+                (multiple-value-bind (value unit)
+                    (if time (time-value line) (when text (module-amount text :money)))
+                  (cond ((or shared (not (equal unit currency))) (push (work-label line) problems))
+                        (invoice (incf billed value))
+                        (t (incf cost value))))))))
+        (values
+         (if problems
+             (format nil "Check allocations, currency or rates: ~{~A~^, ~}" problems)
+             (format nil "~A / ~D min / ~A fees / ~A invoiced / ~A time and expenses / ~A margin"
+                     mode minutes (rounded-money fees currency) (currency-text billed currency)
+                     (currency-text cost currency) (rounded-money (- fees cost) currency)))
+         problems)))))
+
+(defun engagement-card (context row)
+  (let* ((projects (outgoing context row "project"))
+         (contracts (outgoing context row "contract"))
+         (work (incoming context row "engagement" "deliverable"))
+         (pending (remove-if (lambda (r) (at-stage-p r "accepted")) work))
+         (tasks (remove-duplicates (loop for d in work append (outgoing context d "work")) :key #'id))
+         (invoices (incoming context row "engagement" "invoice"))
+         (logs (outgoing context row "time")) (expenses (outgoing context row "expense"))
+         (expired (loop for c in contracts for due = (record-value c "due")
+                        when (or (at-stage-p c "expired") (and due (string< due (review-context-day context))))
+                          collect c)))
+    (multiple-value-bind (terms problems) (engagement-terms context row logs expenses invoices)
+      (review-card row (cond (expired "Review contract") (problems "Review billing")
+                             (pending "Awaiting acceptance") (work "Accepted") (t "No deliverables"))
+        (format nil "~A / ~D of ~D accepted / ~D invoice~:P" (or (record-value row "client") "No client")
+                (- (length work) (length pending)) (length work) (length invoices))
+        (append (list terms (record-value row "next"))
+                (loop for contract in expired collect (format nil "Expired: ~A" (work-label contract)))
+                (loop for item in pending collect
+                  (format nil "~A / ~A~@[ / due ~A~]" (work-label item) (record-value item "state")
+                          (record-value item "due")))
+                (work-context context tasks))
+        (append projects contracts pending tasks invoices logs expenses)
+        :attention (or expired problems pending (not work) (some (complement #'finished-p) tasks))))))
+
+(defun proposal-card (row)
+  (let ((fee (record-value row "fee")) (chance (record-value row "probability")))
+    (review-card row "Open proposal" (or (record-value row "client") "No client")
+      (list (if (and fee chance)
+                (multiple-value-bind (amount unit) (module-amount fee :money)
+                  (format nil "~A at ~D% / weighted ~A" fee chance (rounded-money (* amount chance 1/100) unit)))
+                "Enter fee and probability for a weighted value")
+            (record-value row "scope")) nil :attention t)))
+
 (defun consultancy-review (context owned)
   (review-board "Delivery and invoice reconciliation"
     (loop for row in owned for kind = (record-kind row) collect
@@ -293,21 +428,59 @@
             ((and (equal kind "payment") (not (record-links row "invoice")))
              (review-card row "Unallocated payment" (or (record-value row "amount") "Missing amount")
                           nil nil :attention t))
-            ((equal kind "engagement")
-             (let* ((work (incoming context row "engagement" "deliverable"))
-                    (pending (remove-if (lambda (r) (at-stage-p r "accepted")) work))
-                    (invoices (incoming context row "engagement" "invoice")))
-               (review-card row (cond (pending "Awaiting acceptance") (work "Accepted") (t "No deliverables"))
-                 (format nil "~A / ~D of ~D accepted / ~D invoice~:P" (or (record-value row "client") "No client")
-                         (- (length work) (length pending)) (length work) (length invoices))
-                 (loop for item in pending collect
-                   (format nil "~A / ~A~@[ / due ~A~]" (work-label item) (record-value item "state")
-                           (record-value item "due")))
-                 (append pending invoices) :attention (or pending (not work)))))))))
+            ((and (equal kind "proposal") (not (at-stage-p row "accepted"))) (proposal-card row))
+            ((equal kind "engagement") (engagement-card context row))))))
+
+(defun next-month (date)
+  (let ((year (parse-integer date :end 4)) (month (parse-integer date :start 5 :end 7)))
+    (format nil "~4,'0D-~2,'0D-01" (if (= month 12) (1+ year) year) (1+ (mod month 12)))))
+
+(defun cash-scenario (row)
+  (let* ((start (record-value row "start")) (months (record-value row "months"))
+         (days (record-value row "days")) (lag (or (record-value row "lag") 0))
+         (values (loop for key in '("reserves" "monthly" "rate" "setup")
+                       for text = (record-value row key)
+                       collect (when text (multiple-value-list (module-amount text :money)))))
+         (currency (second (first values))))
+    (unless (and start months days (every #'identity (subseq values 0 3))
+                 (every (lambda (pair) (or (null pair) (equal currency (second pair)))) values))
+      (return-from cash-scenario
+        (review-card row "Complete scenario" "Set start, months, days, reserves, monthly costs and rate in one currency."
+                     nil nil :attention t)))
+    (destructuring-bind (reserves monthly rate setup) (mapcar #'first values)
+      (let* ((cash (- reserves (or setup 0))) (low cash) (income (* rate days))
+             (receipts (make-hash-table :test #'equal)) (ledger nil))
+        ;; Invoice at each month end. Extend costs through the last collection month.
+        (loop for date = start then (next-month date) repeat months
+              for paid = (shift-day (next-month date) (1- lag))
+              do (incf (gethash (subseq paid 0 7) receipts 0) income))
+        (loop for date = start then (next-month date) for month = (subseq date 0 7)
+              for received = (gethash month receipts 0)
+              while (plusp (hash-table-count receipts)) do
+                (remhash month receipts)
+                (incf cash (- received monthly))
+                (setf low (min low cash))
+                (push (format nil "~A / receipts ~A / closing ~A" month (currency-text received currency)
+                              (currency-text cash currency)) ledger))
+        (review-card row (if (minusp low) "Funding gap" "Cash projection")
+          (format nil "~D months / ~D days per month / ~D days to pay / low ~A"
+                  months days lag (currency-text low currency))
+          (cons (when (plusp days)
+                  (let ((scale (expt 10 (currency-places currency))))
+                    (format nil "Day rate to cover monthly costs: ~A"
+                            (currency-text (/ (ceiling (* monthly scale) days) scale) currency))))
+                (reverse ledger)) nil :attention (minusp low))))))
+
+(defun finance-review (context owned)
+  (declare (ignore context))
+  (review-board "Cash scenarios"
+    (loop for row in owned when (and (equal (record-kind row) "cash-scenario") (not (at-stage-p row "archived")))
+            collect (cash-scenario row))))
 
 (defun specialist-review (key owned index day)
   (let ((builder (cond ((equal key "development") #'development-review)
                        ((equal key "research") #'research-review)
                        ((equal key "inspections") #'inspection-review)
+                       ((equal key "finance") #'finance-review)
                        ((equal key "consultancy") #'consultancy-review))))
     (when builder (funcall builder (review-context owned index day) owned))))

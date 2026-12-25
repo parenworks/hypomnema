@@ -1361,10 +1361,140 @@ Publishing. Removing a relationship does not delete either record.
 In the terminal press Ctrl-P, select *Project work*, choose a scope
 and a view, then pick an item to review its assignees, open a linked
 note or change state. The terminal board is grouped text. In Fluxion
-choose *Projects* for the same three views. Select a title to inspect
+choose *Projects* for the same views. Select a title to inspect
 the record and its documents. Use the desktop or CLI to add work or
 change relationships. If another writer changes an item while its
 editor is open, copy your draft before explicitly refreshing.
+
+** Forecast a project, programme or portfolio
+
+Press Ctrl-Alt-B, choose the scope, then Alt-5. Click a timeline bar
+to edit the item. The *Schedule* still lists promises by due date.
+*Forecast* calculates where the work fits, without changing a promise.
+The desktop, terminal and browser use the same dates. *All work*
+shows the whole notebook. Project subtotals can overlap, so use the
+combined view rather than adding those subtotals.
+
+[[file:desktop/share/forecast.png]]
+
+For example, run this in a disposable book:
+
+#+begin_src sh
+new_id() { hypo "$@" | awk 'NR == 1 {print $1}'; }
+p=$(new_id record-new project "Repair pier" start=2027-01-08 \
+    holidays=2027-01-11 due=2027-01-14 "budget=5000 GBP")
+a=$(new_id work-add "$p" task "Cut timber")
+b=$(new_id work-add "$p" task "Fit boards" 2027-01-14)
+m=$(new_id work-add "$p" milestone "Sign off")
+hypo record-set "$a" duration 2
+hypo record-set "$b" duration 2
+hypo record-link "$b" depends-on "$a"
+hypo record-link "$m" depends-on "$b"
+hypo forecast "$p"
+hypo forecast-save "$p" "Agreed handover"
+hypo record-set "$b" duration 3
+#+end_src
+
+The initial handover is Thursday 14 January. The extra day moves it
+to Friday. Use the printed baseline, for example =hypo forecast 1 now b12=
+with your own project and basis. On desktop choose *Save baseline*,
+then edit the item. The comparison shows changes in calendar days.
+Enter a different =bN= or date in *Compare with* and choose *Apply*.
+Clear and apply to leave comparison mode. The saved note is a private
+copy of the original forecast, not a lock on the live plan.
+=hypo forecast-json all= gives machine-readable project and item rows.
+
+- Set =start= on the project for repeatable dates. Without a start,
+  work uses the reporting day, which for a historical basis is the
+  transaction date. A task or another linked project can impose a
+  later start. Set =weekdays= to digits 1 to 7 for Monday to Sunday.
+  Default 12345. An item overrides the first explicit project week
+  in ID order. All linked holidays apply. Separate dates with commas.
+- A task takes one working day unless given a =duration= from 1 to
+  3660. It starts after all prerequisites finish. A milestone takes
+  no time and marks the close of the last prerequisite day if eligible.
+  Zero float means critical for this scope. Float is working days
+  available without delaying the forecast finish, not the deadline.
+  This is a plan, not a reconstruction of actual start or finish dates.
+- Set one =parent= for breakdown and use =phase= or =iteration= to
+  label the work. Parents are real activities. Do not duplicate
+  children's costs or duration on a parent. Only =depends-on= orders
+  work. Project objectives, exclusions, scope, method, sponsor,
+  assumptions and acceptance criteria are optional.
+- Open *Load and costs*. A person's =capacity= is minutes per day
+  (default 480). =effort= is total minutes divided evenly over
+  working days and assignees. Otherwise allow 480 minutes per person
+  per day. Completed work and milestones reserve no future capacity.
+  Warnings count overloaded person-days, including other projects.
+  Resolve them yourself by changing dates, effort or assignments.
+- Enter =spent= in minutes and =percent= from 0 to 100. Done means
+  100 percent. Progress does not change the workflow. Enter amounts
+  such as =150 GBP= for =estimate=, =actual=, =committed= and =remaining=.
+  Each currency stands alone. Include unpaid commitments in remaining.
+  EAC adds actual and remaining when a remaining value exists.
+  Missing entries contribute zero. Do not use partial entries as a
+  completed cost report. Project and programme budgets are separate.
+- Planned value (PV) spreads estimates evenly across scheduled workdays.
+  Earned value (EV) weights estimates by progress. CV is EV less actual
+  cost. SV is EV less PV, in money, not days. These metrics use the
+  plan at the selected revision, not a frozen approved financial baseline.
+
+** Connect work to development and consultancy
+
+These examples use version 2 of the optional applications. For a
+previous installation inspect =hypo module-check development upgrade=
+then run =hypo module-upgrade development=. Substitute =consultancy=
+or =finance= as appropriate. New installations use the latest version.
+
+Link a Development repository to its project, a session to that
+repository, then the session to a task using =work=. Set =next= and
+link the session to a notebook document carrying Mnemosyne or Sextant
+references. A release can also point to unfinished =work=.
+
+#+begin_src sh
+hypo dev-resume "$repo"
+mnemo references-json | hypo dev-resume "$repo" register
+#+end_src
+
+The second form checks linked project IDs against the supplied
+register and lists its current ADR IDs. It does not scan directories,
+read journal text, run a debugger or update the register. Reference
+labels can include absolute source paths. Review private drafts before
+sharing them. A stored source position is not a live definition lookup.
+
+For Consultancy, link a proposal and contract to an engagement.
+Enter =probability= as an integer percentage on an open proposal to
+see its weighted fee. Link projects to the engagement and =work= to
+each deliverable. Finishing a task does not imply client acceptance.
+
+For fixed billing use =fee=. For hourly and daily use =rate= and
+explicitly link =time= entries. Daily billing prorates minutes against
+=day-minutes= (default 480). Retainers multiply rate by =periods=.
+For a margin estimate enter the internal hourly cost on each time
+entry and link direct =expense= records. Enter all applicable costs,
+including draft entries only if intended. The review compares fees
+with those costs, not cash receipts. It excludes draft invoices and
+withholds the margin for ambiguous allocations or incompatible units.
+It does not allocate costs by project membership or send invoices.
+
+** Model a contract before accepting
+
+#+begin_src sh
+hypo module-enable finance
+hypo record-new cash-scenario "Six months" start=2027-01-01 \
+    months=6 days=16 "rate=500 GBP" "reserves=4500 GBP" \
+    "monthly=3000 GBP" lag=30
+hypo module-review finance
+#+end_src
+
+The first month is charged in full. Each month ends with an invoice
+for the specified number of days. The lag is calendar days. January
+and February both pay in March in this example. The February closing
+balance is negative 1500 GBP. The review includes monthly costs through
+the last collection month. Optional =setup= is charged once. The low
+is measured at opening and month ends, not during a month. Create
+separate scenarios for other rates and delays. No tax, sales pipeline,
+exchange rates or real transactions are inferred.
 
 * Requests and approvals
 

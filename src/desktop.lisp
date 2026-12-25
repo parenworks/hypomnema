@@ -761,6 +761,19 @@
                                'vector))))))
                      ((uiop:string-prefix-p "guest-" op)
                       (return-from dispatch (object "panel" (guest-panel book notes op request))))
+                     ((equal op "forecast")
+                      (let ((scope (gethash "scope" request)))
+                        (return-from dispatch
+                          (object "panel"
+                            (object "forecast" (read-forecast book :scope (unless (eql 0 scope) scope)
+                                                             :compare (gethash "compare" request)))))))
+                     ((equal op "forecast-save")
+                      (let* ((scope (gethash "scope" request))
+                             (basis (gethash "basis" request))
+                             (data (read-forecast book :scope (unless (eql 0 scope) scope))))
+                        (unless (eql basis (gethash "basis" data)) (error 'stale-edit))
+                        (save-forecast book data (format nil "Baseline / ~A / b~D" (gethash "scope" data) basis))
+                        (multiple-value-setq (notes rows events) (library-snapshot book))))
                      ((equal op "report")
                       (let ((scope (gethash "scope" request)))
                         (return-from dispatch

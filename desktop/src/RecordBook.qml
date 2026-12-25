@@ -177,6 +177,19 @@ Basic.Popup {
                             enabled: !!name.text.trim() && name.text.trim() !== panel.selected?.title && !panel.adapter.busy
                             onClicked: panel.saveName() }
                     }
+                    Label { text: qsTr("Relationships"); visible: !panel.creating; color: panel.host.mint; font.bold: true; topPadding: 9 }
+                    RowLayout {
+                        visible: !panel.creating
+                        Choice { id: relation; Accessible.name: qsTr("Relationships"); model: panel.roles.map(r => r.name)
+                            Layout.preferredWidth: 134; Layout.fillWidth: false
+                            onActivated: targetChoice.currentIndex = 0 }
+                        Choice { id: targetChoice; Accessible.name: qsTr("Target"); objectName: "linkTarget"
+                            model: panel.targets.map(n => n.title + "  #" + n.id) }
+                        Button { text: qsTr("Add"); objectName: "linkRecord"
+                            enabled: !panel.adapter.busy && !!panel.target && panel.selected?.id > 0
+                                && !panel.selected.links.some(p => p[0] === panel.role.name && p[1] === panel.target.id)
+                            onClicked: panel.update("record-link", {role: panel.role.name, target: panel.target.id}) }
+                    }
                     Label { text: qsTr("Properties"); visible: !panel.creating; color: panel.host.mint; font.bold: true; topPadding: 9 }
                     Repeater {
                         model: panel.fields
@@ -209,19 +222,8 @@ Basic.Popup {
                         model: (panel.selected?.fields || []).filter(f => !panel.fields.some(s => s.name === f[0]))
                         delegate: Label { required property var modelData; text: modelData[0] + ": " + modelData[2]; wrapMode: Text.Wrap }
                     }
-                    Label { text: qsTr("Relationships"); visible: !panel.creating; color: panel.host.mint; font.bold: true; topPadding: 9 }
-                    RowLayout {
-                        visible: !panel.creating
-                        Choice { id: relation; Accessible.name: qsTr("Relationships"); model: panel.roles.map(r => r.name)
-                            Layout.preferredWidth: 134; Layout.fillWidth: false
-                            onActivated: targetChoice.currentIndex = 0 }
-                        Choice { id: targetChoice; Accessible.name: qsTr("Target"); objectName: "linkTarget"
-                            model: panel.targets.map(n => n.title + "  #" + n.id) }
-                        Button { text: qsTr("Add"); objectName: "linkRecord"
-                            enabled: !panel.adapter.busy && !!panel.target && panel.selected?.id > 0
-                                && !panel.selected.links.some(p => p[0] === panel.role.name && p[1] === panel.target.id)
-                            onClicked: panel.update("record-link", {role: panel.role.name, target: panel.target.id}) }
-                    }
+                    Label { text: qsTr("Relationships"); visible: !!panel.selected?.links.length
+                        color: panel.host.mint; font.bold: true; topPadding: 9 }
                     Repeater {
                         model: panel.selected?.links || []
                         delegate: RowLayout {

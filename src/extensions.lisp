@@ -41,14 +41,22 @@
 
 (defparameter *builtins*
   (list (make-schema 'subject "Subject" '((description :text) (related :relation subject)))
-        (make-schema 'person "Person" '((role :text) (knows :relation person)))
+        (make-schema 'person "Person" '((role :text) (capacity :minutes) (knows :relation person)))
         (make-schema 'project "Project" '((status :text) (due :date) (priority :integer)
-                                          (active :boolean) (member :relation person)
+                                          (active :boolean) (start :date) (weekdays :text) (holidays :text)
+                                          (budget :money) (objective :text) (scope :text) (exclusions :text)
+                                          (assumptions :text) (acceptance :text) (method :text)
+                                          (sponsor :relation person) (member :relation person)
                                           (related :relation project) (programme :relation programme)))
-        (make-schema 'programme "Programme" '((goal :text) (due :date) (lead :relation person)))
+        (make-schema 'programme "Programme" '((goal :text) (due :date) (lead :relation person)
+                                              (budget :money) (benefits :text)))
         (make-schema 'work-item "Work item"
                      '((category :text) (state :text) (due :date) (detail :text)
-                       (project :relation project) (assignee :relation person)
+                       (start :date) (duration :integer) (weekdays :text) (holidays :text)
+                       (effort :minutes) (spent :minutes) (percent :integer)
+                       (estimate :money) (actual :money) (committed :money) (remaining :money)
+                       (phase :text) (iteration :text) (acceptance :text)
+                       (project :relation project) (assignee :relation person) (parent :relation work-item)
                        (depends-on :relation work-item)))))
 
 (defmacro define-record-type (name label &body fields)

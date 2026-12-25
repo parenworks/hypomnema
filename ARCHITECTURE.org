@@ -61,6 +61,23 @@ due date groups. The desktop receives the resolved lanes and IDs so it
 can switch filters without a new transaction. A blocked lane masks
 the underlying state of an unfinished item rather than overwriting it.
 
+The forecast builds a disposable activity network. A forward pass
+over the full dependency graph supplies earliest starts, including
+dependencies outside the visible scope. A reverse pass propagates
+latest starts from the selected finish through its ancestors only.
+Slack counts eligible working days, not elapsed hours. Work breakdown
+parents determine display order and never add dependency edges.
+Load is calculated across all unfinished assignments and filtered
+by the selected person and day pairs. An overlap is advice, not a
+mutation of the network. Forecasts never run repository commands.
+
+The read API resolves both report endpoints from one Kairos snapshot.
+The desktop requests a projection on demand, not on every keystroke.
+Saving a baseline creates one private document containing the summary,
+record IDs and source basis. Reading a comparison does not restore
+that basis. A current-state subset lacks the original transaction
+history. Use a full archive to retain historical comparisons.
+
 The writer checks reachability against the current snapshot when
 adding a dependency or restoring an item. A visited set bounds traversal
 through shared prerequisites. Completion requires all direct prerequisites

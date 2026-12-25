@@ -113,8 +113,15 @@
          (scope (choose "PROJECTS" (cons '("All work" . nil)
                    (loop for row in (work-scopes rows)
                          collect (cons (fmt "~A  ~A" (record-kind row) (work-label row)) (id row))))))
-         (mode (choose "VIEW" '(("List" . "list") ("Board" . "board") ("Schedule" . "schedule"))))
-         (groups (work-groups (work-plan rows scope) mode))
+         (mode (choose "VIEW" '(("List" . "list") ("Board" . "board") ("Schedule" . "schedule")
+                                ("Forecast" . "forecast"))))
+         (groups (if (equal mode "forecast")
+                     (return-from project-work
+                       (setf (message desk)
+                             (choose "FORECAST"
+                               (loop for line in (forecast-lines (read-forecast (book desk) :scope scope))
+                                     collect (cons line line)))))
+                     (work-groups (work-plan rows scope) mode)))
          (item (choose "WORK" (loop for (label . entries) in groups append
                         (loop for entry in entries collect
                           (cons (fmt "~A  ~A  ~A  ~A  ~A"

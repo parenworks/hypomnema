@@ -3,15 +3,15 @@
 (setf *module-catalogue* nil)
 
 ;; Each entity specifies its ordered stages, typed form and optional report line.
-(define-module "development" "Development" 1 ""
+(define-module "development" "Development" 2 ""
   ("repository" "planned active verified archived" "branch commit upstream ahead:integer behind:integer dirty:boolean tests installed deployed next due:date project:@project depends:@repository"
    "{title} / {branch} / {commit} / {tests} / {next}")
   ("component" "design build test released" "repository:@repository version depends:@component")
-  ("release" "planned testing approved published" "!version !repository:@repository tests notes due:date")
+  ("release" "planned testing approved published" "!version !repository:@repository tests notes due:date work:@work-item")
   ("deployment" "planned staged live retired" "!release:@release !environment build verified:date"
    "{title} / {environment} / {build}" "live:verified live:release=published")
   ("defect" "reported reproduced fixed verified" "repository:@repository severity reproduction resolution due:date")
-  ("session" "open paused complete" "repository:@repository source decision next minutes:minutes due:date")
+  ("session" "open paused complete" "repository:@repository source decision next minutes:minutes due:date work:@work-item")
   ("technical-debt" "identified planned resolved" "repository:@repository impact next due:date"))
 
 (define-module "library" "Personal library" 1 ""
@@ -42,10 +42,10 @@
   ("contract" "draft agreed active expired" "!party value:money signed:date due:date terms")
   ("obligation" "open fulfilled confirmed" "!contract:@contract responsible due:date")
   ("variation" "proposed approved executed" "!contract:@contract impact:money due:date"))
-(define-module "consultancy" "Consultancy" 1 "contracts time"
-  ("proposal" "discovery drafted sent accepted" "!client scope fee:money assumptions due:date")
-  ("engagement" "planned active delivered accepted closed" "client proposal:@proposal contract:@contract project:@project fee:money next due:date")
-  ("deliverable" "planned drafted submitted accepted" "!engagement:@engagement criteria due:date")
+(define-module "consultancy" "Consultancy" 2 "contracts time"
+  ("proposal" "discovery drafted sent accepted" "!client scope fee:money assumptions due:date probability:integer")
+  ("engagement" "planned active delivered accepted closed" "client proposal:@proposal contract:@contract project:@project fee:money next due:date billing rate:money day-minutes:minutes periods:integer time:@time-entry expense:@expense")
+  ("deliverable" "planned drafted submitted accepted" "!engagement:@engagement criteria due:date work:@work-item")
   ("invoice" "draft issued paid" "!amount:money engagement:@engagement time:@time-entry expense:@expense reference due:date"
    "{title} / Invoice {reference} / {amount} / due {due}")
   ("payment" "received reconciled" "!amount:money !invoice:@invoice date:date"))
@@ -140,7 +140,8 @@
   ("chore" "planned started complete" "appliance:@appliance frequency due:date"))
 (define-module "shopping" "Shopping and supplies" 1 ""
   ("product" "needed bought used" "supplier quantity:quantity price:money category due:date"))
-(define-module "finance" "Personal finance" 1 ""
+(define-module "finance" "Personal finance" 2 ""
+  ("cash-scenario" "draft reviewed archived" "start:date reserves:money monthly:money setup:money rate:money days:integer months:integer lag:integer")
   ("account" "open reconciled closed" "currency provider")
   ("transaction" "planned posted reconciled" "!amount:money account:@account category due:date")
   ("budget" "draft active closed" "category amount:money due:date"))
