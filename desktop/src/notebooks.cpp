@@ -1,6 +1,7 @@
 #include "notebooks.h"
 
 #include <QCryptographicHash>
+#include <QDesktopServices>
 #include <QDir>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -8,6 +9,7 @@
 #include <QRegularExpression>
 #include <QSettings>
 #include <QStandardPaths>
+#include <QUrl>
 
 #include "backend.h"
 
@@ -101,6 +103,11 @@ bool Backend::notebookFailure(const QString &message) {
     return false;
 }
 
+void Backend::locateNotebook() {
+    if (!QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(m_notebook.path).absolutePath())))
+        notebookFailure(tr("Could not open the notebook folder."));
+}
+
 bool Backend::selectNotebook(int index) {
     if (!managed() || busy() || editing() || splitEditing() || !m_requestPath.isEmpty()
         || index < 0 || index >= m_books.size()) return false;
@@ -124,12 +131,24 @@ void Backend::openPlans() {
 
 void Backend::closePlans() {
     m_plansOpen = false;
+    m_bookQuery.clear();
     m_otherPlans.clear();
     m_unavailablePlans.clear();
     m_planQueue.clear();
     // Ignore the reply of a child still finishing its snapshot.
     m_readingPlan.clear();
     emit plansChanged();
+}
+
+void Backend::searchBooks(const QStringList &paths, const QString &query) {
+    // The two panels are mutually exclusive. Search never inherits Today's
+    // persisted sources, and queries never go on a process command line.
+    closePlans();
+    if (query.trimmed().isEmpty()) return;
+    m_bookQuery = query.trimmed();
+    for (const auto &book : std::as_const(m_books))
+        if (book.path == m_notebook.path || paths.contains(book.path)) m_planQueue.append(book);
+    startNextPlan();
 }
 
 void Backend::includePlan(const QString &path, bool include) {
@@ -176,8 +195,7 @@ void Backend::refreshPlans() {
 }
 
 void Backend::startNextPlan() {
-    // Read one opted-in notebook at a time. No workspace, draft lock or
-    // extension loading is needed for the short-lived Today projection.
+    // Read one opted-in notebook at a time, without opening a workspace.
     while (m_planReader.state() == QProcess::NotRunning && !m_planQueue.isEmpty()) {
         const auto book = m_planQueue.takeFirst();
         if (!available(book)) {
@@ -187,7 +205,13 @@ void Backend::startNextPlan() {
         }
         m_readingPlan = book.path;
         m_planReader.setProcessEnvironment(book.environment());
-        m_planReader.start(m_process.program(), {"today-json"});
+        if (m_bookQuery.isEmpty()) {
+            m_planReader.start(m_process->program(), {"today-json"});
+        } else {
+            m_planReader.start(m_process->program(), {"search-json"});
+            m_planReader.write(m_bookQuery.toUtf8() + '\n');
+            m_planReader.closeWriteChannel();
+        }
         break;
     }
     emit plansChanged();
@@ -209,7 +233,7 @@ void Backend::finishPlan(bool success) {
 }
 
 bool Backend::visitPlan(const QString &path, qint64 id, qint64 block) {
-    if (!m_plansOpen || !m_otherPlans.contains(path)) return false;
+    if (!m_otherPlans.contains(path)) return false;
     for (int i = 0; i < m_books.size(); ++i) {
         if (m_books[i].path != path || !selectNotebook(i)) continue;
         m_nextNotebook.openId = id;
@@ -236,7 +260,7 @@ bool Backend::createNotebook(const QString &name) {
     auto env = book.environment();
     env.remove("HYPO_KEY_FILE");
     generator.setProcessEnvironment(env);
-    generator.start(m_process.program(), {"keygen", book.key});
+    generator.start(m_process->program(), {"keygen", book.key});
     QFile log(book.path);
     if (!generator.waitForFinished() || generator.exitStatus() != QProcess::NormalExit || generator.exitCode()
         || !log.open(QIODevice::WriteOnly | QIODevice::NewOnly, QFile::ReadOwner | QFile::WriteOwner))

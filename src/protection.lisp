@@ -53,6 +53,15 @@
     (unless data (error "Unknown attachment."))
     (write-new-bytes path (cl-base64:base64-string-to-usb8-array data))))
 
+(defun detach-file (book note name)
+  (unless (member name (attachments note) :test #'equal) (error "Unknown attachment."))
+  (update-properties book note (list (concatenate 'string "attachment/" name) nil)))
+
+(defun archive-key (book)
+  (or (when (uiop:getenv "HYPO_BACKUP_KEY_FILE") (load-key (uiop:getenv "HYPO_BACKUP_KEY_FILE")))
+      (notebook-key book)
+      (error "Set HYPO_BACKUP_KEY_FILE to a private key made with hypo keygen.")))
+
 (defun fresh-directory (path)
   (let ((root (uiop:ensure-directory-pathname path)))
     (sb-posix:mkdir (namestring root) #o700)

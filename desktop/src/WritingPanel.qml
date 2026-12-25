@@ -36,7 +36,7 @@ Popup {
         Button {
             text: "-"; hint: qsTr("Decrease %1").arg(step.label)
             enabled: step.value > step.minimum
-            onClicked: panel.host[step.key] = Math.max(step.minimum, step.value - step.delta)
+            onClicked: panel.host.shell[step.key] = Math.max(step.minimum, step.value - step.delta)
         }
         LabelText {
             Layout.fillWidth: false; Layout.preferredWidth: 86
@@ -48,7 +48,7 @@ Popup {
             objectName: step.key + "More"
             text: "+"; hint: qsTr("Increase %1").arg(step.label)
             enabled: step.value < step.maximum
-            onClicked: panel.host[step.key] = Math.min(step.maximum, step.value + step.delta)
+            onClicked: panel.host.shell[step.key] = Math.min(step.maximum, step.value + step.delta)
         }
     }
     component Toggle: Button {
@@ -61,7 +61,7 @@ Popup {
         glyph: checked ? "check" : ""
         ink: checked ? panel.host.mint : panel.host.muted
         fill: checked ? panel.host.chosen : panel.host.paper
-        onClicked: panel.host[key] = !panel.host[key]
+        onClicked: panel.host.shell[key] = !panel.host[key]
     }
     contentItem: ColumnLayout {
         LayoutMirroring.enabled: panel.host.rtl; LayoutMirroring.childrenInherit: true
@@ -80,7 +80,7 @@ Popup {
                 text: ["Manrope", qsTr("Serif"), "Space Grotesk", "IBM Plex Mono"][panel.host.writingFace]
                 font.family: panel.host.proseFace; font.pixelSize: 17
                 glyph: "right"; ink: panel.host.mint; fill: panel.host.paper
-                onClicked: panel.host.writingFace = (panel.host.writingFace + 1) % 4
+                onClicked: panel.host.shell.writingFace = (panel.host.writingFace + 1) % 4
             }
         }
         Step { label: qsTr("Font size"); key: "writingSize"; minimum: 13; maximum: 30; delta: 1 }
@@ -99,7 +99,7 @@ Popup {
                     text: modelData
                     ink: panel.host.startingMode === index ? panel.host.mint : panel.host.muted
                     fill: panel.host.startingMode === index ? panel.host.chosen : panel.host.paper
-                    onClicked: panel.host.startingMode = index
+                    onClicked: panel.host.shell.startingMode = index
                 }
             }
         }
@@ -111,13 +111,13 @@ Popup {
             Button {
                 text: qsTr("Reset defaults"); ink: panel.host.muted
                 onClicked: {
-                    panel.host.writingFace = 0
-                    panel.host.writingSize = 18
-                    panel.host.leading = 120
-                    panel.host.writingWidth = 830
-                    panel.host.startingMode = 0
-                    panel.host.typewriter = false
-                    panel.host.emphasis = false
+                    panel.host.shell.writingFace = 0
+                    panel.host.shell.writingSize = 18
+                    panel.host.shell.leading = 120
+                    panel.host.shell.writingWidth = 830
+                    panel.host.shell.startingMode = 0
+                    panel.host.shell.typewriter = false
+                    panel.host.shell.emphasis = false
                 }
             }
             Item { Layout.fillWidth: true }

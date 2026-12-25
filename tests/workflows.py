@@ -91,6 +91,18 @@ def exercise(root):
     data.write_bytes(bytes(range(256)) * 3)
     run("attach", "1", data)
     run("attach", "1", data, fail=True)
+    sandbox = {"HYPO_DB": str(root / "library-test.log")}
+    run("note", "Tides", "Unpublished observations", **sandbox)
+    run("tags", "1", "water/sea", **sandbox)
+    rev = run("attach", "1", data, **sandbox).split()[1]
+    run("duplicate", "1", "b1", "Outdated", fail=True, **sandbox)
+    copy, version = run("duplicate", "1", rev, "Second survey", **sandbox).split()[:2]
+    hits = json.loads(run("search-json", stdin="#water\n", **sandbox))
+    assert len(hits) == 2 and all(set(row) == {"id", "title", "revision"} for row in hits)
+    run("detach", copy, version, "sample.bin", **sandbox)
+    assert "sample.bin" not in run("attachments", copy, **sandbox)
+    assert "sample.bin" in run("attachments", "1", **sandbox)
+    print("PASS: duplicate, scoped search and independent attachment revisions")
     run("backup", HYPO_NAS=str(root / "not-mounted"), fail=True)
     directory = Path(str(db) + ".backups")
     archive, = directory.glob("*.kdb")

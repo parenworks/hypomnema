@@ -19,8 +19,9 @@ class Backend : public QObject {
     Q_PROPERTY(bool splitEditing READ splitEditing NOTIFY changed)
     Q_PROPERTY(bool splitConflict READ splitConflict NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
-    Q_PROPERTY(QString notebookName READ notebookName CONSTANT)
-    Q_PROPERTY(bool encrypted READ encrypted CONSTANT)
+    Q_PROPERTY(QString notebookName READ notebookName NOTIFY notebookChanged)
+    Q_PROPERTY(bool encrypted READ encrypted NOTIFY notebookChanged)
+    Q_PROPERTY(bool switching READ switching NOTIFY changed)
     Q_PROPERTY(bool managed READ managed CONSTANT)
     Q_PROPERTY(QVariantList notebooks READ notebooks NOTIFY notebooksChanged)
     Q_PROPERTY(QString notebookError READ notebookError NOTIFY notebooksChanged)
@@ -34,7 +35,8 @@ public:
     explicit Backend(const Notebook &notebook);
     ~Backend() override;
     QVariantMap state() const { return m_state; }
-    bool busy() const { return !m_pending.isEmpty(); }
+    bool switching() const { return m_candidate != nullptr; }
+    bool busy() const { return switching() || !m_pending.isEmpty(); }
     bool refreshing() const { return m_pending == "refresh"; }
     bool editing() const { return m_editing; }
     bool conflict() const { return m_conflict; }
@@ -49,6 +51,7 @@ public:
     Notebook nextNotebook() const { return m_nextNotebook; }
     Q_INVOKABLE void reloadNotebooks();
     Q_INVOKABLE bool selectNotebook(int index);
+    Q_INVOKABLE void activateNotebook();
     Q_INVOKABLE bool createNotebook(const QString &name);
     QVariantMap otherPlans() const { return m_otherPlans; }
     QStringList unavailablePlans() const { return m_unavailablePlans; }
@@ -59,6 +62,8 @@ public:
     Q_INVOKABLE void includePlan(const QString &path, bool include);
     Q_INVOKABLE void onlyCurrentPlan();
     Q_INVOKABLE bool visitPlan(const QString &path, qint64 id, qint64 block);
+    Q_INVOKABLE void searchBooks(const QStringList &paths, const QString &query);
+    Q_INVOKABLE void locateNotebook();
     Q_INVOKABLE void browse(const QString &section, const QString &query, qint64 id = 0);
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void action(const QString &op, qint64 block = 0);
@@ -66,6 +71,7 @@ public:
     Q_INVOKABLE QVariantMap schedulePreview(const QString &date, const QString &time, const QString &duration,
                                             const QString &lead, const QString &deadline) const;
     Q_INVOKABLE void chooseOrg(bool exporting);
+    Q_INVOKABLE void chooseAttachment(qint64 id, qint64 revision, const QString &name);
     Q_INVOKABLE void chooseConsultPdf(qint64 record, qint64 revision);
     Q_INVOKABLE void chooseResearch(const QString &format, qint64 record, qint64 basis);
     Q_INVOKABLE void chooseEdition(qint64 record, qint64 revision, const QString &recipient);
@@ -111,6 +117,9 @@ public:
 
 signals:
     void changed();
+    void leavingNotebook();
+    void notebookChanged();
+    void notebookOpened(qint64 id, qint64 block);
     void notebooksChanged();
     void plansChanged();
     void recovered(const QString &title, const QString &source);
@@ -123,6 +132,7 @@ signals:
     void exported();
     void pdfExported();
     void referencesExported();
+    void attachmentSaved();
     void editionExported(bool mail);
     void checkpointed(const QVariantMap &stats);
     void splitCheckpointed();
@@ -136,6 +146,7 @@ private:
     QProcess m_planReader;
     QList<Notebook> m_planQueue;
     QString m_readingPlan;
+    QString m_bookQuery;
     QStringList m_includedPlans, m_unavailablePlans;
     QVariantMap m_otherPlans;
     bool m_plansOpen = false;
@@ -151,11 +162,16 @@ private:
     void send(QJsonObject message);
     void clearDraft();
     void receive();
+    void receiveReply(const QJsonObject &data);
+    void connectWorker();
+    void finishSwitch();
+    void retire(QProcess *worker);
     void disconnected();
     QJsonObject selection() const;
     QString workspaceKey(const QString &name = {}) const;
     QString m_workspaceFile;
-    QProcess m_process;
+    QProcess *m_process;
+    QProcess *m_candidate = nullptr;
     QFileSystemWatcher m_watcher;
     QTimer m_reload;
     QVariantMap m_state;

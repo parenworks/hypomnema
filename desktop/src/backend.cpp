@@ -81,12 +81,12 @@ Backend::Backend() : Backend(Notebook::initial()) {}
 
 Backend::Backend(const QString &database) : Backend(Notebook{database, {}, {}}) {}
 
-Backend::Backend(const Notebook &notebook) : m_notebook(notebook) {
+Backend::Backend(const Notebook &notebook) : m_notebook(notebook), m_process(new QProcess(this)) {
     const QString dir = QCoreApplication::applicationDirPath();
     QString launcher = dir + "/hypo";
     if (!QFileInfo::exists(launcher))
         launcher = dir + "/../../bin/hypo";
-    m_process.setProcessEnvironment(notebook.environment());
+    m_process->setProcessEnvironment(notebook.environment());
     reloadNotebooks();
     connect(&m_planReader, &QProcess::finished, this, [this](int exitCode, QProcess::ExitStatus status) {
         finishPlan(status == QProcess::NormalExit && exitCode == 0);
@@ -98,37 +98,111 @@ Backend::Backend(const Notebook &notebook) : m_notebook(notebook) {
     m_reload.setInterval(180);
     connect(&m_watcher, &QFileSystemWatcher::fileChanged, this, [this] { m_reload.start(); });
     connect(&m_reload, &QTimer::timeout, this, &Backend::refresh);
-    connect(&m_process, &QProcess::readyReadStandardOutput, this, &Backend::receive);
-    connect(&m_process, &QProcess::readyReadStandardError, this, [this] { m_process.readAllStandardError(); });
-    connect(&m_process, &QProcess::finished, this, &Backend::disconnected);
-    connect(&m_process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
+    connectWorker();
+    m_process->start(launcher, {"desktop-stdio"});
+    refresh();
+}
+
+void Backend::connectWorker() {
+    connect(m_process, &QProcess::readyReadStandardOutput, this, &Backend::receive);
+    connect(m_process, &QProcess::readyReadStandardError, this, [this] { m_process->readAllStandardError(); });
+    connect(m_process, &QProcess::finished, this, &Backend::disconnected);
+    connect(m_process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
         if (error == QProcess::FailedToStart)
             disconnected();
     });
-    m_process.start(launcher, {"desktop-stdio"});
-    refresh();
+}
+
+void Backend::retire(QProcess *worker) {
+    worker->disconnect(this);
+    if (worker->state() == QProcess::NotRunning) {
+        worker->deleteLater();
+        return;
+    }
+    connect(worker, &QProcess::finished, worker, &QObject::deleteLater);
+    worker->closeWriteChannel();
+}
+
+void Backend::activateNotebook() {
+    if (busy() || editing() || splitEditing() || m_stopping || !m_requestPath.isEmpty()
+        || m_nextNotebook.path.isEmpty() || m_nextNotebook.path == m_notebook.path) return;
+    // Keep the current notebook intact until the other worker has opened
+    // its log, acquired its draft slots and returned a complete snapshot.
+    auto *worker = m_candidate = new QProcess(this);
+    worker->setProcessEnvironment(m_nextNotebook.environment());
+    connect(worker, &QProcess::readyReadStandardError, worker, [worker] { worker->readAllStandardError(); });
+    connect(worker, &QProcess::readyReadStandardOutput, this, [this, worker] {
+        if (worker->canReadLine()) finishSwitch();
+    });
+    connect(worker, &QProcess::finished, this, &Backend::finishSwitch);
+    connect(worker, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart) finishSwitch();
+    });
+    worker->start(m_process->program(), {"desktop-stdio"});
+    worker->write("{\"op\":\"refresh\"}\n");
+    emit changed();
+}
+
+void Backend::finishSwitch() {
+    auto *worker = m_candidate;
+    if (!worker) return;
+    const auto data = QJsonDocument::fromJson(worker->readLine()).object();
+    if (worker->state() != QProcess::Running || !data.contains("notes")) {
+        m_candidate = nullptr;
+        retire(worker);
+        m_error = tr("Could not open the notebook. Check its files and key.");
+        notebookFailure(m_error);
+        emit changed();
+        return;
+    }
+    emit leavingNotebook();
+    m_reload.stop();
+    if (!m_watcher.files().isEmpty()) m_watcher.removePaths(m_watcher.files());
+    closePlans();
+    m_includedPlans.clear();
+    retire(m_process);
+    worker->disconnect(this);
+    m_process = worker;
+    m_candidate = nullptr;
+    connectWorker();
+    m_notebook = m_nextNotebook;
+    m_nextNotebook = {};
+    m_nextBrowse = {};
+    m_error.clear();
+    m_state.clear();
+    m_pending = "refresh";
+    reloadNotebooks();
+    emit notebookChanged();
+    emit notebookOpened(m_notebook.openId, m_notebook.openBlock);
+    receiveReply(data);
 }
 
 Backend::~Backend() {
     // A failed window startup can bypass shutdown. Do not let process signals
     // access members that have already been destroyed during unwinding.
-    m_process.disconnect(this);
     m_planReader.disconnect(this);
     if (m_planReader.state() != QProcess::NotRunning) m_planReader.waitForFinished(3000);
-    if (m_process.state() != QProcess::NotRunning) {
-        m_process.closeWriteChannel();
-        m_process.waitForFinished(3000);
+    for (auto *worker : findChildren<QProcess *>(Qt::FindDirectChildrenOnly)) {
+        worker->disconnect(this);
+        if (worker->state() != QProcess::NotRunning) {
+            worker->closeWriteChannel();
+            worker->waitForFinished(3000);
+        }
     }
 }
 
 void Backend::shutdown() {
     m_stopping = true;
+    if (m_candidate) {
+        retire(m_candidate);
+        m_candidate = nullptr;
+    }
     closePlans();
     m_reload.stop();
-    if (m_process.state() == QProcess::NotRunning)
+    if (m_process->state() == QProcess::NotRunning)
         emit stopped();
     else
-        m_process.closeWriteChannel();
+        m_process->closeWriteChannel();
 }
 
 void Backend::disconnected() {
@@ -202,123 +276,132 @@ bool Backend::rememberWorkspace(const QVariantList &tabs, qint64 split, const QB
 }
 
 void Backend::send(QJsonObject message) {
-    if (m_stopping || busy() || m_process.state() == QProcess::NotRunning)
+    if (m_stopping || busy() || m_process->state() == QProcess::NotRunning)
         return;
     m_pending = message.value("op").toString();
     m_error.clear();
-    m_process.write(QJsonDocument(message).toJson(QJsonDocument::Compact) + '\n');
+    m_process->write(QJsonDocument(message).toJson(QJsonDocument::Compact) + '\n');
     emit changed();
 }
 
 void Backend::receive() {
-    while (m_process.canReadLine()) {
-        const auto data = QJsonDocument::fromJson(m_process.readLine()).object();
-        // Draft acknowledgements are ordered with saves but do not lock
-        // the editor or consume the reply to an interactive command.
-        if (data.contains("checkpoint")) {
-            if (data.value("checkpoint") == "ok") {
-                if (data.contains("split")) emit splitCheckpointed();
-                else emit checkpointed(data["stats"].toObject().toVariantMap());
-            } else {
-                m_error = tr("Cannot update the recovery file. Save your work before closing.");
-                emit changed();
-            }
-            continue;
-        }
-        const auto op = m_pending;
-        m_pending.clear();
-        if (data.contains("splitSaved")) {
-            checkpointSplit({}, {}, false);
-            m_splitBase = {};
-            m_splitConflict = false;
-            emit splitSaved(data["splitSaved"].toObject().toVariantMap());
-            // Never refresh the primary revision underneath an open draft.
-            if (!m_editing) m_reload.start();
-        } else if (data.contains("import")) {
-            const auto source = data["import"].toString();
-            m_crlf = source.contains("\r\n");
-            QString text = source;
-            if (m_crlf) text.replace("\r\n", "\n");
-            if (text.contains('\r') || text.contains(QChar::ParagraphSeparator) ||
-                (m_crlf && QString(text).replace("\n", "\r\n") != source)) {
-                m_error = tr("Open this document in Source to preserve its exact text.");
-            } else {
-                m_editing = m_new = true;
-                m_nextBrowse = {};
-                emit changed();
-                emit imported(data["name"].toString(), text);
-                continue;
-            }
-        } else if (data.contains("exported")) {
-            if (op == "consult-pdf" || op == "manuscript-pdf") emit pdfExported();
-            else if (op == "refs-export") emit referencesExported();
-            else if (op == "consult-copy" || op == "consult-mail") emit editionExported(op == "consult-mail");
-            else emit exported();
-        } else if (data.contains("calendar")) {
-            emit calendarReady(data["calendar"].toObject()["days"].toArray().toVariantList());
-        } else if (data.contains("panel")) {
-            emit panelReady(data.value("panel").toObject().toVariantMap());
-        } else if (data.contains("preview")) {
-            const auto document = data.value("preview").toObject().toVariantMap();
-            if (op == "split-preview") emit splitPreviewReady(document);
-            else emit previewReady(document);
-        } else if (op == "reload-extensions" && data.contains("error")) {
-            m_error = tr("Could not reload extensions. Check your Lisp file.");
-        } else if (data.value("error") == "stale") {
-            if (op == "split-save") m_splitConflict = true;
-            else if (op == "save") m_conflict = true;
-            m_error = (op == "save" || op == "split-save")
-                ? tr("Changed elsewhere. Your draft is intact. Save a copy or cancel to reload.")
-                : tr("Changed elsewhere. Refresh before trying again.");
-        } else if (op == "trash" && data.contains("error")) {
-            m_error = tr("Choose a regular note. Remove linked records, follow-ups or guest access first.");
-        } else if (op == "refs-preview" || (op == "refs-import" && !data.contains("notes"))) {
-            m_error = tr("Check the reference file, upgrade Library and Research, then preview again.");
-        } else if (op == "manuscript-pdf" || op == "refs-export") {
-            m_error = tr("Check citations and the export format. Choose a new file.");
-        } else if (op == "consult-pdf") {
-            m_error = tr("Cannot save PDF. Check the record, Typst and letterhead, and choose a new PDF filename.");
-        } else if (!data.contains("notes")) {
-            m_error = tr("Could not complete the request. Check the notebook and refresh before retrying.");
+    while (m_process->canReadLine())
+        receiveReply(QJsonDocument::fromJson(m_process->readLine()).object());
+}
+
+void Backend::receiveReply(const QJsonObject &data) {
+    // Draft acknowledgements are ordered with saves but do not lock
+    // the editor or consume the reply to an interactive command.
+    if (data.contains("checkpoint")) {
+        if (data.value("checkpoint") == "ok") {
+            if (data.contains("split")) emit splitCheckpointed();
+            else emit checkpointed(data["stats"].toObject().toVariantMap());
         } else {
-            m_state = data.toVariantMap();
-            const QString path = data.value("path").toString();
-            if (!m_watcher.files().contains(path))
-                m_watcher.addPath(path);
-            if (op == "save" || op == "create") {
-                clearDraft();
-                m_editing = m_conflict = false;
-            }
-            if (data.contains("recovery")) {
-                m_importFile.clear();
-                const auto draft = m_state.take("recovery").toMap();
-                m_editing = m_new = true;
-                m_crlf = draft.value("crlf").toBool();
-                m_nextBrowse = {};
-                emit changed();
-                emit recovered(draft.value("title").toString(), draft.value("source").toString());
-                continue;
-            }
-            if (!m_importFile.isEmpty()) {
-                const QString path = m_importFile;
-                m_importFile.clear();
-                command("import-org", {{"path", path}});
-                continue;
-            }
-        }
-        if (!m_nextBrowse.isEmpty()) {
-            const auto next = m_nextBrowse;
-            m_nextBrowse = {};
-            send(next);
-        } else {
+            m_error = tr("Cannot update the recovery file. Save your work before closing.");
             emit changed();
-            if (data.contains("notes")) emit workspaceUpdated(op);
         }
+        return;
+    }
+    const auto op = m_pending;
+    m_pending.clear();
+    if (data.contains("splitSaved")) {
+        checkpointSplit({}, {}, false);
+        m_splitBase = {};
+        m_splitConflict = false;
+        emit splitSaved(data["splitSaved"].toObject().toVariantMap());
+        // Never refresh the primary revision underneath an open draft.
+        if (!m_editing) m_reload.start();
+    } else if (data.contains("import")) {
+        const auto source = data["import"].toString();
+        m_crlf = source.contains("\r\n");
+        QString text = source;
+        if (m_crlf) text.replace("\r\n", "\n");
+        if (text.contains('\r') || text.contains(QChar::ParagraphSeparator) ||
+            (m_crlf && QString(text).replace("\n", "\r\n") != source)) {
+            m_error = tr("Open this document in Source to preserve its exact text.");
+        } else {
+            m_editing = m_new = true;
+            m_nextBrowse = {};
+            emit changed();
+            emit imported(data["name"].toString(), text);
+            return;
+        }
+    } else if (data.contains("exported")) {
+        if (op == "consult-pdf" || op == "manuscript-pdf") emit pdfExported();
+        else if (op == "refs-export") emit referencesExported();
+        else if (op == "extract") emit attachmentSaved();
+        else if (op == "consult-copy" || op == "consult-mail") emit editionExported(op == "consult-mail");
+        else emit exported();
+    } else if (data.contains("calendar")) {
+        emit calendarReady(data["calendar"].toObject()["days"].toArray().toVariantList());
+    } else if (data.contains("panel")) {
+        emit panelReady(data.value("panel").toObject().toVariantMap());
+    } else if (data.contains("preview")) {
+        const auto document = data.value("preview").toObject().toVariantMap();
+        if (op == "split-preview") emit splitPreviewReady(document);
+        else emit previewReady(document);
+    } else if (op == "reload-extensions" && data.contains("error")) {
+        m_error = tr("Could not reload extensions. Check your Lisp file.");
+    } else if (data.value("error") == "stale") {
+        if (op == "split-save") m_splitConflict = true;
+        else if (op == "save") m_conflict = true;
+        m_error = (op == "save" || op == "split-save")
+            ? tr("Changed elsewhere. Your draft is intact. Save a copy or cancel to reload.")
+            : tr("Changed elsewhere. Refresh before trying again.");
+    } else if (op == "trash" && data.contains("error")) {
+        m_error = tr("Choose a regular note. Remove linked records, follow-ups or guest access first.");
+    } else if (op == "backup-local") {
+        m_error = tr("Check the notebook has content, a backup key and a writable folder.");
+    } else if (op == "extract") {
+        m_error = tr("Choose a new filename in a writable folder.");
+    } else if (op == "attach" && data.contains("error")) {
+        m_error = tr("Choose a file up to 4 MiB with a different name from existing attachments.");
+    } else if (op == "refs-preview" || (op == "refs-import" && !data.contains("notes"))) {
+        m_error = tr("Check the reference file, upgrade Library and Research, then preview again.");
+    } else if (op == "manuscript-pdf" || op == "refs-export") {
+        m_error = tr("Check citations and the export format. Choose a new file.");
+    } else if (op == "consult-pdf") {
+        m_error = tr("Cannot save PDF. Check the record, Typst and letterhead, and choose a new PDF filename.");
+    } else if (!data.contains("notes")) {
+        m_error = tr("Could not complete the request. Check the notebook and refresh before retrying.");
+    } else {
+        m_state = data.toVariantMap();
+        const QString path = data.value("path").toString();
+        if (!m_watcher.files().contains(path))
+            m_watcher.addPath(path);
+        if (op == "save" || op == "create") {
+            clearDraft();
+            m_editing = m_conflict = false;
+        }
+        if (data.contains("recovery")) {
+            m_importFile.clear();
+            const auto draft = m_state.take("recovery").toMap();
+            m_editing = m_new = true;
+            m_crlf = draft.value("crlf").toBool();
+            m_nextBrowse = {};
+            emit changed();
+            emit recovered(draft.value("title").toString(), draft.value("source").toString());
+            return;
+        }
+        if (!m_importFile.isEmpty()) {
+            const QString path = m_importFile;
+            m_importFile.clear();
+            command("import-org", {{"path", path}});
+            return;
+        }
+    }
+    if (!m_nextBrowse.isEmpty()) {
+        const auto next = m_nextBrowse;
+        m_nextBrowse = {};
+        send(next);
+    } else {
+        emit changed();
+        if (data.contains("notes")) emit workspaceUpdated(op);
     }
 }
 
 void Backend::browse(const QString &section, const QString &query, qint64 id) {
-    if (m_editing)
+    if (m_editing || switching())
         return;
     QJsonObject message{{"op", "browse"}, {"section", section}, {"query", query}, {"id", id}};
     if (busy())
@@ -391,14 +474,14 @@ void Backend::beginSplit(const QVariantMap &note, QQuickTextDocument *document) 
 }
 
 void Backend::checkpointSplit(const QString &title, const QString &text, bool dirty) {
-    if (!splitEditing() || m_stopping || m_process.state() != QProcess::Running) return;
+    if (!splitEditing() || m_stopping || m_process->state() != QProcess::Running) return;
     QJsonObject data{{"op", "split-checkpoint"}};
     if (dirty) {
         data.insert("title", title);
         data.insert("source", text);
         data.insert("crlf", int(m_splitCrlf));
     }
-    m_process.write(QJsonDocument(data).toJson(QJsonDocument::Compact) + '\n');
+    m_process->write(QJsonDocument(data).toJson(QJsonDocument::Compact) + '\n');
 }
 
 void Backend::saveSplit(const QString &title, QQuickTextDocument *document) {
@@ -431,19 +514,19 @@ void Backend::cancel() {
 }
 
 void Backend::clearDraft() {
-    if (m_process.state() == QProcess::Running)
-        m_process.write("{\"op\":\"checkpoint\"}\n");
+    if (m_process->state() == QProcess::Running)
+        m_process->write("{\"op\":\"checkpoint\"}\n");
 }
 
 void Backend::checkpoint(const QString &title, const QString &text, bool dirty) {
-    if (!m_editing || m_stopping || m_process.state() != QProcess::Running)
+    if (!m_editing || m_stopping || m_process->state() != QProcess::Running)
         return;
     if (!dirty) {
         clearDraft();
         return;
     }
     const QJsonObject data{{"op", "checkpoint"}, {"title", title}, {"source", text}, {"crlf", int(m_crlf)}};
-    m_process.write(QJsonDocument(data).toJson(QJsonDocument::Compact) + '\n');
+    m_process->write(QJsonDocument(data).toJson(QJsonDocument::Compact) + '\n');
 }
 
 void Backend::preview(const QString &title, const QString &text) {

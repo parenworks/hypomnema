@@ -52,6 +52,47 @@
   (create-note book title
                :text (cl-ppcre:regex-replace-all "\\{\\{date\\}\\}" (source template) (today))))
 
+(defun optional-line (value)
+  (unless (equal value "") (single-line value)))
+
+(defun organize-note (book note title collection tags)
+  (single-line title)
+  (let ((changes (list (list "collection" (optional-line collection)) (list "tags" (optional-line tags)))))
+    (change-note book note
+      (lambda (current)
+        (append (unless (equal title (title current))
+                  (list (d:make-datom (id current) :note/title title)))
+                (property-changes (id current) (properties current) changes))))))
+
+(defun duplicate-note (book note title collection tags)
+  "Copy content, not workflow identity, alarms, task dates or sharing grants."
+  (single-line title)
+  (with-store (writer view book)
+    (let ((current (materialize view (id note))))
+      (unless (= (revision current) (revision note)) (error 'stale-edit))
+      (insert-document writer view title (source current) nil
+        (list* (list "collection" (optional-line collection)) (list "tags" (optional-line tags))
+               (loop for (name value) in (properties current)
+                     when (or (uiop:string-prefix-p "attachment/" name)
+                              (uiop:string-prefix-p "topic/" name))
+                       collect (list name value)))))))
+
+(defun move-collection (book selections collection)
+  "Check every (ID revision) before submitting one transaction."
+  (let ((value (optional-line collection)))
+    (unless (and selections (= (length selections) (length (remove-duplicates selections :key #'first))))
+      (error "Choose distinct notes."))
+    (with-store (writer view book)
+      (let ((facts
+              (loop for (key expected) in selections
+                    for current = (materialize view key)
+                    for changes = (property-changes key (properties current) (list (list "collection" value)))
+                    unless (eql expected (revision current)) do (error 'stale-edit)
+                    when changes append
+                      (list* (d:make-datom key :note/previous expected)
+                             (d:make-datom key :note/revision (1+ (tx:basis-tx-id view))) changes))))
+        (when facts (tx:transact writer facts))))))
+
 (defun saved-searches (book)
   (with-store (writer view book)
     (global-properties view)))
@@ -101,6 +142,16 @@
                     (search query (source note) :test #'char-equal)
                     (and index (matches-crm note query index))))))
      all)))
+
+(defun search-notes (notes query &optional index)
+  (cond ((equal query "") notes)
+        ((find (char query 0) "#@") (library-filter notes query))
+        (t (let ((by-id (or index (record-index notes))))
+             (loop for n in notes
+                   when (or (matches-crm n query by-id)
+                            (some (lambda (s) (and s (search query s :test #'char-equal)))
+                                  (list (title n) (source n) (property n "tags") (property n "collection"))))
+                     collect n)))))
 
 (defun visit-path (book) (format nil "~A.recent" (notebook-path book)))
 

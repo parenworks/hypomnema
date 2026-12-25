@@ -10,6 +10,7 @@ Basic.Popup {
     required property var adapter
     required property var calendar
     readonly property var rows: {
+        if (!visible) return []
         const result = []
         const plans = adapter.otherPlans
         const groups = ["alert", "overdue", "today", "deadline", "follow-up", "task"]
@@ -32,7 +33,7 @@ Basic.Popup {
     background: Rectangle { color: plan.host.paper; radius: plan.host.rounding; border.color: plan.host.edge }
     function visit(row): void {
         if (!row.local) {
-            if (host.canSwitch && adapter.visitPlan(row.path, row.id, row.block)) host.close()
+            if (host.canSwitch && adapter.visitPlan(row.path, row.id, row.block)) adapter.activateNotebook()
             return
         }
         close()

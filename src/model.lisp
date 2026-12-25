@@ -11,6 +11,7 @@
            #:schedule-note #:link-note #:save-document #:restore-revision #:block-rows #:save-source
            #:notebook-key #:write-private #:read-private #:json
            #:properties #:property #:update-properties #:toggle-flag #:daily-note
+           #:organize-note #:duplicate-note #:move-collection #:search-notes #:detach-file
            #:development-links #:link-development #:unlink-development
            #:mnemosyne-catalog #:mnemosyne-reference #:sextant-location #:caline-excerpt
            #:typed-record #:record-kind #:records #:find-record #:create-record #:rename-record

@@ -616,6 +616,75 @@ private slots:
         QCOMPARE(back.notebooks().size(), 1);
     }
 
+    void switchInPlace() {
+        QTemporaryDir dir;
+        const auto db = dir.filePath("book.log");
+        const auto prefs = dir.filePath("window.ini");
+        const auto key = dir.filePath("Field/notebook.key");
+        {
+            Backend personal(Notebook{db, {}, dir.path()});
+            QTRY_VERIFY(!personal.busy());
+            personal.command("create", {{"title", "Private"}, {"source", "Personal text"}});
+            QTRY_VERIFY(!personal.busy());
+            QVERIFY(personal.createNotebook("Field"));
+            QVERIFY(personal.selectNotebook(1));
+            Backend field(personal.nextNotebook());
+            QTRY_VERIFY(!field.busy());
+            field.command("create", {{"title", "Survey"}, {"source", "Field text"}});
+            QTRY_VERIFY(!field.busy());
+        }
+        withWindow([&](QQuickWindow *window, Backend &backend, const QString &) {
+            window->resize(1170, 760);
+            const auto surface = window->winId();
+            QSignalSpy visibility(window, &QWindow::visibleChanged);
+            QSignalSpy stopped(&backend, &Backend::stopped);
+            auto current = [&] { return backend.state()["note"].toMap()["title"].toString(); };
+            auto click = [&](const QString &name) {
+                QTRY_VERIFY(item(window->contentItem(), name) && item(window->contentItem(), name)->isVisible());
+                auto *button = item(window->contentItem(), name);
+                QTest::mouseClick(window, Qt::LeftButton, {}, button->mapToScene(button->boundingRect().center()).toPoint());
+            };
+            QTest::keyClick(window, Qt::Key_O, Qt::ControlModifier | Qt::ShiftModifier);
+            QTest::keyClick(window, Qt::Key_F6);
+            const auto appearance = window->property("appearance");
+            QPointer<QObject> old = window->findChild<QObject *>("search");
+            QVERIFY(old);
+            old->setProperty("text", "Personal text");
+            click("notebook:1");
+            QTRY_COMPARE(current(), "Survey");
+            QTRY_VERIFY(old.isNull());
+            QCOMPARE(backend.notebookName(), "Field");
+            QVERIFY(backend.encrypted());
+            QVERIFY(window->title().startsWith("Field"));
+            QVERIFY(window->findChild<QObject *>("search")->property("text").toString().isEmpty());
+            QCOMPARE(window->property("appearance"), appearance);
+            QVERIFY(backend.workspace()["tabs"].toList().isEmpty());
+            QTest::keyClick(window, Qt::Key_PageUp, Qt::ControlModifier | Qt::AltModifier);
+            QTRY_COMPARE(current(), "Private");
+            QCOMPARE(backend.workspace()["tabs"].toList().size(), 1);
+            QVERIFY(!backend.encrypted());
+            // A well-formed but wrong key must leave the current workspace usable.
+            QVERIFY(QFile::rename(key, key + ".original"));
+            write(key, QByteArray(32, 'x'));
+            QVERIFY(QFile::setPermissions(key, QFile::ReadOwner | QFile::WriteOwner));
+            click("notebook:1");
+            QTRY_VERIFY(!backend.busy() && !backend.error().isEmpty());
+            QCOMPARE(current(), "Private");
+            QVERIFY(QFile::rename(key, key + ".wrong"));
+            QVERIFY(QFile::rename(key + ".original", key));
+            QTest::keyClick(window, Qt::Key_B, Qt::ControlModifier | Qt::ShiftModifier);
+            QTRY_VERIFY(window->findChild<QObject *>("navigator")->property("opened").toBool());
+            click("openBook:1");
+            QTRY_COMPARE(current(), "Survey");
+            QVERIFY(backend.error().isEmpty());
+            QCOMPARE(window->winId(), surface);
+            QCOMPARE(window->size(), QSize(1170, 760));
+            QVERIFY(window->isVisible());
+            QCOMPARE(visibility.size(), 0);
+            QCOMPARE(stopped.size(), 0);
+        }, {}, db, prefs, dir.path());
+    }
+
     void consolidatedToday() {
         QTemporaryDir dir;
         const auto db = dir.filePath("book.log");
@@ -672,6 +741,10 @@ private slots:
             QCOMPARE(selected.path, path);
             QCOMPARE(selected.openId, 1);
             QCOMPARE(selected.openBlock, 2);
+            QTRY_COMPARE(backend.notebookName(), "Field");
+            QTRY_COMPARE(window->property("highlightedBlock").toInt(), 2);
+            QVERIFY(window->isVisible());
+            QVERIFY(backend.otherPlans().isEmpty());
         }, {}, db, prefs, dir.path());
         QCOMPARE(QFileInfo(path).size(), size);
         QFile settings(prefs);
@@ -690,6 +763,168 @@ private slots:
         QCOMPARE(local.unavailablePlans(), QStringList{"Field"});
         QVERIFY(local.otherPlans().isEmpty());
         QVERIFY(!local.visitPlan(path, 1, 2));
+    }
+
+    void everydayNotes() {
+        withWindow([](QQuickWindow *window, Backend &backend, const QString &) {
+            auto find = [&](const QString &name) { return item(window->contentItem(), name); };
+            auto note = [&] { return backend.state()["note"].toMap(); };
+            auto point = [](QQuickItem *i) { return i->mapToScene(i->boundingRect().center()).toPoint(); };
+            auto click = [&](const QString &key, Qt::MouseButton button = Qt::LeftButton) {
+                QTRY_VERIFY2(find(key) && find(key)->isVisible() && find(key)->isEnabled(), qPrintable(key));
+                // Hover and selection reveal controls and reposition the list.
+                QSignalSpy frame(window, &QQuickWindow::frameSwapped);
+                window->update();
+                QTRY_VERIFY(!frame.isEmpty());
+                QVERIFY(find(key));
+                QTest::mouseClick(window, button, {}, point(find(key)));
+            };
+            backend.command("create", {{"title", "Alpha"}, {"source", "Original"}});
+            QTRY_VERIFY(!backend.busy());
+            backend.command("create", {{"title", "Beta"}, {"source", "Other"}});
+            QTRY_VERIFY(!backend.busy());
+            auto *menu = window->findChild<QObject *>("noteActions");
+            auto *details = window->findChild<QObject *>("noteDetails");
+            QVERIFY(menu && details);
+            QTRY_VERIFY(find("noteRow:1") && find("noteRow:1")->y() > 0);
+            click("noteRow:1", Qt::RightButton);
+            QTRY_VERIFY(menu->property("opened").toBool());
+            QCOMPARE(note()["id"].toInt(), 1);
+            click("noteAction:organize");
+            QTRY_VERIFY(details->property("opened").toBool());
+            find("detailsTitle")->setProperty("text", "Fieldwork");
+            find("detailsTags")->setProperty("text", "test survey");
+            find("detailsCollection")->setProperty("text", "Research/Sea");
+            click("saveDetails");
+            QTRY_COMPARE(note()["title"].toString(), "Fieldwork");
+            QCOMPARE(note()["tags"].toString(), "test survey");
+            QCOMPARE(note()["collection"].toString(), "Research/Sea");
+            QCOMPARE(note()["source"].toString(), "Original");
+            QTest::keyClick(window, Qt::Key_D, Qt::ControlModifier);
+            QTRY_VERIFY(details->property("opened").toBool());
+            QCOMPARE(find("detailsTitle")->property("text").toString(), "Copy of Fieldwork");
+            click("saveDetails");
+            QTRY_COMPARE(backend.state()["library"].toList().size(), 3);
+            QVERIFY(note()["id"].toInt() != 1);
+            QCOMPARE(note()["source"].toString(), "Original");
+            QTest::keyClick(window, Qt::Key_F10, Qt::ShiftModifier);
+            QTRY_VERIFY(menu->property("opened").toBool());
+            click("noteAction:favorite");
+            QTRY_COMPARE(note()["favorite"].toInt(), 1);
+            QTRY_VERIFY(find("noteRow:1") && find("noteRow:1")->y() > 0);
+            QTest::mouseMove(window, point(find("noteRow:1")));
+            click("markNote:1");
+            QTRY_VERIFY(find("noteRow:1")->property("marked").toBool());
+            click("noteRow:3");
+            QTRY_VERIFY(find("noteRow:3")->property("marked").toBool());
+            click("moveMarked");
+            QTRY_VERIFY(details->property("opened").toBool());
+            find("detailsCollection")->setProperty("text", "Archive/2026");
+            click("saveDetails");
+            QTRY_VERIFY(!backend.busy() && !details->property("visible").toBool());
+            backend.browse("all", "@Archive");
+            QTRY_COMPARE(backend.state()["notes"].toList().size(), 2);
+            QCOMPARE(note()["collection"].toString(), "Archive/2026");
+            QTest::keyClick(window, Qt::Key_F2);
+            QTRY_VERIFY(details->property("opened").toBool());
+            QTest::keyClick(window, Qt::Key_Escape);
+            QTRY_VERIFY(!details->property("visible").toBool());
+            QTest::keyClick(window, Qt::Key_U, Qt::ControlModifier | Qt::ShiftModifier);
+            QTRY_VERIFY(find("pickerField") && find("pickerField")->hasActiveFocus());
+            find("pickerField")->setProperty("text", "Copy of Fieldwork");
+            QTest::keyClick(window, Qt::Key_Return);
+            QTRY_COMPARE(note()["title"].toString(), "Copy of Fieldwork");
+        });
+    }
+
+    void calendarTrash() {
+        withWindow([](QQuickWindow *window, Backend &backend, const QString &) {
+            auto find = [&](const QString &name) { return item(window->contentItem(), name); };
+            auto click = [&](const QString &key) {
+                QTRY_VERIFY(find(key) && find(key)->isVisible() && find(key)->isEnabled());
+                auto *button = find(key);
+                QTest::mouseClick(window, Qt::LeftButton, {}, button->mapToScene(button->boundingRect().center()).toPoint());
+            };
+            backend.command("event", {{"id", 0}, {"title", "Review"}, {"date", QDate::currentDate().toString(Qt::ISODate)},
+                                      {"time", "09:30"}, {"repeat", "weekly"}, {"colour", "mint"}});
+            QTRY_VERIFY(!backend.busy());
+            auto *form = window->findChild<QObject *>("appointment");
+            auto *trash = window->findChild<QObject *>("trash");
+            QTest::keyClick(window, Qt::Key_S, Qt::AltModifier | Qt::ControlModifier);
+            QTRY_VERIFY(form->property("opened").toBool());
+            click("trashEvent");
+            QTRY_VERIFY(trash->property("opened").toBool());
+            QTest::keyClick(window, Qt::Key_Escape);
+            QTRY_VERIFY(!trash->property("visible").toBool());
+            QVERIFY(form->property("opened").toBool());
+            QCOMPARE(backend.state()["library"].toList().size(), 1);
+            click("trashEvent");
+            QTRY_VERIFY(trash->property("opened").toBool());
+            click("confirmTrash");
+            QTRY_VERIFY(!form->property("visible").toBool() && !trash->property("visible").toBool());
+            QVERIFY(backend.state()["library"].toList().isEmpty());
+        });
+    }
+
+    void searchNotebooks() {
+        QTemporaryDir dir;
+        const auto db = dir.filePath("book.log");
+        const auto prefs = dir.filePath("window.ini");
+        {
+            Backend local(Notebook{db, {}, dir.path()});
+            QTRY_VERIFY(!local.busy());
+            local.command("create", {{"title", "Local"}, {"source", "tidal range"}});
+            QTRY_VERIFY(!local.busy());
+            QVERIFY(local.createNotebook("Field"));
+            QVERIFY(local.selectNotebook(1));
+            Backend other(local.nextNotebook());
+            QTRY_VERIFY(!other.busy());
+            other.command("create", {{"title", "Estuary"}, {"source", "private tidal readings"}});
+            QTRY_VERIFY(!other.busy());
+            QSignalSpy panel(&other, &Backend::panelReady);
+            other.command("backup-local", {});
+            QTRY_COMPARE(panel.size(), 1);
+            QVERIFY(QFileInfo::exists(panel.takeFirst().first().toMap()["backup"].toString()));
+        }
+        withWindow([&](QQuickWindow *window, Backend &backend, const QString &) {
+            const auto path = dir.filePath("Field/book.log");
+            auto find = [&](const QString &name) { return item(window->contentItem(), name); };
+            auto click = [&](const QString &key) {
+                QTRY_VERIFY(find(key) && find(key)->isVisible());
+                auto *button = find(key);
+                QTest::mouseClick(window, Qt::LeftButton, {}, button->mapToScene(button->boundingRect().center()).toPoint());
+            };
+            backend.openPlans();
+            backend.includePlan(path, true);
+            backend.closePlans();
+            auto search = [&] {
+                QTest::keyClick(window, Qt::Key_R, Qt::ControlModifier | Qt::ShiftModifier);
+                QTRY_VERIFY(find("bookQuery") && find("bookQuery")->hasActiveFocus());
+                find("bookQuery")->setProperty("text", "tidal");
+                QTest::keyClick(window, Qt::Key_Return);
+                QTRY_VERIFY(!backend.loadingPlans() && find("bookResult:Personal:1"));
+                QVERIFY(!backend.otherPlans().contains(path));
+            };
+            search();
+            click("searchSource:1");
+            QTRY_VERIFY(find("bookResult:Field:1"));
+            const auto row = backend.otherPlans().value(path).toList().first().toMap();
+            QCOMPARE(row["title"].toString(), "Estuary");
+            QCOMPARE(row.size(), 3);
+            QTest::keyClick(window, Qt::Key_Escape);
+            QTRY_VERIFY(backend.otherPlans().isEmpty());
+            search();
+            click("searchSource:1");
+            click("bookResult:Field:1");
+            QTRY_COMPARE(backend.state()["note"].toMap()["title"].toString(), "Estuary");
+            QTRY_VERIFY(!backend.busy());
+            QVERIFY(window->isVisible());
+            QVERIFY(backend.otherPlans().isEmpty());
+        }, {}, db, prefs, dir.path());
+        QFile settings(prefs);
+        QVERIFY(settings.open(QIODevice::ReadOnly));
+        const auto saved = settings.readAll();
+        QVERIFY(!saved.contains("tidal") && !saved.contains("Estuary"));
     }
 
     void noteTrash() {

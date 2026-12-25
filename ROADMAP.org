@@ -166,6 +166,11 @@ overlap. An initial capability is not completion of the whole phase.
     citations, generate a bibliography, Org drafts and Typst proofs,
     and revisit the submission basis. Later: more citation styles,
     rich document layout and optional metadata lookup.
+    Desktop usability review (19.5 to 19.7): switch notebooks in place,
+    navigate applications, restore notes from Trash and combine Today.
+    Right-click actions cover organization, copies, attachments,
+    follow-ups and scheduling. Search can include selected notebooks.
+    See the audit below for remaining gaps.
 20. Advanced reporting and document generation. Start with a repeatable
     report definition: sections, scope, date range, comparison basis
     and audience. Preview the selected data and explicit exclusions.
@@ -174,6 +179,20 @@ overlap. An initial capability is not completion of the whole phase.
     source revision. Keep preparation separate from delivery.
 21. Inspection scheduling and engineering specialisation are deferred.
     Retain existing local readiness checks.
+
+* Desktop usability audit (19.7)
+
+| Area | Available | Remaining |
+| Notes | Rename, duplicate, copy link, Trash and restore | Explicit cross-notebook transfer |
+| Notebooks | Switch in place, locate, create, verified local backup | Rename and graphical restore to a new folder |
+| Organization | Nested collection paths, tags, topic membership, bulk move | Browse a collection tree |
+| Navigation | Note menu, recent visits, tabs, notebook and collection label | Interactive path segments |
+| Search | Current list and opt-in notebook search | Advanced filter builder |
+| Attachments | Add, extract to new file, remove with history | Inline preview and open |
+| Editing | Editor undo and redo, draft checkpoints, conflict copies | Unified history across editor modes |
+| Calendar | Recurrence, reminders, reschedule, skip one, Trash series | More recurrence patterns |
+| CRM | Edit details, linked notes and follow-ups | Dedicated archive and correspondence workflow |
+| Settings | Writing preferences and notebooks in navigator | Unified settings panel |
 
 * Further specialist work
 

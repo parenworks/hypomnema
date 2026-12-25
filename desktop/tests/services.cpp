@@ -70,6 +70,28 @@ private slots:
         QFile saved(file);
         QVERIFY(saved.open(QIODevice::ReadOnly));
         QCOMPARE(saved.readAll(), "* Field study\n- [ ] Tea");
+        auto current = [&] { return backend.state()["note"].toMap(); };
+        auto attachment = [&](const QString &name) {
+            backend.chooseAttachment(current()["id"].toLongLong(), current()["revision"].toLongLong(), name);
+        };
+        attachment({});
+        QTRY_COMPARE(current()["attachments"].toList().size(), 1);
+        const auto name = QFileInfo(file).fileName();
+        QCOMPARE(current()["attachments"].toList().first().toString(), name);
+        const auto attached = current()["revision"];
+        attachment({});
+        QTRY_VERIFY(!backend.error().isEmpty());
+        QCOMPARE(current()["revision"], attached);
+        QSignalSpy extracted(&backend, &Backend::attachmentSaved);
+        QFile copy(dir.filePath("Extracted copy.org"));
+        mock.uri = QUrl::fromLocalFile(copy.fileName()).toString();
+        attachment(name);
+        QTRY_COMPARE(extracted.size(), 1);
+        QVERIFY(copy.open(QIODevice::ReadOnly));
+        QCOMPARE(copy.readAll(), "* Field study\n- [ ] Tea");
+        backend.command("detach", {{"name", name}});
+        QTRY_VERIFY(!backend.busy() && current()["attachments"].toList().isEmpty());
+        requests += 3;
         backend.command("event", {{"id", 0}, {"title", "Test alert"}, {"date", QDate::currentDate().toString(Qt::ISODate)},
                                   {"time", "00:00"}, {"colour", "mint"}, {"lead", "0"}});
         QTRY_VERIFY(!backend.busy());

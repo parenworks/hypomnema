@@ -37,6 +37,7 @@ Popup {
     readonly property string stamp: Qt.formatDate(current, "yyyy-MM-dd")
     readonly property string today: Qt.formatDate(new Date(), "yyyy-MM-dd")
     objectName: "calendarBoard"
+    signal trashNote(var row)
     anchors.centerIn: Overlay.overlay
     width: host.width - 32; height: host.height - 32
     modal: true; focus: true; padding: 20
@@ -144,7 +145,7 @@ Popup {
                 occurrence.close()
                 form.close()
             }
-            if (op === "occurrence" || op === "unschedule") form.close()
+            if (op === "occurrence" || op === "unschedule" || op === "trash") form.close()
             if (op === "task" || op === "check") task.close()
             if (board.visible) Qt.callLater(board.load)
         }
@@ -443,6 +444,9 @@ Popup {
             RowLayout {
                 LabelText { Layout.fillWidth: true; font.pixelSize: 20; text: form.original.repeat ? qsTr("Edit series")
                     : form.original.unscheduled ? qsTr("Schedule note") : form.original.id ? qsTr("Edit event") : qsTr("New event") }
+                ButtonItem { objectName: "trashEvent"; glyph: "trash"; hint: qsTr("Delete note")
+                    visible: done.visible; enabled: done.enabled && board.host.canSwitch
+                    onClicked: board.trashNote(form.original) }
                 ButtonItem { text: qsTr("This occurrence"); objectName: "editOccurrence"; ink: board.host.mint
                     visible: !!form.original.repeat; enabled: done.enabled; onClicked: occurrence.start() }
             }

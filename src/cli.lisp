@@ -46,6 +46,9 @@
   hypo capture TEXT              Save a quick thought
   hypo note TITLE [TEXT|-]       New note; - reads source from stdin
   hypo list | search WORDS       Recent notes or full-text matches
+  hypo search-json               Read a query on stdin, return matching titles and IDs
+  hypo duplicate ID REV TITLE    Copy text, tags, collection, topics and attachments
+  hypo detach ID REV NAME        Remove an attachment from the current revision
   hypo trash [ID REV]            List Trash or move a note to Trash
   hypo untrash ID REV            Restore a note from Trash
   hypo show ID [BASIS]           Read numbered source lines
@@ -156,11 +159,6 @@
 
 Use HYPO_DB=/absolute/path/book.log for a separate notebook.
 HYPO_KEY_FILE opens an encrypted book. HYPO_BACKUP_KEY_FILE selects an archive key.")
-
-(defun archive-key (book)
-  (or (when (uiop:getenv "HYPO_BACKUP_KEY_FILE") (load-key (uiop:getenv "HYPO_BACKUP_KEY_FILE")))
-      (notebook-key book)
-      (error "Set HYPO_BACKUP_KEY_FILE to a private key made with hypo keygen.")))
 
 (defun number-arg (arg)
   (let ((text (string-left-trim '(#\# #\b) arg)))
@@ -723,15 +721,25 @@ HYPO_KEY_FILE opens an encrypted book. HYPO_BACKUP_KEY_FILE selects an archive k
                                                       book (and b (find-note book (number-arg b))))))
           ((cmd "keygen" 1) (new-key a) (write-line "Private key created. Keep a separate secure copy."))
           ((cmd "backup" 0 1)
-           (dolist (file (backup-notebook book (archive-key book) a (uiop:getenv "HYPO_NAS")))
+           (dolist (file (backup-notebook book (hypomnema::archive-key book) a (uiop:getenv "HYPO_NAS")))
              (when file (format t "Verified ~A~%" file))))
-          ((cmd "verify" 1) (format t "Verified b~D~%" (verify-archive a (archive-key book))))
-          ((cmd "restore-copy" 2) (format t "Restored ~A~%" (restore-copy a (archive-key book) b)))
+          ((cmd "verify" 1) (format t "Verified b~D~%" (verify-archive a (hypomnema::archive-key book))))
+          ((cmd "restore-copy" 2) (format t "Restored ~A~%" (restore-copy a (hypomnema::archive-key book) b)))
           ((cmd "copy-without" 2) (format t "Created ~A~%" (copy-without book (number-arg a) b)))
           ((cmd "export-all" 1) (format t "Exported ~D documents.~%" (export-library book a)))
           ((cmd "attachments" 1) (dolist (name (attachments (note))) (write-line (safe-text name))))
           ((cmd "extract" 3) (extract-file (note) b c))
           ((cmd "list" 0) (display-list (documents book)))
+          ((cmd "search-json" 0)
+           (let ((query (string-trim '(#\Space #\Tab) (read-line))))
+             (write-line (json (map 'vector #'hypomnema.desktop::brief
+                                    (unless (equal query "") (search-notes (documents book) query)))))))
+          ((or (cmd "duplicate" 3) (cmd "detach" 3))
+           (let ((n (note)))
+             (unless (= (number-arg b) (revision n)) (error 'stale-edit))
+             (display-row (if (equal op "detach") (detach-file book n c)
+                              (duplicate-note book n c (or (property n "collection") "")
+                                               (or (property n "tags") ""))))))
           ((cmd "trash" 0) (display-list (trashed-notes book)))
           ((cmd "trash" 2) (display-row (move-to-trash book (number-arg a) (number-arg b))))
           ((cmd "untrash" 2) (display-row (restore-from-trash book (number-arg a) (number-arg b))))

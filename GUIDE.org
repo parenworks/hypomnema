@@ -376,6 +376,8 @@ lists Personal and your managed notebooks. Click a notebook to switch.
 The check mark, window title and document toolbar identify the active
 book. Save or cancel edits before switching. Each notebook has its own
 notes, directory, pipeline, applications, history, tabs and drafts.
+The window stays in place. If the next notebook fails to open, the
+current one remains selected.
 If Contacts looks empty, check the notebook name first.
 
 Choose the plus beside Notebooks or press Ctrl-Shift-B to see locations,
@@ -384,6 +386,13 @@ it. Keep a secure copy of the new folder's =notebook.key= separately
 from the log. The lock means encryption at rest, not a password prompt:
 the application can read the key as the current user. Personal is not
 converted to an encrypted book by this operation.
+
+*Open folder* and *Back up locally* apply to the active notebook named
+beside them. A local backup uses the notebook key or a configured
+=HYPO_BACKUP_KEY_FILE= and shows the verified archive path. It does
+not contact a NAS. For an unencrypted notebook, configure a separate
+backup key first. To recover into a new folder use =hypo restore-copy=
+with the matching archive key. Never restore over a working log.
 
 The manager looks in =$XDG_DATA_HOME/hypomnema= (normally
 =~/.local/share/hypomnema=). Personal uses =book.log=. Each managed
@@ -403,6 +412,11 @@ counts for this book only. Applications opens the module catalogue.
 | Ctrl-Alt-PgUp / PgDown | Previous / next managed notebook            |
 | Ctrl-Shift-A         | App navigator                                 |
 | Ctrl-N / Ctrl-E      | Create a note / edit the selected note        |
+| Shift-F10            | Open the selected note's actions              |
+| F2 / Ctrl-D          | Rename and organize / duplicate               |
+| Ctrl-Shift-J         | Add, save or remove attachments               |
+| Ctrl-Shift-U         | Recently visited notes in this session        |
+| Ctrl-Shift-R         | Search selected notebooks                     |
 | Ctrl-Delete          | Review moving the selected note to Trash      |
 | Ctrl-Shift-X         | Open this notebook's Trash                    |
 | Ctrl-Shift-P         | Find a command or open a document             |
@@ -487,9 +501,39 @@ stops unexpectedly, reopen the same notebook to recover the most recent
 checkpoint as a copy. Open another window for each additional stranded
 draft. Saving or explicitly discarding clears only that pane's draft.
 
+** Organize, copy and find notes
+
+Right-click a note in the list, use the three dots or press Shift-F10.
+The title at the top identifies the target. Use the arrow keys and
+Enter to choose an action. *Copy note link* copies an Org link for
+the same notebook, not a link across notebooks.
+
+Use F2 for title, collection and tags. A collection path such as
+=Work/Research= is inside this notebook. To move several notes, hover
+over one and click the square beside its title. Click other rows,
+then *Move to collection*. An empty path clears the collection.
+Escape cancels selection. A revision conflict rejects the entire move.
+
+Ctrl-D duplicates the note in this notebook with a new title. It
+copies text, including checklist marks, topic memberships and files.
+It does not duplicate reminders, sharing, CRM fields or approval state.
+The copy has its own history. Ctrl-Shift-J manages attachments up to
+4 MiB each. *Save as* writes an unencrypted copy to a new file. Removing
+an attachment leaves earlier revisions intact.
+
+Ctrl-K filters the current list. Use =@Work= for a collection and its
+children or =#coast= for a tag and its children. Ctrl-Shift-R searches
+the current notebook plus any others you select in the search panel.
+Press Enter to search. Click a result to open its source notebook and
+note. Search does not inherit Today's selection or remember queries
+or extra notebooks after closing.
+
 ** Delete and restore notes
 
 While reading a note, click the bin beside Edit or press Ctrl-Delete.
+In Calendar, the bin in the event form targets the whole underlying
+note, including every occurrence of a series. Use *This occurrence*
+to skip one date, or *Clear date* to keep the note without its schedule.
 Check the title, then choose *Move to Trash*. Escape cancels. The note
 leaves search, active lists, Today, calendars and reminders. Click Trash
 at the foot of the sidebar or press Ctrl-Shift-X and choose *Restore*.

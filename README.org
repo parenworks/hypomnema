@@ -17,6 +17,12 @@ Run =hypo desktop= and select a notebook in the sidebar. Ctrl-Shift-B
 opens the notebook manager. Ctrl-Shift-A opens the searchable app
 navigator for the active notebook. Switch books to see a different
 directory or pipeline without copying private records between them.
+The window stays open in place. Ctrl-Shift-R searches the current
+book and any others you select for that search.
+
+Right-click a note or press Shift-F10 to see its actions. Use F2 to
+rename, tag or move it, Ctrl-D to duplicate it and Ctrl-Shift-J to
+manage attachments. Ctrl-Shift-U returns to recently visited notes.
 When reading a note, use Ctrl-Delete to move it to Trash. Open Trash
 with Ctrl-Shift-X to restore it.
 

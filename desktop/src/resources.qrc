@@ -1,9 +1,13 @@
 <RCC>
     <qresource prefix="/">
         <file alias="Main.qml">Main.qml</file>
+        <file>Workspace.qml</file>
         <file>Glyph.qml</file>
         <file>ActionButton.qml</file>
         <file>Navigator.qml</file>
+        <file>NoteActions.qml</file>
+        <file>NoteDetails.qml</file>
+        <file>NotebookSearch.qml</file>
         <file>OutlineEditor.qml</file>
         <file>FindBar.qml</file>
         <file>WritingPanel.qml</file>

@@ -428,11 +428,16 @@ has a persistent Lisp child. Managed children drop inherited extension, Mnemosyn
 NAS and backup key overrides. QML gets names, log paths and key presence,
 not the key contents. Notebook creation uses the CLI key generator.
 
-A switch goes through the normal close and shutdown path, then creates
-a fresh backend and QML engine in the same application process. This
-keeps even identical note IDs, recovery slots, navigation history and
-outstanding responses separate. Workspace preferences are keyed by log
-path. The app navigator and command palette share destinations.
+A switch preserves the native window, QML engine, theme and writing
+preferences. The backend blocks edits while a candidate Lisp child
+opens the requested log in its own environment. Until it returns a
+workspace, the previous child and controls remain intact. A failed
+open leaves the current notebook selected. On success, the window
+saves the old layout, unloads its notebook controls, drops secondary
+reads and detaches the old child. A fresh Workspace receives the new
+snapshot, including any recovered draft. Navigation history, forms
+and search therefore do not survive across notebooks with identical
+IDs. Workspace preferences are keyed by log path.
 
 Today can request a summary from each explicitly included book through
 a short-lived =today-json= child. Each book has its own snapshot and
@@ -441,6 +446,18 @@ Only path hashes are saved as preferences, not the plan rows. A
 selection change invalidates pending reads, and closing Today drops
 the additional rows. An external row can navigate by source path,
 document and block ID but cannot send mutations to the active book.
+
+Search reuses the same sequential reader, never the saved Today
+selection. =search-json= receives the query over stdin and returns
+only matching IDs, revisions and titles. Source selection and results
+are transient. Opening a foreign result uses the same switch path as
+Today, not a lookup by numeric ID in the current book.
+
+Organizing one note updates title, collection and tags together.
+Moving a selection validates each ID and revision under one writer
+lock before transacting all changes. Duplication creates a fresh ID
+and block IDs, copying only text, tags, collection, topic membership
+and attachment fields. Attachment changes retain old data in history.
 
 The Qt client launches =hypo desktop-stdio= as an asynchronous child
 process with private pipes. The protocol is one UTF-8 JSON object per

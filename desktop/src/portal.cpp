@@ -34,6 +34,15 @@ void Backend::chooseOrg(bool exporting) {
     chooseFile(exporting ? tr("Export Org") : tr("Import Org"), exporting ? "note.org" : "", data);
 }
 
+void Backend::chooseAttachment(qint64 id, qint64 revision, const QString &name) {
+    auto data = selection();
+    data.insert("op", name.isEmpty() ? "attach" : "extract");
+    data.insert("id", id);
+    data.insert("revision", revision);
+    data.insert("name", name);
+    chooseFile(name.isEmpty() ? tr("Attach file") : tr("Save attachment"), QFileInfo(name).fileName(), data);
+}
+
 void Backend::chooseConsultPdf(qint64 record, qint64 revision) {
     chooseFile(tr("Export draft PDF"), "draft.pdf",
                {{"op", "consult-pdf"}, {"record", record}, {"basis", revision}});

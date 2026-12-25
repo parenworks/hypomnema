@@ -18,8 +18,6 @@
 #include "translator.h"
 #include "writing.h"
 
-static int runWindow(QGuiApplication &, Theme &, Translator &, Notebook &, int, char **, QStringList &);
-
 int main(int argc, char *argv[]) {
     if (argc > 1) {
         if (!std::strcmp(argv[1], "--version")) {
@@ -54,20 +52,8 @@ int main(int argc, char *argv[]) {
     app.installTranslator(&translator);
 
     Theme theme;
-    Notebook book = Notebook::initial();
+    Backend backend;
     auto keys = qEnvironmentVariable("OMARCHY_LOOK_KEYS").split(' ', Qt::SkipEmptyParts);
-    do {
-        const int result = runWindow(app, theme, translator, book, argc, argv, keys);
-        if (result || book.path.isEmpty()) return result;
-        argc = 1;
-    } while (true);
-}
-
-// Rebuild the entire view on a switch. IDs, selections, draft locks and
-// queued replies are local to one notebook, even when two books have #1.
-int runWindow(QGuiApplication &app, Theme &theme, Translator &translator, Notebook &book, int argc, char **argv,
-              QStringList &keys) {
-    Backend backend(book);
     const bool capture = argc == 2 && !std::strcmp(argv[1], "--capture");
     const bool today = argc == 2 && !std::strcmp(argv[1], "--today");
     if (argc == 2 && !capture && !today) backend.setImportFile(QString::fromLocal8Bit(argv[1]));
@@ -88,8 +74,6 @@ int runWindow(QGuiApplication &app, Theme &theme, Translator &translator, Notebo
     QVariantMap initial = writing;
     initial["capture"] = capture;
     initial["startToday"] = today;
-    initial["planNote"] = book.openId;
-    initial["planBlock"] = book.openBlock;
     if (remember || (today && !qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT")))
         backend.setWorkspaceFile(prefs.fileName());
     if (remember) {
@@ -143,7 +127,5 @@ int runWindow(QGuiApplication &app, Theme &theme, Translator &translator, Notebo
         });
     }
 
-    const int result = app.exec();
-    book = backend.nextNotebook();
-    return result;
+    return app.exec();
 }

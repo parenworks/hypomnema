@@ -27,11 +27,12 @@ Basic.Popup {
         close()
         Qt.callLater(destination.invoke)
     }
-    onClosed: { search.clear(); name.clear() }
+    property string backup: ""
+    onClosed: { search.clear(); name.clear(); backup = "" }
     anchors.centerIn: Basic.Overlay.overlay
     modal: true; focus: true; padding: 20
     width: Math.min(host.width - 40, managing ? 670 : 890)
-    height: Math.min(host.height - 40, managing ? 516 : 575)
+    height: Math.min(host.height - 40, managing ? 600 : 575)
     Basic.Overlay.modal: Rectangle { color: "#aa020812" }
     background: Rectangle { color: panel.host.paper; radius: panel.host.rounding; border.color: panel.host.edge }
     component Label: Text {
@@ -128,7 +129,20 @@ Basic.Popup {
             }
         }
         Label { visible: panel.managing && !!text; Layout.fillWidth: true; color: panel.host.gold
-            wrapMode: Text.Wrap; text: panel.adapter.notebookError }
+            wrapMode: Text.Wrap; text: panel.adapter.notebookError || panel.adapter.error }
+        RowLayout {
+            visible: panel.managing
+            Label { Layout.fillWidth: true; text: panel.adapter.notebookName; font.bold: true }
+            Button { glyph: "folder"; text: qsTr("Open folder"); onClicked: panel.adapter.locateNotebook() }
+            Button { objectName: "backupBook"; glyph: "lock"; text: qsTr("Back up locally")
+                enabled: !panel.adapter.busy && !!panel.adapter.state.canBackup
+                fill: panel.host.chosen; onClicked: { panel.backup = ""; panel.adapter.command("backup-local", {}) } }
+        }
+        Label { visible: panel.managing && !!panel.adapter.state.section && !panel.adapter.state.canBackup
+            Layout.fillWidth: true; color: panel.host.muted; font.pixelSize: 13; wrapMode: Text.Wrap
+            text: qsTr("Set HYPO_BACKUP_KEY_FILE to back up this notebook.") }
+        Label { visible: panel.managing && !!panel.backup; Layout.fillWidth: true; color: panel.host.mint
+            wrapMode: Text.Wrap; font.pixelSize: 13; text: qsTr("Verified backup: %1").arg(panel.backup) }
         ColumnLayout {
             visible: panel.managing && panel.adapter.managed
             Label { text: qsTr("New encrypted notebook"); font.bold: true }
