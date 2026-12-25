@@ -1508,9 +1508,9 @@ for a new notebook.
    criteria and a date. *Draft statement of work* includes these and
    the agreed scope. Internal cost rates, win probability, next actions
    and private notes are not client fields.
-6. Add an invoice with a reference, amount and one engagement. Supply
-   a description, due date and terms. *Draft invoice* uses the entered
-   total. It does not calculate tax or issue a number. Link payment
+6. Add an invoice and link one engagement. Supply a description, due
+   date and terms. Enter the total yourself or use *Edit charges*.
+   Reserve a reference before preparing a client copy. Link payment
    records to reconcile the invoice separately.
 
 The same operations from the CLI, using fictional data:
@@ -1570,9 +1570,9 @@ PDF and Org use the same client fields, including the agreed scope,
 deliverables, dates, terms and recorded amounts. The PDF is generated
 from the records, not from subsequent edits to a saved Org note.
 An invoice needs a reference, amount and exactly one engagement with
-a client. Check the entered amounts and terms yourself. No payment
-instructions, signature, tax calculation or invoice number are
-generated. Every page says DRAFT. Export does not change the notebook,
+a client. Check the amounts and terms yourself. Draft export adds no
+payment instructions, signature or number of its own. Every draft
+page says DRAFT. Export does not change the notebook,
 send mail or advance a workflow.
 
 The PDF is an ordinary unencrypted file even if the notebook is
@@ -1604,6 +1604,143 @@ The exporter calls =letterhead(body)= and =masthead()=, not a
 template's invoice, remittance or signature functions. Inspect your
 masthead and footer for details you intend to share. An invalid
 template stops the export. Test layout changes with fictional data.
+
+** Number, review and issue a document
+
+Use one authoritative notebook for each numbering series. For practice,
+set =HYPO_DB= to an absolute path for a disposable notebook and
+=XDG_DATA_HOME= to a separate private folder before starting Hypomnema.
+This avoids using the real letterhead or mistaking a test number
+for a business reservation.
+
+*** Business identity and numbering
+
+The optional =hypomnema/business.json= under =XDG_DATA_HOME= (normally
+=~/.local/share=) supplies the sender and first available references:
+
+#+begin_src json
+{
+  "from": "office@example.org",
+  "proposal": "Q-0003",
+  "engagement": "SOW-0001",
+  "invoice": "INV-2027-008"
+}
+#+end_src
+
+Use one plain email address, not a display name. An optional UTF-8
+=signature= file in the same directory supplies the plain mail
+signature. Neither file should contain a password. The letterhead is
+the separate Typst file described earlier.
+
+The *Reserve* button shows the proposed number. Compare it to your
+previous documents before committing. A reservation increments the
+highest matching numeric suffix in the current notebook, never below
+the configured starting point. Set a new prefix yourself for a new
+financial year. The profile does not track numbers across books or
+scan external invoices. Without a profile the series start at
+=Q-0001=, =SOW-0001= and =INV-0001=. A draft invoice with an existing
+reference keeps it. Numbered records cannot be rolled back with
+=record-restore=. Existing unreserved records retain their original
+workflow for manually recorded issues.
+
+*** Itemised charges
+
+In Consultancy choose a draft invoice or a fixed proposal without a
+rate card. Choose *Edit charges*, enter the description, quantity and
+unit price including its currency, then *Add* for each extra row.
+Enter discount and tax as percentages, not fractions. *Update total*
+replaces the complete itemisation and writes the calculated total.
+An accepted itemised proposal carries its lines into the engagement.
+
+The equivalent CLI example uses the =job= and =rev= function from the
+earlier exercise. The example rates are fictional.
+
+#+begin_src sh
+invoice=$(hypo record-new invoice "Site survey" | awk 'NR == 1 {print $1}')
+hypo record-link "$invoice" engagement "$job"
+hypo consult-number "$invoice" "$(rev "$invoice")" INV-2027-008
+hypo consult-items "$invoice" "$(rev "$invoice")" - <<'JSON'
+{
+  "items": [
+    {"description":"Inspection", "quantity":"2", "price":"500 GBP"},
+    {"description":"Report", "quantity":"1", "price":"350 GBP"}
+  ],
+  "discount":"5", "tax":"20"
+}
+JSON
+hypo consult-document "$invoice"
+#+end_src
+
+The subtotal is 1350.00 GBP. Subtract 67.50 GBP, then add 256.50 GBP
+tax for 1539.00 GBP. Each line, discount and tax rounds separately
+to the currency precision, with ties to even. Quantities and percentages
+are decimal strings. Both percentages default to zero. One document
+uses one currency, a single discount and a single tax rate. This is not
+a tax rules engine.
+
+For a submitted time entry or expense already linked to the engagement,
+replace a line in the JSON with, for example,
+={"description":"Field survey","source":42,"revision":17}=.
+Use numeric record and revision IDs. Review the description yourself.
+Time uses minutes at the engagement's hourly or daily rate, never the
+entry's internal cost. Expenses use the recorded amount. Shared,
+duplicate, stale and previously invoiced allocations are rejected.
+Replace these itemisations through the CLI. The source records are not
+marked billed or reimbursed. Review the allocations again if their
+details change before approval.
+
+*** Keep the exact client PDF
+
+1. *Prepare client copy* freezes a numbered document for review and
+   renders a PDF of at most 4 MiB. Unlike draft exports, it has no
+   DRAFT label. It is not yet issued. Keep this file private.
+2. *Save retained PDF* and examine it. *Withdraw* a review or approval
+   to edit the source and prepare a replacement. Changes to linked
+   client fields or submitted allocations can block approval or issue.
+3. *Approve*, then *Issue* and confirm. This records a local decision,
+   not a signature, email, payment or client acceptance. Invoice issue
+   advances the invoice to issued. Proposal delivery and engagement
+   stages remain separate. Issued invoices are frozen except for
+   recording payment status. *Supersede* a proposal or statement before
+   preparing a new edition.
+4. Choose *Save retained PDF* again for the same bytes, even if the
+   letterhead or Typst has changed. =consult-history= lists edition
+   changes, revisions and SHA256 checksums. Use an earlier revision
+   with =consult-copy= to recover an earlier copy, not to reissue it.
+
+#+begin_src sh
+hypo consult-edition "$invoice" "$(rev "$invoice")" review
+hypo consult-copy "$invoice" for-review.pdf
+#+end_src
+
+Only after reviewing the PDF and deciding to issue it:
+
+#+begin_src sh
+hypo consult-edition "$invoice" "$(rev "$invoice")" approve
+hypo consult-edition "$invoice" "$(rev "$invoice")" issue
+hypo consult-history "$invoice"
+hypo consult-copy "$invoice" issued.pdf
+#+end_src
+
+Archived editions are part of the notebook. Use a full encrypted backup
+to keep history. Plain =export-all= includes current charges and the
+latest retained PDF, including withdrawn or superseded copies. Check the
+status in =records.json=. Protect the exported directory accordingly.
+
+*** Prepare correspondence
+
+On an issued record, enter one recipient and choose *Save unsent email*.
+Or use the following command with a configured sender:
+
+#+begin_src sh
+hypo consult-mail "$invoice" "$(rev "$invoice")" client@example.org review.eml
+#+end_src
+
+The owner-only file contains the recipient, sender, subject, plain text
+signature if configured, and the exact issued PDF. It is not encrypted.
+In aerc, =:eml /absolute/path/review.eml= opens it for inspection.
+This is a viewer, not a send command. Hypomnema does not enter a live
+mailbox, enqueue messages or mark correspondence sent.
 
 ** Model a contract before accepting
 

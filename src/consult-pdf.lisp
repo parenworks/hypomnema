@@ -1,10 +1,12 @@
 (in-package #:hypomnema)
 
 (defun consult-letterhead ()
-  (let* ((data (or (uiop:getenv-pathname "XDG_DATA_HOME" :ensure-directory t)
-                   (merge-pathnames ".local/share/" (user-homedir-pathname))))
-         (path (merge-pathnames "hypomnema/letterhead.typ" data)))
-    (when (uiop:file-exists-p path) (truename path))))
+  (let ((path (business-file "letterhead.typ")))
+    (when (uiop:file-exists-p path)
+      (let ((target (truename path)))
+        (unless (cl-ppcre:scan "^[A-Za-z0-9._-]+\\.typ\\z" (file-namestring target))
+          (error "Choose a simple Typst letterhead filename."))
+        target))))
 
 (defun consult-typst-source (document layout letterhead)
   (with-output-to-string (out)

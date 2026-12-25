@@ -39,6 +39,13 @@ void Backend::chooseConsultPdf(qint64 record, qint64 revision) {
                {{"op", "consult-pdf"}, {"record", record}, {"basis", revision}});
 }
 
+void Backend::chooseEdition(qint64 record, qint64 revision, const QString &recipient) {
+    const bool mail = !recipient.isEmpty();
+    chooseFile(mail ? tr("Save unsent email") : tr("Save retained PDF"), mail ? "review.eml" : "edition.pdf",
+               {{"op", mail ? "consult-mail" : "consult-copy"}, {"record", record},
+                {"basis", revision}, {"recipient", recipient}});
+}
+
 void Backend::chooseFile(const QString &title, const QString &suggested, const QJsonObject &operation) {
     if (!m_requestPath.isEmpty() || busy() || m_editing) return;
     m_export = operation;

@@ -728,6 +728,11 @@
 
 (defun application-data (events rows notes)
   (object "catalogue" (coerce (hypomnema::module-cards events) 'vector)
+          "series" (when (hypomnema::module-enabled-p (hypomnema::module-entry "consultancy" events))
+                     (let ((series (object)))
+                       (dolist (name '("proposal" "invoice" "engagement") series)
+                         (setf (gethash name series)
+                               (ignore-errors (hypomnema::next-commercial-number rows (hypomnema::series-start name)))))))
           "grids" (map 'vector (lambda (event) (hypomnema::application-grid event rows (today) notes))
                        (hypomnema::active-modules events))))
 
@@ -750,6 +755,14 @@
                      ((equal op "consult-pdf")
                       (hypomnema::consult-pdf book (gethash "record" request) (gethash "path" request)
                                               :expected (gethash "basis" request))
+                      (return-from dispatch (object "exported" 1)))
+                     ((equal op "consult-copy")
+                      (hypomnema::edition-copy book (gethash "record" request) (gethash "path" request)
+                                               :expected (gethash "basis" request))
+                      (return-from dispatch (object "exported" 1)))
+                     ((equal op "consult-mail")
+                      (hypomnema::edition-mail book (gethash "record" request) (gethash "basis" request)
+                                               (gethash "recipient" request) (gethash "path" request))
                       (return-from dispatch (object "exported" 1)))
                      ((equal op "calendar") (return-from dispatch (object "calendar" (calendar-data notes request))))
                      ((equal op "dev-catalog")
@@ -798,7 +811,16 @@
                       (ext:load-extensions)
                       (multiple-value-setq (notes rows events) (library-snapshot book)))
                      ((member op '("module-list" "module-action" "module-draft" "module-git" "dev-pause" "refresh"
-                                   "consult-start" "consult-quote" "consult-draft") :test #'equal)
+                                   "consult-start" "consult-quote" "consult-draft"
+                                   "consult-number" "consult-items" "consult-edition") :test #'equal)
+                      (when (member op '("consult-number" "consult-items" "consult-edition") :test #'equal)
+                        (let ((key (gethash "record" request)) (rev (gethash "basis" request)))
+                          (setf updated
+                                (cond ((equal op "consult-number")
+                                       (hypomnema::reserve-commercial-number book key rev nil (gethash "number" request)))
+                                      ((equal op "consult-items")
+                                       (hypomnema::itemise-commercial-record book key rev request))
+                                      (t (hypomnema::move-edition book key rev (gethash "action" request)))))))
                       (when (member op '("consult-start" "consult-quote") :test #'equal)
                         (let ((key (gethash "record" request)) (rev (gethash "basis" request)))
                           (setf updated
@@ -853,7 +875,7 @@
                                       (t "all")))))))
                (let ((data (workspace notes request rows events)))
                  (when (member op '("module-list" "module-action" "module-git" "dev-pause"
-                                    "consult-start" "consult-quote") :test #'equal)
+                                    "consult-start" "consult-quote" "consult-number" "consult-items" "consult-edition") :test #'equal)
                    (setf (gethash "applications" data) (application-data events rows notes)))
                  (when updated (setf (gethash "updatedRecord" data) (id updated)))
                  (setf (gethash "path" data) (namestring (notebook-path book)))

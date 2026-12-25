@@ -24,6 +24,12 @@
   hypo consult-start PROPOSAL REV [PROJECT]        Plan an accepted engagement
   hypo consult-document ID [BASIS] | consult-draft ID [BASIS]   Preview Org or save a private draft
   hypo consult-pdf ID NEW.pdf [BASIS]   Export a client draft with local Typst
+  hypo consult-number ID REV [FIRST]    Reserve a reference, e.g. INV-0001
+  hypo consult-items ID REV FILE|-       Replace charges from JSON
+  hypo consult-edition ID REV review|approve|issue|withdraw|supersede
+  hypo consult-history ID               Show retained editions and their checksums
+  hypo consult-copy ID NEW.pdf [BASIS]  Extract the exact retained PDF
+  hypo consult-mail ID REV TO NEW.eml   Prepare an unsent email with the issued PDF
   hypo portal-grant PERSON ORG reader|reviewer THROUGH
   hypo portal-preview NOTE        Check the exact text and revision before sharing
   hypo portal-share GUEST NOTE REVISION THROUGH
@@ -515,6 +521,24 @@ HYPO_KEY_FILE opens an encrypted book. HYPO_BACKUP_KEY_FILE selects an archive k
           ((cmd "consult-pdf" 2 3)
            (format t "Draft PDF saved / b~D~%"
                    (hypomnema::consult-pdf book (number-arg a) b :basis (and c (number-arg c)))))
+          ((cmd "consult-number" 2 3)
+           (let ((row (hypomnema::reserve-commercial-number book (number-arg a) (number-arg b) c)))
+             (display-record row)
+             (write-line (hypomnema::commercial-number row))))
+          ((cmd "consult-items" 3)
+           (display-record (hypomnema::itemise-commercial-record book (number-arg a) (number-arg b)
+                                                                 (yason:parse (input-file c))) t))
+          ((cmd "consult-edition" 3)
+           (let ((row (hypomnema::move-edition book (number-arg a) (number-arg b) c)))
+             (display-record row)
+             (write-line (property row "consultancy/status"))))
+          ((cmd "consult-history" 1)
+           (write-line (json (coerce (hypomnema::edition-history book (number-arg a)) 'vector))))
+          ((cmd "consult-copy" 2 3)
+           (hypomnema::edition-copy book (number-arg a) b :basis (and c (number-arg c))))
+          ((cmd "consult-mail" 4)
+           (hypomnema::edition-mail book (number-arg a) (number-arg b) c (fifth args))
+           (write-line "Unsent draft saved. Check the recipient and attachment before sending."))
           ((cmd "dev-centre" 0 1)
            (let ((queue (hypomnema::command-lines book (and a (number-arg a)))))
              (write-line (first queue))

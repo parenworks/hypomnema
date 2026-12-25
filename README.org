@@ -108,8 +108,10 @@ clients or just one. The proposal keeps the quoted terms when the
 card changes. Follow accepted work into Projects, draft a statement
 of work and compare invoices with payments. Create an editable Org
 note or choose *Export draft PDF* to render the record with local
-Typst. An optional letterhead stays on your machine. Neither action
-sends anything. The figures below are fictional.
+Typst. Reserve a reference, itemise charges, review the exact client
+PDF and record approval and issue separately. Save an unsent email
+with the retained PDF attached. The optional business profile and
+letterhead stay on your machine. The figures below are fictional.
 
 [[file:desktop/share/consultancy.png]]
 

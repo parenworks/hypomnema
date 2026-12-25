@@ -352,6 +352,7 @@ ApplicationWindow {
         }
         function onExported() { exported.show(qsTr("Org file saved")) }
         function onPdfExported() { exported.show(qsTr("Draft PDF saved")) }
+        function onEditionExported(mail) { exported.show(mail ? qsTr("Unsent email saved") : qsTr("Retained PDF saved")) }
         function onWorkspaceUpdated(op) {
             if (win.startToday && win.reading) {
                 win.startToday = false

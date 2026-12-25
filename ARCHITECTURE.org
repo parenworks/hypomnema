@@ -140,6 +140,22 @@ into the notebook. Only after Typst succeeds and the bounded output
 has a PDF header does the writer create a new owner-only file.
 Historical selection pins data and date, not fonts or template files.
 
+Commercial reservations and charges live on the source record.
+The writer compares the displayed reservation with the next available
+number before committing. Quantities are rationals. Itemisation
+updates amount, source links and reviewed source revisions together.
+Time costs and receipt paths are never copied into client fields.
+The profile supplies numbering floors, not a shared sequence service.
+
+For client editions the writer checks the rendered projection again
+after compilation, including the linked records. The record retains the
+projection, PDF bytes, source basis, dates, status and SHA256 digest.
+Approval and issue verify the bytes and projection without compiling.
+Withdrawal or supersession retains the old version through Kairos
+history. A full backup preserves all editions. The private desktop
+pipe passes record references, not base64 PDFs. The mail exporter
+writes an unsent multipart file and has no delivery transport.
+
 Record creation stores the application ID beside the type. Reads
 of raw records need no extension code. Writes resolve the current
 owner against the writer's view, bind the entity schema only for the

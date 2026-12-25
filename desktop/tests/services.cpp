@@ -54,6 +54,7 @@ private slots:
         qunsetenv("HYPO_KEY_FILE");
         qputenv("HYPO_DB", db.toUtf8());
         qputenv("XDG_DATA_HOME", dir.path().toUtf8());
+        int requests = 3;
         Backend backend(db);
         QTRY_VERIFY(!backend.busy());
         backend.command("create", {{"title", "Local draft"}, {"source", "* Field study\n- [ ] Tea"}});
@@ -101,6 +102,40 @@ private slots:
             QVERIFY(document.open(QIODevice::ReadOnly));
             QVERIFY(document.read(5) == "%PDF-");
             QCOMPARE(exported.size(), 1);
+            auto version = revision;
+            auto edit = [&](const QString &op, const QString &action) {
+                backend.command(op, {{"record", key}, {"basis", version}, {"action", action}, {"number", "Q-0001"}});
+                QTRY_VERIFY(!backend.busy());
+                QVERIFY2(backend.error().isEmpty(), qPrintable(backend.error()));
+                QProcess lookup;
+                lookup.start(cli, {"record", QString::number(key)});
+                QVERIFY(lookup.waitForFinished());
+                const auto latest = QString::fromUtf8(lookup.readAllStandardOutput()).simplified().section(' ', 1, 1);
+                QVERIFY(latest.mid(1).toLongLong() > version);
+                version = latest.mid(1).toLongLong();
+            };
+            edit("consult-number", {});
+            edit("consult-edition", "review");
+            QSignalSpy savedEdition(&backend, &Backend::editionExported);
+            mock.uri = QUrl::fromLocalFile(dir.filePath("edition.pdf")).toString();
+            backend.chooseEdition(key, version, {});
+            QTRY_COMPARE(savedEdition.size(), 1);
+            QCOMPARE(savedEdition.first().first().toBool(), false);
+            edit("consult-edition", "approve");
+            edit("consult-edition", "issue");
+            QVERIFY(QDir(dir.path()).mkpath("hypomnema"));
+            QFile profile(dir.filePath("hypomnema/business.json"));
+            QVERIFY(profile.open(QIODevice::WriteOnly));
+            profile.write(R"({"from":"office@example.org"})");
+            profile.close();
+            mock.uri = QUrl::fromLocalFile(dir.filePath("review.eml")).toString();
+            backend.chooseEdition(key, version, "client@example.org");
+            QTRY_COMPARE(savedEdition.size(), 2);
+            QCOMPARE(savedEdition.last().first().toBool(), true);
+            QFile email(dir.filePath("review.eml"));
+            QVERIFY(email.open(QIODevice::ReadOnly));
+            QVERIFY(email.readAll().contains("Q-0001.pdf"));
+            requests += 4;
             mock.uri = QUrl::fromLocalFile(file).toString();
         }
         backend.chooseOrg(false);
@@ -108,7 +143,7 @@ private slots:
         QCOMPARE(imported.first().at(0).toString(), "Local draft");
         QCOMPARE(imported.first().at(1).toString(), "* Field study\n- [ ] Tea");
         QVERIFY(backend.editing());
-        QCOMPARE(mock.requests, QStandardPaths::findExecutable("typst").isEmpty() ? 3 : 5);
+        QCOMPARE(mock.requests, requests);
         QCOMPARE(backend.state()["library"].toList().size(), 2);
         QSignalSpy stopped(&backend, &Backend::stopped);
         backend.shutdown();

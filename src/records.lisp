@@ -117,6 +117,18 @@
 
 (defvar *current-entity* nil)
 
+(defun commercial-number (row)
+  (or (property row "consultancy/number")
+      (and (equal (record-kind row) "invoice") (record-value row "reference"))))
+
+(defun check-commercial-number (view number &optional except)
+  (when (and number
+             (loop for row in (snapshot-items view t)
+                   thereis (and (not (eql except (id row)))
+                                (equal "consultancy" (property row "module"))
+                                (string-equal number (or (commercial-number row) "")))))
+    (error "Document reference already in use.")))
+
 (defun record-facts (view kind title fields &optional project extra)
   (multiple-value-bind (entity owner) (module-owner view kind)
     (when entity
@@ -125,6 +137,8 @@
         (when (and state (not (equal initial (second state)))) (error "Start at ~A." initial))
         (unless state (push (list "state" initial) fields))
         (push (list "module" owner) extra)))
+    (when (and (equal owner "consultancy") (equal kind "invoice"))
+      (check-commercial-number view (second (assoc "reference" fields :test #'equal))))
     (let ((*record-module* owner)
           (hypomnema.extensions::*registry*
             (if entity (cons (entity-schema entity) hypomnema.extensions::*registry*)
@@ -140,12 +154,15 @@
 (defun create-record (book kind title &optional fields)
   (insert-record book kind title fields))
 
-(defun change-record (book record function)
+(defun change-record (book record function &key edition-transition)
   (check-type record typed-record)
   (change-item book record
     (lambda (current view)
       (multiple-value-bind (entity owner) (module-owner view (record-kind current))
         (unless (equal owner (property current "module")) (error "Original application required."))
+        (when (and (not edition-transition)
+                   (member (property current "consultancy/status") '("review" "approved" "issued") :test #'equal))
+          (error "This edition is frozen. Withdraw a review before changing the document."))
         (let ((*current-entity* entity) (*record-module* owner)
               (hypomnema.extensions::*registry*
                 (if entity (cons (entity-schema entity) hypomnema.extensions::*registry*)
@@ -203,6 +220,17 @@
              (old (assoc name (record-fields current) :test #'equal)))
         (when (and old (not (property current (first change))))
           (error "This field's type changed. Restore the original schema before editing."))
+        (when (and (equal *record-module* "consultancy") (not (equal text (third old))))
+          (when (and (member name '("amount" "fee" "billing" "rate" "units") :test #'equal)
+                     (property current "consultancy/charges"))
+            (error "Replace the itemisation instead of changing its total."))
+          (when (equal (record-kind current) "invoice")
+            (when (equal name "reference")
+              (when (property current "consultancy/number") (error "Reserved number cannot change."))
+              (check-commercial-number view text (id current)))
+            (when (and (property current "consultancy/number") (equal name "state")
+                       (or (equal text "draft") (equal (third old) "draft")))
+              (error "Use the numbered document review and issue workflow."))))
         (when *current-entity*
           (when (equal name "state") (validate-transition *current-entity* current text view))
           (unless text (protect-required current name)))
@@ -215,7 +243,12 @@
                      (not (equal text (third old))))
             (push '("development/observed" nil) changes)
             (when (equal name "commit") (push '("field/tests/text" nil) changes)))
-          (property-changes (id current) (properties current) changes))))))
+          (property-changes (id current) (properties current) changes))))
+    :edition-transition
+    (and (equal (property record "consultancy/status") "issued")
+         (if (equal (record-kind record) "invoice")
+             (and (equal name "state") (member text '("paid" "issued") :test #'equal))
+             (member name '("state" "next" "probability" "withdrawn") :test #'equal)))))
 
 (defun record-documents (record notes)
   (loop for (nil key) in (record-links record "document")
@@ -226,6 +259,15 @@
   (change-record book record
     (lambda (current view)
       (let ((key (format nil "link/~A/~D" role target)))
+        (when (and (equal (record-kind current) "invoice")
+                   (or (and (property current "consultancy/charges") (member role '("time" "expense") :test #'equal))
+                       (and (property current "consultancy/allocations") (equal role "engagement"))))
+          (error "Replace the itemisation before changing its allocations."))
+        (when (and present (equal (record-kind current) "invoice")
+                   (member role '("time" "expense") :test #'equal)
+                   (some (lambda (other) (and (property other "consultancy/allocations") (property other key)))
+                         (snapshot-items view t)))
+          (error "This allocation is already in a bill."))
         (cond ((not present)
                (when (= 1 (length (record-links current role))) (protect-required current role))
                (unless (property current key) (error "No such relationship.")))
@@ -243,12 +285,20 @@
                  (check-prerequisites view current (list target) nil role))
                (when (and (equal "work-item" (record-kind current)) (equal role "depends-on"))
                  (check-prerequisites view current (list target) (finished-p current)))))
-        (property-changes (id current) (properties current) (list (list key (when present "yes"))))))))
+        (property-changes (id current) (properties current) (list (list key (when present "yes"))))))
+    ;; Issuing a statement of work must not end project delivery or billing.
+    :edition-transition (and (equal (property record "consultancy/status") "issued")
+                             (equal (record-kind record) "engagement")
+                             (member role '("project" "time" "expense" "contract" "document") :test #'equal))))
 
 (defun restore-record (book record basis)
   (change-record book record
     (lambda (current view)
+      (when (or (property current "consultancy/number") (property current "consultancy/charges"))
+        (error "Do not roll back a commercial reservation or itemisation. Review a new edition."))
       (let* ((key (id current)) (past (materialize (at-basis view basis) key t)))
+        (when (and (equal "consultancy" (property current "module")) (equal (record-kind past) "invoice"))
+          (check-commercial-number view (commercial-number past) key))
         (when (and *current-entity* (not (equal (record-value current "state") (record-value past "state"))))
           (error "Move to the saved workflow stage before restoring fields."))
         (when *current-entity*

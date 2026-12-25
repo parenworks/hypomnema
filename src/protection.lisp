@@ -75,6 +75,16 @@
                           (gethash "type" obj) (record-kind record)
                           (gethash "fields" obj) (coerce (record-fields record) 'vector)
                           (gethash "links" obj) (coerce (record-links record) 'vector))
+                 when (property record "consultancy/charges") do
+                   (setf (gethash "charges" obj) (yason:parse (property record "consultancy/charges")))
+                 when (property record "consultancy/number") do
+                   (setf (gethash "number" obj) (commercial-number record))
+                 when (property record "consultancy/pdf") do
+                   (let ((name (format nil "edition-~D.pdf" (id record))))
+                     (write-new-bytes (merge-pathnames name root) (edition-bytes record))
+                     (setf (gethash "edition" obj)
+                           (module-map "file" name "status" (property record "consultancy/status")
+                                       "sha256" (property record "consultancy/sha256"))))
                  collect obj) out)))
       (export-documents root notes))))
 

@@ -15,8 +15,8 @@
                (:file "src/records") (:file "src/projects")
                (:file "src/requests") (:file "src/reports") (:file "src/sharing")
                (:file "src/applications") (:file "src/system-map") (:file "src/builds")
-               (:file "src/specialists") (:file "src/consultancy") (:file "src/forecast")
-               (:file "src/protection") (:file "src/consult-pdf")
+               (:file "src/specialists") (:file "src/billing") (:file "src/consultancy") (:file "src/forecast")
+               (:file "src/protection") (:file "src/consult-pdf") (:file "src/editions")
                (:static-file "src/consultancy.typ")))
 
 (asdf:defsystem "hypomnema/tui"

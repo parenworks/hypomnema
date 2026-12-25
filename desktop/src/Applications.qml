@@ -121,7 +121,8 @@ Basic.Popup {
             panel.dataSet = panel.adapter.state.applications
             if (panel.centre && !panel.grid) panel.select("development")
             if (panel.commercial && !panel.grid) panel.select("consultancy")
-            if (op === "consult-start" || op === "consult-quote")
+            if (op === "consult-items") practice.pricing = false
+            if (["consult-start", "consult-quote", "consult-number", "consult-items", "consult-edition"].includes(op))
                 practice.selectRecord(panel.adapter.state.updatedRecord)
             if (op === "module-action" && panel.designing && panel.createdKey) {
                 panel.select(panel.createdKey)
@@ -188,6 +189,7 @@ Basic.Popup {
         }
         Consultancy {
             id: practice
+            series: panel.dataSet.series || ({})
             visible: panel.commercial
             Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredHeight: 1; Layout.preferredWidth: 1
             host: panel.host; adapter: panel.adapter; editor: panel.editor

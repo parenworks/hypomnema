@@ -25,7 +25,9 @@ Development session and release records and Consultancy deliverables
 can refer to work items. Personal finance adds cash scenarios.
 Ctrl-Alt-U opens Consultancy. The desktop and =hypo consult-pdf=
 render proposals, statements of work and invoices as draft PDFs
-when Typst is installed. No schema upgrade is needed for PDF export.
+when Typst is installed. Reserve references, itemise charges, approve
+and issue a retained client copy, and export an unsent email. These
+operations use record revisions and do not change pinned definitions.
 
 * Development and research
 

@@ -242,6 +242,7 @@ void Backend::receive() {
             }
         } else if (data.contains("exported")) {
             if (op == "consult-pdf") emit pdfExported();
+            else if (op == "consult-copy" || op == "consult-mail") emit editionExported(op == "consult-mail");
             else emit exported();
         } else if (data.contains("calendar")) {
             emit calendarReady(data["calendar"].toObject()["days"].toArray().toVariantList());

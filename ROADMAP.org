@@ -143,8 +143,10 @@ overlap. An initial capability is not completion of the whole phase.
     currency, scoped proposals, engagement handover, linked project
     work, cost and invoice review. Draft proposals, statements of
     work and invoices as Org notes or A4 PDFs with an optional local
-    letterhead. Next: invoice numbering, charges from reviewed allocations and changes
-    to agreed scope. Keep acceptance, issue and payment separate.
+    letterhead. Reserve numbers, itemise fees and submitted
+    allocations, approve and issue retained PDFs and prepare unsent
+    correspondence. Next: agreed scope variations, billing corrections
+    and renewals. Keep acceptance, issue and payment separate.
 17. Portfolio. Working: shared programme and all-work views with
     project rollups and allocation warnings. Next: named portfolios,
     individual availability calendars and resource levelling.

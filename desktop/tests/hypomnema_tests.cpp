@@ -812,6 +812,8 @@ private slots:
             };
             QTest::keyClick(window, Qt::Key_U, Qt::ControlModifier | Qt::AltModifier);
             QTRY_VERIFY(find("practiceRows") && find("practiceRows")->property("count").toInt() == 1);
+            press("reserveNumber");
+            QTRY_VERIFY(find("editionReview") && find("editionReview")->isVisible());
             press("practice:rate-card");
             QTRY_VERIFY(find("quoteTitle") && find("quoteTitle")->isVisible());
             find("quoteTitle")->setProperty("text", "Tide tables");
@@ -822,6 +824,22 @@ private slots:
             QVERIFY(QJsonDocument::fromVariant(backend.state()).toJson().contains("2000.00 GBP"));
             find("practiceFilter")->setProperty("text", "Pier survey");
             press("practiceStart");
+            press("practice:invoice");
+            auto invoice = run({"record-new", "invoice", "Consultation", "reference=TEST-245"});
+            QVERIFY(!invoice.isEmpty());
+            backend.command("module-list", {});
+            QTRY_VERIFY(!backend.busy());
+            press("editCharges");
+            auto type = [&](const QString &name, const QString &text) {
+                QTRY_VERIFY(find(name) && find(name)->isVisible());
+                find(name)->forceActiveFocus();
+                for (auto ch : text) QTest::keyClick(window, ch.toLatin1());
+            };
+            type("chargeName0", "review");
+            type("chargePrice0", "250 GBP");
+            press("saveCharges");
+            QTRY_VERIFY(QJsonDocument::fromVariant(backend.state()).toJson().contains("250.00 GBP"));
+            press("practice:engagement");
             press("practiceDraft");
             QTRY_VERIFY(!window->findChild<QObject *>("applications")->property("opened").toBool());
             QVERIFY(QJsonDocument::fromVariant(backend.state()).toJson().contains("DRAFT: Statement of work"));
