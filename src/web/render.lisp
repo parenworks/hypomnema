@@ -560,6 +560,24 @@
            (:h2 (string-capitalize heading) " / " (length entries))
            (dolist (item entries) (:raw (work-card item)))))))))))
 
+(defun command-centre-html (review)
+  (let ((queue (hypomnema::command-queue review)))
+    (when queue
+      (spinneret:with-html-string
+        (:div :class "dev-centre"
+         (:table
+          (:caption "Development command centre")
+          (:thead (:tr (dolist (heading '("Repository" "Branch" "Git" "Build" "Tests" "Next action"))
+                         (:th :scope "col" heading))))
+          (:tbody
+           (dolist (card queue)
+             (:tr
+              (:th :scope "row"
+               (:button :data-on-click "/act" :data-param-op "section"
+                        :data-param-arg (format nil "record/~D" (gethash "id" card)) (gethash "title" card)))
+              (dolist (key '("branch" "git" "buildStatus" "testStatus" "action"))
+                (:td (or (gethash key card) "?"))))))))))))
+
 (defun review-html (review)
   (spinneret:with-html-string
     (:details :class "specialist"
@@ -603,6 +621,8 @@
           (:div :class "work-end" (:h2 (gethash "label" app))
            (:span (format nil "~D open / ~D overdue" (gethash "open" app) (gethash "late" app))))
           (let ((review (gethash "review" app)))
+            (when (and selected (equal key "development") review)
+              (:raw (or (command-centre-html review) "")))
             (when (and review (plusp (length (gethash "cards" review)))) (:raw (review-html review))))
           (loop for total across (gethash "totals" app) do (:p total))
           (loop for item across (gethash "items" app) do

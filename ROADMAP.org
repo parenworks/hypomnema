@@ -134,12 +134,16 @@ overlap. An initial capability is not completion of the whole phase.
 15. Development. Working: compare observed Git changes, trace ASDF
     systems and affected repositories, run owner-selected builds and
     tests against checked revisions, pause and resume linked work
-    with Mnemosyne references and Sextant locations. Next: installed
-    artifact identity, optional system selection for individual builds,
-    editor session capture and explicitly configured GitHub sync.
+    with Mnemosyne references and Sextant locations. The command
+    centre ranks observed work and shows dependencies and history.
+    Compare a build output with an installed file, a running Linux
+    executable or a local deployment copy. Later: system selection
+    for builds, editor session capture and opt-in GitHub sync.
 16. Consultancy. Working: weighted proposals, billing models, linked
-    work, cost and invoice review. Next: reusable rate cards, scoped
-    proposals, statements of work and rendered invoice documents.
+    work, cost and invoice review. Next priority: reusable rate cards,
+    scoped proposals and statements of work. Carry agreed scope into
+    shared projects and draft invoices from accepted work and
+    reviewed charges. Keep acceptance, issue and payment separate.
 17. Portfolio. Working: shared programme and all-work views with
     project rollups and allocation warnings. Next: named portfolios,
     individual availability calendars and resource levelling.

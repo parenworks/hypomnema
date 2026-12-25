@@ -1945,6 +1945,51 @@ means the comparison is incomplete. A local comparison cannot tell
 whether someone has since pushed to a server. Refresh tracking refs
 yourself when appropriate. No application runs Git in the background.
 
+** Start the day in the Development command centre
+
+Press Ctrl-Alt-K or open Applications and press Alt-3. If Development
+is disabled, the shortcut takes you to its definition. Enable it
+explicitly. Add repository records under Applications, then select
+*Command centre*. A fresh notebook is not scanned automatically.
+
+The table shows the last observations, not a live GitHub view. Read
+across each line: branch, Git comparison, build, tests and a proposed
+action. By default, failures come first, then local changes and
+divergence, artifact differences, observations to refresh or update,
+missing runs, other warnings and paused work. Check prerequisites
+with =hypo dev-plan= before building. Priority is not build order.
+
+Click a column heading to sort or reverse it. Choose a queue or type
+a fragment of a title, branch, system or handover. Use the arrow keys
+in the table to change repository and Enter to edit. The lower pane
+has four views:
+
+1. *Handover*. Open linked notes and sessions. For an open session,
+   type a next action and choose Pause to checkpoint it. Resume
+   explicitly moves a paused session back to open. Reading does not.
+2. *Dependencies*. Select a supplier or consumer to move to it,
+   clearing any filter which could hide the new selection. The lists
+   show immediate neighbours. Use =dev-impact= for the full chain.
+3. *Run history*. Inspect the revisions, dates, outcomes, durations
+   and inputs. A test remains in this list after a later build clears
+   its credit. The output fingerprint appears if one was recorded.
+4. *Check Git*. Supply a trusted checkout and record status or scan
+   ASDF. The main Refresh button only rereads the notebook.
+
+Even means equal to the locally known upstream. Unknown means no
+captured run, even if someone entered a test status manually. Stale
+means the input IDs or commits have changed. Check inputs means an
+otherwise successful run needs review, for example due to local edits.
+
+In the terminal palette choose Development command centre and a
+repository. In the browser choose Applications, then Development.
+On the CLI, append a basis to either command for a historical view:
+
+#+begin_src sh
+hypo dev-centre
+hypo dev-runs "$repo"
+#+end_src
+
 ** Trace Common Lisp dependencies
 
 Open Applications with Ctrl-Alt-M, select Development and switch to
@@ -2033,6 +2078,40 @@ An older pass marked stale is not evidence for the new commits.
 Use =hypo module-review development b24= to inspect an earlier run
 and =hypo module-json development= for the machine-readable input IDs,
 commits and results. A manually entered =tests= field is not a run.
+
+[[file:desktop/share/development-impact.png]]
+
+** Compare a build with an installed or running program
+
+For a trusted standalone project with a Make target that writes
+=build/charts=, use the revision helper from the scan example.
+For a project with dependencies, put the usual dependency pairs
+before the artifact option. Use absolute paths and replace the
+example file names with your own. Run only the checks you need.
+
+#+begin_src sh
+hypo dev-run "$app" "$(rev "$app")" "$appdir" build \
+  --artifact "$appdir/build/charts" -- make build
+hypo dev-check "$app" "$(rev "$app")" installed "$HOME/.local/bin/charts"
+hypo dev-check "$app" "$(rev "$app")" running "$pid"
+hypo dev-check "$app" "$(rev "$app")" deployed "$local_deployment_copy"
+hypo dev-resume "$app"
+#+end_src
+
+The first command fingerprints the selected file after a successful
+exit. A missing output prevents recording the run. Choose the actual
+output, not a pre-existing unrelated file. The remaining checks read
+files without executing them. The running check reads the executable
+for one explicitly supplied Linux process ID, not a script, loaded
+libraries or a separate Lisp core. Deployed means a local file you
+identify as the deployment copy. There is no remote enquiry.
+
+Match and Different describe bytes compared with the last recorded
+build output. Recheck means the observation predates the build.
+No build ID means the latest build has no recorded fingerprint.
+Even a match can be an old build: check the input status separately.
+Dates refer to observations, not ongoing monitoring. No check
+installs, starts or deploys software, or certifies a release.
 
 ** Leave a handover
 

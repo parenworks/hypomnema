@@ -158,6 +158,7 @@
                      ("Development notes" . ":dev")
                      ("Browse records" . :records) ("New record" . :new-record)
                      ("Project work" . :work) ("Application home" . :apps)
+                     ("Development command centre" . :dev-centre)
                      ("Reports" . :reports) ("Requests" . :requests) ("Guest access" . :guests)
                      ("Contacts" . ":contacts") ("Pipeline" . ":pipeline") ("Follow-ups" . ":follow-ups")
                      ("Project directory" . :directory)
@@ -180,6 +181,13 @@
           (t (case key
                (:records (browse-records desk note))
                (:work (project-work desk))
+               (:dev-centre
+                (let* ((queue (hypomnema::command-lines book))
+                       (repo (choose (first queue) (rest queue))))
+                  (when repo
+                    (setf (message desk)
+                          (choose "HANDOVER" (loop for line in (hypomnema::resume-development book repo)
+                                                  collect (cons line line)))))))
                (:apps
                 (let* ((key (choose "APPLICATIONS"
                               (cons '("Home" . nil)

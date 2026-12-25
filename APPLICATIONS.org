@@ -45,6 +45,12 @@ repositories with a paused session. See the guide for =dev-run=,
 the only command here that launches an owner-supplied build or test.
 The map and run observations work with existing repository records.
 
+Ctrl-Alt-K opens the Development command centre. Select a repository
+to inspect its handover, move to a supplier or consumer, or view the
+run history. The browser shows the priority table when Development
+is selected. The terminal command palette opens the same queue.
+Only the owner CLI can launch a build or compare an executable.
+
 For an evidence review, link different publications using =supports=,
 =contradicts= and =qualifies=. Inspect the counts and open the linked
 records before recording a conclusion. A link records your judgement,

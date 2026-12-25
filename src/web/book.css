@@ -275,6 +275,12 @@ textarea {flex:1;resize:vertical;line-height:1.65;min-height:270px;padding:0;fon
 .specialist [data-attention="1"] {border-inline-start-color:var(--accent)}
 .specialist [data-attention="1"] strong {color:var(--accent)}
 .specialist button {text-align:start;overflow-wrap:anywhere;max-width:100%}
+.dev-centre {overflow-x:auto;max-width:100%;margin-block:1rem}
+.dev-centre table {width:100%;border-collapse:collapse}
+.dev-centre caption {text-align:start;font-weight:700;color:var(--green);margin-block:8px}
+.dev-centre td,.dev-centre th {padding:8px;text-align:start;vertical-align:top;min-width:6em;overflow-wrap:anywhere}
+.dev-centre tbody tr:nth-child(odd) {background:var(--wash)}
+.dev-centre button {text-align:start;max-width:100%;overflow-wrap:anywhere}
 .app-grid h2 {font:600 1.4rem var(--display);color:var(--heading)}
 .app-grid .work-end {flex-wrap:wrap;gap:8px}
 #app-new input,#app-new select {flex:1 1 140px;min-width:0;width:auto}

@@ -16,6 +16,14 @@ Basic.Popup {
     property var drafts: []
     property string createdKey: ""
     property bool reviewing: false
+    property bool centre: false
+    function openCentre(): void {
+        select("development")
+        centre = true
+        if (!visible) open()
+        else desk.focusTable()
+    }
+    function receiveRuns(data): void { desk.history = data }
     readonly property bool inReview: reviewing && !!grid?.review
     readonly property var catalogue: dataSet.catalogue || []
     readonly property var cards: catalogue.filter(c => c.definition.label.toLowerCase().includes(filter.text.toLowerCase())
@@ -48,6 +56,7 @@ Basic.Popup {
     background: Rectangle { color: panel.host.paper; radius: panel.host.rounding; border.color: panel.host.edge }
     function load() { if (!adapter.busy) adapter.command("module-list", {}) }
     function select(id) {
+        centre = false
         key = id
         designing = false
         reviewing = !!grid?.review?.cards.length
@@ -66,7 +75,7 @@ Basic.Popup {
         const definition = {id: createdKey, label: label.text.trim(), version: 1, requires: requires.text.trim(), entities: drafts}
         adapter.command("module-action", {module: createdKey, action: "install", expected: 0, definition: JSON.stringify(definition)})
     }
-    function design() { designing = true; label.forceActiveFocus() }
+    function design() { centre = false; designing = true; label.forceActiveFocus() }
     function fieldValue(row, name) {
         return row.fields.find(f => f[0] === name)?.[2] ||
             row.links.filter(link => link.startsWith(name + ": ")).map(link => link.slice(name.length + 2)).join(", ")
@@ -80,13 +89,15 @@ Basic.Popup {
         pattern.text = spec.template
         drafts = drafts.filter((d, i) => i !== index)
     }
-    onOpened: { load(); filter.forceActiveFocus() }
-    onClosed: dataSet = ({})
+    onOpened: { load(); if (centre) desk.focusTable(); else filter.forceActiveFocus() }
+    onClosed: { centre = false; dataSet = ({}) }
+    Shortcut { sequence: "Alt+3"; enabled: panel.visible && !panel.editor.visible && !panel.designing
+        onActivated: panel.centre ? panel.select("development") : panel.openCentre() }
     Shortcut { sequence: "Ctrl+N"; enabled: panel.visible && !panel.editor.visible && !panel.designing; onActivated: panel.design() }
     Shortcut { sequence: "Alt+1"; enabled: panel.visible && !panel.editor.visible && !panel.designing && panel.cards.length > 0
         onActivated: panel.select(panel.cards[0].definition.id) }
     Shortcut { sequence: "Alt+2"; enabled: panel.visible && !panel.editor.visible && !panel.designing && !!panel.grid?.review
-        onActivated: panel.reviewing = !panel.reviewing }
+        onActivated: { panel.centre = false; panel.reviewing = !panel.reviewing } }
     Connections {
         target: panel.editor
         function onClosed() { if (panel.visible) panel.load() }
@@ -99,6 +110,7 @@ Basic.Popup {
             if (op === "record-set") { panel.load(); return }
             if (!panel.adapter.state.applications) return
             panel.dataSet = panel.adapter.state.applications
+            if (panel.centre && !panel.grid) panel.select("development")
             if (op === "module-action" && panel.designing && panel.createdKey) {
                 panel.select(panel.createdKey)
                 panel.drafts = []
@@ -139,15 +151,28 @@ Basic.Popup {
         LayoutMirroring.enabled: panel.host.rtl; LayoutMirroring.childrenInherit: true
         spacing: 12
         RowLayout {
-            Label { text: qsTr("Applications"); font.family: panel.host.displayFace; font.pixelSize: 26 }
-            Button { text: qsTr("Home"); onClicked: panel.select("") }
+            Label { text: panel.centre ? qsTr("Development command centre") : qsTr("Applications")
+                font.family: panel.host.displayFace; font.pixelSize: panel.width < 900 ? 20 : 26 }
+            Button { visible: !panel.centre && !panel.designing && panel.key === "development" && !!panel.grid
+                text: qsTr("Command centre"); fill: panel.host.chosen; onClicked: panel.openCentre() }
+            Button { text: panel.centre ? qsTr("Applications") : qsTr("Home")
+                onClicked: panel.select(panel.centre ? "development" : "") }
             Button { text: qsTr("Refresh"); onClicked: panel.load() }
-            Button { text: qsTr("Designer"); objectName: "appDesigner"; fill: panel.host.chosen; onClicked: panel.design() }
+            Button { visible: !panel.centre; text: qsTr("Designer"); objectName: "appDesigner"; fill: panel.host.chosen; onClicked: panel.design() }
             Button { glyph: "close"; hint: qsTr("Close panel"); onClicked: panel.close() }
         }
         Label { visible: !!text; text: panel.adapter.error; color: panel.host.gold }
+        DevelopmentCentre {
+            id: desk
+            visible: panel.centre
+            panelHeight: panel.height
+            Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredHeight: 1; Layout.preferredWidth: 1
+            host: panel.host; adapter: panel.adapter; editor: panel.editor
+            cards: panel.centre ? (panel.grid?.review?.cards || []) : []
+            onNoteRequested: function(key) { panel.close(); panel.host.openNote(key) }
+        }
         RowLayout {
-            visible: !panel.designing; Layout.fillHeight: true; spacing: 16
+            visible: !panel.designing && !panel.centre; Layout.fillHeight: true; spacing: 16
             ColumnLayout {
                 Layout.preferredWidth: Math.min(260, panel.width * .27); Layout.maximumWidth: Layout.preferredWidth
                 Layout.fillHeight: true

@@ -173,6 +173,23 @@ sorted list of repository IDs and commits, the exit outcome, timing
 and basis in a new immutable revision. Pausing a session stores
 the analogous observed input list and next action together.
 
+The command centre projects the same review cards in all clients.
+Git state, the build and the test each have their own signal. A
+manual status never supplies a successful run. A changed input set
+invalidates a pass; ambiguous, dirty or unobserved inputs prevent
+one from appearing current. The desktop requests history only for
+the selected repository, at its displayed revision. Walk previous
+revisions and include a run only at its own basis, not every later
+revision which carries it forward.
+
+An optional SHA256 identifies the output named by the operator at
+build time. Separate observations fingerprint a supplied regular
+file or the executable of a specified Linux process. The notebook
+holds identity, role, day and basis, not a filesystem path or PID.
+A newer build requires a new observation even for identical bytes.
+These observations do not update manual version fields, assert that
+the command produced a file, verify a service or advance a deployment.
+
 All clients retry short writer-lock collisions only while opening a
 store. No command, edit callback or transaction is replayed by this
 retry. The notebook remains the sole store for application records.

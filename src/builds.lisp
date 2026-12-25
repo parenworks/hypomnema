@@ -38,7 +38,7 @@
 (defun run-advice (item)
   (multiple-value-bind (items cycle) (checkout-order (list item))
     (let* ((row (checkout-row item)) (stamp (input-stamp items))
-           (issues (input-problems items cycle)) (lines nil))
+           (problems (input-problems items cycle)) (issues nil) (lines nil))
       (dolist (kind '("build" "test"))
         (let* ((run (recorded-run row kind))
                (changed (and run (not (equal (gethash "inputs" run) stamp)))))
@@ -49,11 +49,11 @@
           (when (or (not run) changed (not (equal (gethash "result" run) "pass")))
             (when (or run (property row "development/systems"))
               (push (if (equal kind "build") "Rebuild" "Retest") issues)))))
-      (values (nreverse issues) (nreverse lines)))))
+      (values (append problems (nreverse issues)) (nreverse lines) stamp problems))))
 
 (defun checkout-details (item)
   (let ((row (checkout-row item)))
-    (multiple-value-bind (issues runs) (run-advice item)
+    (multiple-value-bind (issues runs stamp problems) (run-advice item)
       (values
        (append
         (when (property row "development/systems")
@@ -67,7 +67,7 @@
         (when (checkout-external item)
           (list (format nil "Outside map: ~{~A~^, ~}" (sort (copy-list (checkout-external item)) #'string<))))
         runs issues)
-       issues))))
+       issues stamp problems))))
 
 (defun build-plan (book key basis)
   (with-store (writer current book)
@@ -125,30 +125,86 @@
                  (round (* 1000 (- (get-internal-real-time) start)) internal-time-units-per-second))
       (sb-ext:process-close process))))
 
-(defun development-run (book key expected kind paths command)
+(defun artifact-id (path)
+  (unless (and (uiop:absolute-pathname-p path)
+               (sb-posix:s-isreg (sb-posix:stat-mode (sb-posix:stat path))))
+    (error "Choose an absolute path to a regular file."))
+  (ironclad:byte-array-to-hex-string (ironclad:digest-file :sha256 path)))
+
+(defun development-run (book key expected kind paths command &optional artifact)
   (unless (and (member kind '("build" "test") :test #'equal) command)
     (error "Choose build or test and supply a command."))
+  (when artifact
+    (unless (and (equal kind "build") (uiop:absolute-pathname-p artifact))
+      (error "Use an absolute output path with build.")))
   (let* ((items (with-store (writer view book) (run-selection view key expected paths)))
          (root (checkout-row (find key items :key #'checkout-id))))
     (check-run-paths items paths)
     (multiple-value-bind (code elapsed) (execute-check (cdr (assoc key paths)) command)
-      (check-run-paths items paths)
       (let* ((result (if (zerop code) "pass" "fail"))
-             (saved (change-record book root
+             (digest (when (and artifact (zerop code)) (artifact-id artifact)))
+             (run (module-map "inputs" (input-stamp items) "result" result
+                              "exit" code "ms" elapsed "day" (today) "artifact" digest)))
+        (check-run-paths items paths)
+        (let ((saved (change-record book root
                       (lambda (row view)
                         (let ((now (run-selection view key expected paths)))
                           (unless (and (equal (input-stamp items) (input-stamp now))
                                        (equal (mapcar (lambda (i) (revision (checkout-row i))) items)
                                               (mapcar (lambda (i) (revision (checkout-row i))) now)))
                             (error 'stale-edit)))
+                        (setf (gethash "basis" run) (1+ (tx:basis-tx-id view)))
                         (property-changes key (properties row)
-                          (list* (list (run-property kind)
-                                      (json (module-map "inputs" (input-stamp items) "result" result
-                                                        "exit" code "ms" elapsed "day" (today)
-                                                        "basis" (1+ (tx:basis-tx-id view)))))
-                                (scalar-change "repository" "tests" (when (equal kind "test") result))
+                          (list* (list (run-property kind) (json run))
+                                 (scalar-change "repository" "tests" (when (equal kind "test") result))
                                  (when (equal kind "build") (list (list (run-property "test") nil)))))))))
-        (values saved code)))))
+          (values saved code))))))
+
+(defun artifact-property (role) (concatenate 'string "development/artifact/" role))
+
+(defun observe-artifact (book key expected role target)
+  (unless (member role '("installed" "running" "deployed") :test #'equal)
+    (error "Choose installed, running or deployed."))
+  (let ((row (find-record book key)))
+    (unless (eql expected (revision row)) (error 'stale-edit))
+    (unless (and (equal "development" (property row "module")) (equal "repository" (record-kind row)))
+      (error "Choose a Development repository."))
+    (let* ((path (if (equal role "running")
+                     (progn
+                       (unless (cl-ppcre:scan "^[1-9][0-9]*\\z" target) (error "Choose a numeric process ID."))
+                       (format nil "/proc/~A/exe" target))
+                     target))
+           (digest (artifact-id path)))
+      (change-record book row
+        (lambda (current view)
+          (property-changes key (properties current)
+            (list (list (artifact-property role)
+                        (json (module-map "id" digest "day" (today) "basis" (1+ (tx:basis-tx-id view))))))))))))
+
+(defun artifact-observations (row build)
+  (let ((expected (and build (gethash "artifact" build))))
+    (loop for role in '("installed" "running" "deployed")
+          for text = (property row (artifact-property role)) when text collect
+            (let* ((obs (yason:parse text)) (same (equal expected (gethash "id" obs))))
+              (setf (gethash "role" obs) role
+                    (gethash "comparison" obs)
+                    (cond ((not expected) "No build ID")
+                          ((< (gethash "basis" obs) (gethash "basis" build)) "Recheck")
+                          (same "Match") (t "Different")))
+              obs))))
+
+(defun development-runs (book key &optional basis)
+  (with-store (writer view book)
+    (let* ((snapshot (at-basis view basis)) (repo (materialize snapshot key t)))
+      (unless (and (module-enabled-p (module-entry "development" (module-events snapshot)))
+                   (equal (property repo "module") "development") (equal (record-kind repo) "repository"))
+        (error "Choose a Development repository."))
+      (coerce
+       (loop for row = repo then (materialize (at-basis view (previous row)) key t)
+             append (loop for kind in '("build" "test") for run = (recorded-run row kind)
+                          when (and run (eql (revision row) (gethash "basis" run)))
+                            collect (progn (setf (gethash "kind" run) kind) run))
+             until (zerop (previous row))) 'vector))))
 
 (defun pause-session (book key expected next)
   (let ((row (find-record book key)))

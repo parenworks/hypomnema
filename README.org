@@ -78,7 +78,12 @@ for the systems affected by a change. Pause work with =hypo dev-pause=
 and return with =hypo dev-resume=. If a dependency moved, an earlier
 test pass stays in history but the review calls for a retest.
 
-[[file:desktop/share/development-impact.png]]
+Press Ctrl-Alt-K for the Development command centre. Sort the
+repository list, follow dependencies in either direction and inspect
+a run before resuming a session. =hypo dev-centre= prints the same
+queue. The example uses fictional repositories and local test results.
+
+[[file:desktop/share/command-centre.png]]
 
 Enable Research to put papers, questions and claims beside the same
 projects. Link supporting and contrary evidence separately. Home
@@ -336,6 +341,7 @@ environment rather than variables from this shell.
 | Alt-N                    | Toggle Network inside the graph           |
 | Ctrl-Alt-W               | Save and open named workspaces            |
 | Ctrl-Alt-D               | Development links on the current note     |
+| Ctrl-Alt-K               | Development command centre                |
 | Ctrl-Alt-E               | Browse and edit records                   |
 | Ctrl-Alt-B               | Projects, programmes and work             |
 | Ctrl-Alt-R in notebook   | Review incoming requests                  |

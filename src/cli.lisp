@@ -57,7 +57,9 @@
   hypo dev-plan [BASIS] | dev-impact ID [BASIS]    Build order and reverse dependencies
   hypo dev-system NAME [BASIS]    Trace one ASDF system without unrelated siblings
   hypo dev-changes FROM_BASIS [TO_BASIS]   Compare observed inputs and run results
-  hypo dev-run ID REV PATH build|test [DEP_ID PATH ...] -- PROGRAM [ARG ...]
+  hypo dev-centre [BASIS] | dev-runs ID [BASIS]     Action queue or run history
+  hypo dev-run ID REV PATH build|test [DEP_ID PATH ...] [--artifact OUTPUT] -- PROGRAM [ARG ...]
+  hypo dev-check ID REV installed|deployed PATH | dev-check ID REV running PID
   hypo dev-link ID PROJECT [ADR_ID]  Select one link from the same input
   hypo dev-sextant ID PATH LINE COLUMN   Record a one-based source location
   hypo dev-caline ID [REVIEW]    Review one copied channel line on stdin, then confirm
@@ -470,11 +472,13 @@ HYPO_KEY_FILE opens an encrypted book. HYPO_BACKUP_KEY_FILE selects an archive k
   (let ((end (position "--" args :test #'equal :start (min 5 (length args)))))
     (unless (and end (oddp end) (nth (1+ end) args))
       (error "Use dev-run ID REV PATH build|test [DEP_ID PATH ...] -- PROGRAM [ARG ...]."))
-    (let* ((key (number-arg (second args)))
+    (let* ((artifact (and (>= end 7) (equal "--artifact" (nth (- end 2) args)) (nth (1- end) args)))
+           (key (number-arg (second args)))
            (paths (cons (cons key (fourth args))
-                        (loop for (id path) on (subseq args 5 end) by #'cddr collect (cons (number-arg id) path)))))
+                        (loop for (id path) on (subseq args 5 (if artifact (- end 2) end)) by #'cddr
+                              collect (cons (number-arg id) path)))))
       (multiple-value-bind (row code)
-          (hypomnema::development-run book key (number-arg (third args)) (fifth args) paths (nthcdr (1+ end) args))
+          (hypomnema::development-run book key (number-arg (third args)) (fifth args) paths (nthcdr (1+ end) args) artifact)
         (display-record row)
         (format t "~A exit ~D~%" (fifth args) code)
         (unless (zerop code) (finish-output) (uiop:quit code))))))
@@ -495,6 +499,21 @@ HYPO_KEY_FILE opens an encrypted book. HYPO_BACKUP_KEY_FILE selects an archive k
           ((or (member op '("modules" "home" "dev-scan") :test #'equal) (uiop:string-prefix-p "module-" op))
            (application-command book args))
           ((equal op "dev-run") (run-command book args))
+          ((cmd "dev-centre" 0 1)
+           (let ((queue (hypomnema::command-lines book (and a (number-arg a)))))
+             (write-line (first queue))
+             (dolist (item (rest queue)) (write-line (safe-text (car item))))))
+          ((cmd "dev-runs" 1 2)
+           (loop for run across (hypomnema::development-runs book (number-arg a) (and b (number-arg b))) do
+             (format t "b~D ~A ~A ~A / exit ~D / ~D ms~@[ / SHA256 ~A~]~%"
+                     (gethash "basis" run) (gethash "day" run) (gethash "kind" run) (gethash "result" run)
+                     (gethash "exit" run) (gethash "ms" run) (gethash "artifact" run))))
+          ((cmd "dev-check" 4)
+           (let ((row (hypomnema::observe-artifact book (number-arg a) (number-arg b) c (fifth args))))
+             (display-record row)
+             (let ((obs (find c (hypomnema::artifact-observations row (hypomnema::recorded-run row "build"))
+                              :test #'equal :key (lambda (ob) (gethash "role" ob)))))
+               (format t "~A: ~A / SHA256 ~A~%" c (gethash "comparison" obs) (gethash "id" obs)))))
           ((cmd "dev-pause" 3)
            (display-record (hypomnema::pause-session book (number-arg a) (number-arg b) c) t))
           ((or (cmd "dev-plan" 0 1) (cmd "dev-impact" 1 2) (cmd "dev-changes" 1 2) (cmd "dev-system" 1 2))

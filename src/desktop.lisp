@@ -761,6 +761,11 @@
                                'vector))))))
                      ((uiop:string-prefix-p "guest-" op)
                       (return-from dispatch (object "panel" (guest-panel book notes op request))))
+                     ((equal op "dev-runs")
+                      (let ((key (gethash "record" request)) (basis (gethash "basis" request)))
+                        (return-from dispatch
+                          (object "panel" (object "runs" (hypomnema::development-runs book key basis)
+                                                  "repository" key "basis" basis)))))
                      ((equal op "forecast")
                       (let ((scope (gethash "scope" request)))
                         (return-from dispatch
@@ -788,7 +793,10 @@
                      ((equal op "reload-extensions")
                       (ext:load-extensions)
                       (multiple-value-setq (notes rows events) (library-snapshot book)))
-                     ((member op '("module-list" "module-action" "module-draft" "module-git" "refresh") :test #'equal)
+                     ((member op '("module-list" "module-action" "module-draft" "module-git" "dev-pause" "refresh") :test #'equal)
+                      (when (equal op "dev-pause")
+                        (hypomnema::pause-session book (gethash "record" request) (gethash "basis" request)
+                                                  (gethash "next" request)))
                       (when (equal op "module-git")
                         (hypomnema::observe-repositories book
                           (list (list (gethash "record" request) (gethash "basis" request)
@@ -829,7 +837,7 @@
                                       ((topic-for notes (gethash "section" request)) (gethash "section" request))
                                       (t "all")))))))
                (let ((data (workspace notes request rows events)))
-                 (when (member op '("module-list" "module-action" "module-git") :test #'equal)
+                 (when (member op '("module-list" "module-action" "module-git" "dev-pause") :test #'equal)
                    (setf (gethash "applications" data) (application-data events rows notes)))
                  (when updated (setf (gethash "updatedRecord" data) (id updated)))
                  (setf (gethash "path" data) (namestring (notebook-path book)))

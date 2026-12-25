@@ -423,6 +423,14 @@ def check_browser(driver, link, cli):
         wait('!!q("[data-app=research]")')
         cli("module-disable", "research")
         wait('!q("[data-app=research]") && !q("#app-new")')
+        cli("module-enable", "development")
+        repo = cli("record-new", "repository", "Chart <b>tools</b>").split()[0]
+        wait('!!q("[data-param-arg=development]")')
+        click('[data-param-arg=development]')
+        wait('q(".dev-centre")?.innerText.includes("Chart <b>tools</b>")')
+        assert not js('return !!q(".dev-centre b")')
+        click(f'.dev-centre button[data-param-arg="record/{repo[1:]}"]')
+        wait('q(".record-summary")?.innerText.includes("repository")')
         print("PASS: live application lifecycle, private Home, creation and workflow")
         print("PASS: private launch, themes, checklist, CLI updates, conflicts, mobile capture, calendars, pipeline, contacts and follow-ups")
     finally:

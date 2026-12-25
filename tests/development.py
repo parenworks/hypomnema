@@ -108,6 +108,11 @@ def exercise(root):
     assert "Retest" not in cli("dev-resume", app)
     assert "Test fail" in cli("dev-plan", failed)
     assert "test: pass" in cli("dev-changes", failed, good)
+    assert "Inspect failed tests" in cli("dev-centre", failed).splitlines()[1]
+    assert "Tests: Pass" in cli("dev-centre", good)
+    assert "pass" not in cli("dev-runs", app, failed).splitlines()[0]
+    assert ["test pass", "test fail", "build pass"] == [
+        " ".join(line.split()[2:4]) for line in cli("dev-runs", app, good).splitlines()]
     source = '(asdf:defsystem "geo" :version "1.1")'
     new_head = commit(core, source)
     run("test", "true", code=1)
@@ -124,6 +129,7 @@ def exercise(root):
     assert "stale inputs" not in cli("dev-plan", good)
     report = cli("module-review", "development")
     assert "stale inputs" in report
+    assert "Tests: Stale" in cli("dev-centre")
     cards = json.loads(cli("module-json", "development"))["apps"][0]["review"]["cards"]
     card = next(c for c in cards if c["title"] == "Atlas")
     assert card["rebuild"] == card["retest"] == 1
@@ -153,6 +159,29 @@ subprocess.run([app, "record-set", repo, "next", "Changed by child"], env=env, c
     cli("record-link", base, "depends", app)
     assert "Dependency cycle" in cli("dev-impact", base)
     assert "Dependency cycle" in cli("module-review", "development")
+    # Compare the executable of an isolated child, not a system service.
+    target, folder = checkout("Standalone", '(defsystem "standalone")')
+    scan((target, folder))
+    exe = root / "private output"
+    build = ("dev-run", target, rev(target), folder, "build", "--artifact", exe, "--", "cp", "/usr/bin/sleep", exe)
+    cli(*build)
+    built = rev(target)
+    with subprocess.Popen([exe, "20"]) as child:
+        try:
+            assert "Match" in cli("dev-check", target, built, "running", str(child.pid))
+        finally:
+            child.terminate()
+    cli("dev-check", target, built, "installed", exe, code=1)
+    assert "Match" in cli("dev-check", target, rev(target), "installed", exe)
+    assert "Different" in cli("dev-check", target, rev(target), "deployed", "/usr/bin/true")
+    assert "Compare artifacts" in cli("dev-centre")
+    assert "Compare artifacts" not in cli("dev-centre", built)
+    assert str(exe) not in cli("module-json", "development")
+    assert "SHA256" in cli("dev-runs", target)
+    cli("dev-check", target, rev(target), "running", "invalid", code=1)
+    cli("dev-check", target, rev(target), "installed", folder, code=1)
+    cli(*build[:2], rev(target), *build[3:])
+    assert "Installed: Recheck" in cli("dev-resume", target)
     cli("backup", root)
     cli("restore-copy", next(root.glob("hypomnema-*.kdb")), root / "restored")
     env["HYPO_DB"] = str(root / "restored/book.log")

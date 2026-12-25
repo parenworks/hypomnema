@@ -102,6 +102,11 @@ def exercise(env):
         step(b"\x10application home\r", b"Research")
         step(b"research\r", b"Support 0 / Contrary 0")
         step(b"river depth\r", b"River depth / proposed")
+        subprocess.check_output([APP, "module-enable", "development"], env=env)
+        subprocess.check_output([APP, "record-new", "repository", "Charts", "next=Check contours"], env=env)
+        step(b"\x10development command centre\r", b"Charts #")
+        step(b"charts\r", b"HANDOVER")
+        step(b"contours\r", b"Check contours")
         site = subprocess.check_output([APP, "facility", "Riverside"], env=env, text=True).split()[0]
         subprocess.check_output([APP, "record-link", project, "document", site], env=env)
         step(b"\x10project directory\r", b"PROJECT OR PROGRAMME")

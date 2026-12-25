@@ -728,6 +728,57 @@ private slots:
         }, {}, db);
     }
 
+    void commandCentre() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const auto db = dir.filePath("centre.log");
+        auto env = QProcessEnvironment::systemEnvironment();
+        env.insert("HYPO_DB", db);
+        env.remove("HYPO_KEY_FILE");
+        env.remove("HYPO_EXTENSIONS");
+        auto run = [&](const QStringList &args) {
+            QProcess cli;
+            cli.setProcessEnvironment(env);
+            cli.start(QFINDTESTDATA("../../bin/hypo"), args);
+            if (!cli.waitForFinished() || cli.exitCode()) return QString();
+            return QString::fromUtf8(cli.readAllStandardOutput()).section(' ', 0, 0).mid(1);
+        };
+        run({"module-enable", "development"});
+        const auto app = run({"record-new", "repository", "Charts"});
+        const auto lib = run({"record-new", "repository", "Data"});
+        const auto session = run({"record-new", "session", "Labels"});
+        QCOMPARE(run({"record-link", app, "depends", lib}), app);
+        QCOMPARE(run({"record-link", session, "repository", app}), session);
+        QVERIFY(!session.isEmpty());
+        withWindow([&](QQuickWindow *window, Backend &backend, const QString &) {
+            auto find = [&](const QString &name) { return item(window->contentItem(), name); };
+            auto press = [&](const QString &name) {
+                QTRY_VERIFY(find(name) && find(name)->isVisible() && find(name)->isEnabled());
+                find(name)->forceActiveFocus();
+                QTest::keyClick(window, Qt::Key_Space);
+                QTRY_VERIFY(!backend.busy());
+                QVERIFY2(backend.error().isEmpty(), qPrintable(backend.error()));
+            };
+            QTest::keyClick(window, Qt::Key_K, Qt::ControlModifier | Qt::AltModifier);
+            QTRY_VERIFY(find("devRows") && find("devRows")->property("count").toInt() == 2);
+            press("devRow:" + app);
+            press("devTab:1");
+            press("devLink:" + lib);
+            QTRY_COMPARE(find("devCentre")->property("selected").toInt(), lib.toInt());
+            press("devTab:2");
+            QTRY_VERIFY(find("devCentre")->property("history").toMap().contains("runs"));
+            press("devSort:title");
+            press("devRow:" + app);
+            QTRY_VERIFY(find("devNext:" + session));
+            find("devNext:" + session)->setProperty("text", "Check the tide");
+            press("devPause:" + session);
+            press("devFilter:resume");
+            QTRY_COMPARE(find("devRows")->property("count").toInt(), 1);
+            press("devPause:" + session);
+            QTRY_COMPARE(find("devRows")->property("count").toInt(), 0);
+        }, {}, db);
+    }
+
     void applicationDesigner() {
         withWindow([](QQuickWindow *window, Backend &backend, const QString &) {
             auto *panel = window->findChild<QObject *>("applications");
