@@ -79,8 +79,10 @@
 (defun snapshot-items (view record-p &optional query)
   (sort (loop for ref in (tx:view-lookup-value view :note/kind (if record-p "record" "document"))
               for item = (materialize view (d:datom-e ref) record-p)
-              when (or (null query) (search query (title item) :test #'char-equal)
-                       (search query (source item) :test #'char-equal))
+              when (cond ((eq query :archived) (property item "event/archived"))
+                         ((and (not record-p) (property item "event/archived")) nil)
+                         (t (or (null query) (search query (title item) :test #'char-equal)
+                                (search query (source item) :test #'char-equal))))
                 collect item)
         #'> :key #'revision))
 
@@ -149,7 +151,7 @@
   (with-store (writer view book)
     (let* ((key (id note)) (current (materialize view key record-p)))
       (unless (= (revision current) (revision note)) (error 'stale-edit))
-      (let ((facts (if record-p (funcall changes current view) (funcall changes current))))
+      (let ((facts (funcall changes current view)))
         (if facts
             (materialize
              (tx:transact writer
@@ -160,7 +162,7 @@
             current)))))
 
 (defun change-note (book note changes)
-  (change-item book note changes nil))
+  (change-item book note (lambda (current view) (declare (ignore view)) (funcall changes current)) nil))
 
 (defun update-properties (book note &rest changes)
   (when (some (lambda (p) (uiop:string-prefix-p "request/" (first p))) changes)

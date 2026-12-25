@@ -9,6 +9,8 @@ Item {
     implicitWidth: size
     implicitHeight: size
     readonly property var paths: ({
+        apps: "M3 3H10V10H3Z M14 3H21V10H14Z M3 14H10V21H3Z M14 14H21V21H14Z",
+        books: "M3 4H7V20H3Z M9 4H13V20H9Z M15 5L19 4L22 19L18 20Z",
         contacts: "M15 8A3 3 0 1 1 9 8A3 3 0 1 1 15 8M5 20A7 7 0 0 1 19 20",
         pipeline: "M3 7H21V20H3Z M8 7V4H16V7 M3 12L12 14L21 12 M12 13V16",
         "follow-ups": "M4 13A8 8 0 1 0 6 6L3 9 M3 4V9H8 M12 8V13L15 15",

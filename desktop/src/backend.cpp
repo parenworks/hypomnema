@@ -77,17 +77,17 @@ void Backend::replaceSelection(QQuickTextDocument *document, int start, int end,
     cursor.insertText(text);
 }
 
-Backend::Backend(const QString &database) {
+Backend::Backend() : Backend(Notebook::initial()) {}
+
+Backend::Backend(const QString &database) : Backend(Notebook{database, {}, {}}) {}
+
+Backend::Backend(const Notebook &notebook) : m_notebook(notebook) {
     const QString dir = QCoreApplication::applicationDirPath();
     QString launcher = dir + "/hypo";
     if (!QFileInfo::exists(launcher))
         launcher = dir + "/../../bin/hypo";
-    if (!database.isEmpty()) {
-        auto env = QProcessEnvironment::systemEnvironment();
-        env.insert("HYPO_DB", database);
-        env.remove("HYPO_KEY_FILE");
-        m_process.setProcessEnvironment(env);
-    }
+    m_process.setProcessEnvironment(notebook.environment());
+    reloadNotebooks();
     m_reload.setSingleShot(true);
     m_reload.setInterval(180);
     connect(&m_watcher, &QFileSystemWatcher::fileChanged, this, [this] { m_reload.start(); });

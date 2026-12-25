@@ -117,6 +117,8 @@
   hypo reminders [notify]         Preview or send due desktop alerts
   hypo snooze ID DATE MINUTES | ack ID DATE
   hypo agenda | today            Scheduled notes or personal day plan
+  hypo archive-event ID REV      Retire an empty standalone event, keeping history
+  hypo archived-events           Show archived events and the revision to restore
   hypo opportunity NAME [CONTACT] [STAGE] [TYPE] [VALUE]
   hypo contact NAME [EMAIL] [PHONE] [ORG_ID]
   hypo organisation NAME [EMAIL] [PHONE]
@@ -734,6 +736,9 @@ HYPO_KEY_FILE opens an encrypted book. HYPO_BACKUP_KEY_FILE selects an archive k
                                            (or (second (assoc a (saved-searches book) :test #'equal))
                                                (error "No such search.")))))
           ((cmd "agenda" 0) (display-list (agenda book)))
+          ((cmd "archived-events" 0)
+           (dolist (entry (documents book :query :archived))
+             (format t "#~D  restore b~A  ~A~%" (id entry) (property entry "event/archived") (safe-text (title entry)))))
           ((cmd "pipeline" 0) (display-pipeline (documents book) nil))
           ((cmd "contacts" 0) (display-contacts (documents book)))
           ((or (cmd "crm" 1) (cmd "crm-project" 1))
@@ -812,6 +817,7 @@ HYPO_KEY_FILE opens an encrypted book. HYPO_BACKUP_KEY_FILE selects an archive k
                (toggle-flag book (note) op))
               ((cmd "recover" 1) (hypomnema::recover-copy book (note)))
               ((cmd "restore" 2) (restore-revision book (note) (number-arg b)))
+              ((cmd "archive-event" 2) (hypomnema::archive-event book (note) (number-arg b)))
               ((cmd "note" 1 2) (create-note book a :text (input (or b ""))))
               ((cmd "append" 2) (append-text book (note) (input b)))
               ((cmd "check" 2) (add-item book (note) b))

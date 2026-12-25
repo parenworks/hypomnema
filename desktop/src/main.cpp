@@ -18,6 +18,8 @@
 #include "translator.h"
 #include "writing.h"
 
+static int runWindow(QGuiApplication &, Theme &, Translator &, Notebook &, int, char **, QStringList &);
+
 int main(int argc, char *argv[]) {
     if (argc > 1) {
         if (!std::strcmp(argv[1], "--version")) {
@@ -52,7 +54,20 @@ int main(int argc, char *argv[]) {
     app.installTranslator(&translator);
 
     Theme theme;
-    Backend backend;
+    Notebook book = Notebook::initial();
+    auto keys = qEnvironmentVariable("OMARCHY_LOOK_KEYS").split(' ', Qt::SkipEmptyParts);
+    do {
+        const int result = runWindow(app, theme, translator, book, argc, argv, keys);
+        if (result || book.path.isEmpty()) return result;
+        argc = 1;
+    } while (true);
+}
+
+// Rebuild the entire view on a switch. IDs, selections, draft locks and
+// queued replies are local to one notebook, even when two books have #1.
+int runWindow(QGuiApplication &app, Theme &theme, Translator &translator, Notebook &book, int argc, char **argv,
+              QStringList &keys) {
+    Backend backend(book);
     const bool capture = argc == 2 && !std::strcmp(argv[1], "--capture");
     const bool today = argc == 2 && !std::strcmp(argv[1], "--today");
     if (argc == 2 && !capture && !today) backend.setImportFile(QString::fromLocal8Bit(argv[1]));
@@ -104,9 +119,9 @@ int main(int argc, char *argv[]) {
         const QStringList size = qEnvironmentVariable("OMARCHY_LOOK_SIZE").split('x');
         if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst()); window && size.size() == 2)
             window->resize(size[0].toInt(), size[1].toInt());
-        const QStringList keys = qEnvironmentVariable("OMARCHY_LOOK_KEYS").split(' ', Qt::SkipEmptyParts);
         for (int i = 0; i < keys.size(); ++i) {
-            QTimer::singleShot(800 + i * 300, &app, [&engine, key = QKeySequence(keys[i])] {
+            QTimer::singleShot(800 + i * 300, &engine, [&engine, &keys] {
+                const QKeySequence key(keys.takeFirst());
                 for (QObject *shortcut : engine.rootObjects().constFirst()->findChildren<QObject *>()) {
                     if (qstrcmp(shortcut->metaObject()->className(), "QQuickShortcut") == 0
                         && shortcut->property("enabled").toBool()
@@ -118,12 +133,14 @@ int main(int argc, char *argv[]) {
             });
         }
         const int delay = qEnvironmentVariableIsSet("OMARCHY_LOOK_DELAY_MS") ? qEnvironmentVariableIntValue("OMARCHY_LOOK_DELAY_MS") : 1500;
-        QTimer::singleShot(800 + keys.size() * 300 + delay, &app, [&engine, &backend, shot] {
+        QTimer::singleShot(800 + keys.size() * 300 + delay, &engine, [&engine, &backend, shot] {
             if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst()))
                 window->grabWindow().save(shot);
             backend.shutdown();
         });
     }
 
-    return app.exec();
+    const int result = app.exec();
+    book = backend.nextNotebook();
+    return result;
 }

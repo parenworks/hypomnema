@@ -371,12 +371,37 @@ Quick Controls, Network, DBus, Test), and =rsvg-convert=. Install Qt's
 Wayland, SVG and WebP plugins for the running application.
 
 The app starts its own Lisp process. No web server or browser is needed.
-The desktop launcher inherits the session environment, not variables set
-in an interactive shell. For a different notebook or an encrypted book,
-launch =hypo desktop= with the same =HYPO_DB= and =HYPO_KEY_FILE= you
-use in the terminal. Do not put key material in the desktop entry.
+Run =hypo desktop= or open Hypomnema from the app launcher. The sidebar
+lists Personal and your managed notebooks. Click a notebook to switch.
+The check mark, window title and document toolbar identify the active
+book. Save or cancel edits before switching. Each notebook has its own
+notes, directory, pipeline, applications, history, tabs and drafts.
+If Contacts looks empty, check the notebook name first.
+
+Choose the plus beside Notebooks or press Ctrl-Shift-B to see locations,
+refresh the list or create an encrypted notebook. Select its row to open
+it. Keep a secure copy of the new folder's =notebook.key= separately
+from the log. The lock means encryption at rest, not a password prompt:
+the application can read the key as the current user. Personal is not
+converted to an encrypted book by this operation.
+
+The manager looks in =$XDG_DATA_HOME/hypomnema= (normally
+=~/.local/share/hypomnema=). Personal uses =book.log=. Each managed
+child folder has its own =book.log= and =notebook.key=. Nested recovery
+copies are not listed. A missing key does not open the book as plaintext.
+For a standalone notebook outside this layout, launch =hypo desktop=
+with the same =HYPO_DB= and optional =HYPO_KEY_FILE= as the terminal.
+That window stays isolated. The toolbar and keyboard shortcuts also work
+when the sidebar is hidden. Switching never changes the shell's notebook.
+
+Open App navigator, type part of an application name and press Enter for
+the first match, or click a tile. Contacts, Pipeline and Follow-ups show
+counts for this book only. Applications opens the module catalogue.
 
 | Key                  | Action                                        |
+| Ctrl-Shift-B         | Notebook manager                              |
+| Ctrl-Alt-PgUp / PgDown | Previous / next managed notebook            |
+| Ctrl-Shift-A         | App navigator                                 |
 | Ctrl-N / Ctrl-E      | Create a note / edit the selected note        |
 | Ctrl-Shift-P         | Find a command or open a document             |
 | Ctrl-Shift-T / Ctrl-T | New topic / manage membership                |
@@ -615,6 +640,12 @@ While reading, press Ctrl-Alt-S or choose *Schedule note* from the
 command palette. This edits the original note. It opens today's
 occurrence when present, otherwise the earliest unfinished occurrence
 or the original start. *Clear date* removes the schedule, not the note.
+
+To retire an empty, unlinked, one-off event altogether, read its ID and
+revision with =hypo agenda=, then use =hypo archive-event ID REV=.
+This removes it from active notes, calendars and reminders. History is
+retained. Run =hypo archived-events= for the original revision and use
+=hypo restore ID REV= to bring it back with the previous schedule.
 
 Right-click a checklist line and choose *Schedule task*. A date here
 places that checkbox in the all-day row without changing its parent

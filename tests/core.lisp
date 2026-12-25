@@ -630,6 +630,26 @@
       (schedule-note book earlier nil)
       (is (equal (list (id later)) (mapcar #'id (agenda book)))))))
 
+(test archive-event
+  (with-notebook (book)
+    (let* ((event (set-plan book (create-note book "Temporary alarm") "2028-02-29 10:00 ~0"))
+           (version (revision event)))
+      (signals stale-edit (hypomnema::archive-event book event (1- version)))
+      (let ((archived (hypomnema::archive-event book event version)))
+        (is (null (documents book)))
+        (is (null (agenda book)))
+        (is (null (library-snapshot book)))
+        (is (= (id event) (id (first (documents book :query :archived)))))
+        (is (equal (plan-text event) (plan-text (find-note book (id event) :basis version))))
+        (restore-revision book archived version)
+        (is (equal (plan-text event) (plan-text (first (agenda book)))))
+        (is (null (documents book :query :archived))))
+      (let ((note (create-note book "Linked event" :scheduled "2028-02-29" :text "Keep this.")))
+        (signals error (hypomnema::archive-event book note (revision note)))
+        (link-note book note event)
+        (signals error (hypomnema::archive-event book (find-note book (id event))
+                                                 (revision (find-note book (id event)))))))))
+
 (test document-revisions
   (with-notebook (book)
     (let* ((a (create-note book "Travel" :text (format nil "A~%B~%C")))

@@ -415,6 +415,19 @@ idle, then submits the original ID and revision once. A conflicting edit
 still invalidates the move.
 
 * Native Qt Quick workspace
+The desktop shelf lists the default log and immediate child folders
+containing a regular log and key file. It does not run notebook-specific
+launchers or recurse through backup trees. Only the selected notebook
+starts a Lisp child. Managed children drop inherited extension, Mnemosyne,
+NAS and backup key overrides. QML gets names, log paths and key presence,
+not the key contents. Notebook creation uses the CLI key generator.
+
+A switch goes through the normal close and shutdown path, then creates
+a fresh backend and QML engine in the same application process. This
+keeps even identical note IDs, recovery slots, navigation history and
+outstanding responses separate. Workspace preferences are keyed by log
+path. The app navigator and command palette share destinations.
+
 The Qt client launches =hypo desktop-stdio= as an asynchronous child
 process with private pipes. The protocol is one UTF-8 JSON object per
 line in each direction, one outstanding interactive request per child.

@@ -7,6 +7,8 @@
 #include <QTimer>
 #include <QVariantMap>
 
+#include "notebooks.h"
+
 class Backend : public QObject {
     Q_OBJECT
     Q_PROPERTY(QVariantMap state READ state NOTIFY changed)
@@ -17,9 +19,16 @@ class Backend : public QObject {
     Q_PROPERTY(bool splitEditing READ splitEditing NOTIFY changed)
     Q_PROPERTY(bool splitConflict READ splitConflict NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
+    Q_PROPERTY(QString notebookName READ notebookName CONSTANT)
+    Q_PROPERTY(bool encrypted READ encrypted CONSTANT)
+    Q_PROPERTY(bool managed READ managed CONSTANT)
+    Q_PROPERTY(QVariantList notebooks READ notebooks NOTIFY notebooksChanged)
+    Q_PROPERTY(QString notebookError READ notebookError NOTIFY notebooksChanged)
 
 public:
-    explicit Backend(const QString &database = {});
+    Backend();
+    explicit Backend(const QString &database);
+    explicit Backend(const Notebook &notebook);
     ~Backend() override;
     QVariantMap state() const { return m_state; }
     bool busy() const { return !m_pending.isEmpty(); }
@@ -29,6 +38,15 @@ public:
     bool splitEditing() const { return !m_splitBase.isEmpty(); }
     bool splitConflict() const { return m_splitConflict; }
     QString error() const { return m_error; }
+    QString notebookName() const { return m_notebook.name(); }
+    bool encrypted() const { return !m_notebook.key.isEmpty(); }
+    bool managed() const { return !m_notebook.root.isEmpty(); }
+    QVariantList notebooks() const;
+    QString notebookError() const { return m_notebookError; }
+    Notebook nextNotebook() const { return m_nextNotebook; }
+    Q_INVOKABLE void reloadNotebooks();
+    Q_INVOKABLE bool selectNotebook(int index);
+    Q_INVOKABLE bool createNotebook(const QString &name);
     Q_INVOKABLE void browse(const QString &section, const QString &query, qint64 id = 0);
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void action(const QString &op, qint64 block = 0);
@@ -81,6 +99,7 @@ public:
 
 signals:
     void changed();
+    void notebooksChanged();
     void recovered(const QString &title, const QString &source);
     void previewReady(const QVariantMap &document);
     void splitPreviewReady(const QVariantMap &document);
@@ -98,6 +117,10 @@ signals:
     void stopped();
 
 private:
+    bool notebookFailure(const QString &message);
+    Notebook m_notebook, m_nextNotebook;
+    QList<Notebook> m_books;
+    QString m_notebookError;
     Q_SLOT void fileChosen(uint response, const QVariantMap &results);
     void chooseFile(const QString &title, const QString &suggested, const QJsonObject &operation);
     void portalError();

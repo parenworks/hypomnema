@@ -11,7 +11,16 @@ background web service is needed.
 
 [[file:GUIDE.org][User guide]] · [[file:ARCHITECTURE.org][Architecture]] · [[file:ROADMAP.org][Roadmap]] · [[file:NOTICES.org][Licensing]]
 
-* One notebook, several ways to work
+* One launcher, separate notebooks
+
+Run =hypo desktop= and select a notebook in the sidebar. Ctrl-Shift-B
+opens the notebook manager. Ctrl-Shift-A opens the searchable app
+navigator for the active notebook. Switch books to see a different
+directory or pipeline without copying private records between them.
+
+[[file:desktop/share/navigator.png]]
+
+* Several ways to work
 
 - *Desktop* uses Qt Quick for the interface and a private Common Lisp
   process for notebook operations. Write, search and follow links without

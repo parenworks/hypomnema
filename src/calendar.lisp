@@ -264,6 +264,26 @@
                   (list (d:make-datom (id current) :note/day (or day ""))))
                 (property-changes (id current) (properties current) (append fields extras)))))))
 
+(defun archive-event (book note expected)
+  (unless (= expected (revision note)) (error 'stale-edit))
+  (change-item book note
+    (lambda (current view)
+      ;; Check links under the same lock as the revision change.
+      (let ((notes (snapshot-items view nil)) (key (id current)))
+        (unless (and (scheduled current) (not (blocks current))
+                     (loop for (field) in (properties current)
+                           always (member field '("time" "calendar" "colour" "end" "reminder" "deadline")
+                                          :test #'equal))
+                     (not (loop for row in notes thereis (member key (targets row notes))))
+                     (not (loop for row in (snapshot-items view t)
+                                thereis (property row (format nil "link/document/~D" key)))))
+          (error "Choose an empty, unlinked, one-off event. Otherwise unschedule the note."))
+        (cons (d:make-datom key :note/day "")
+              (property-changes key (properties current)
+                (cons (list "event/archived" (princ-to-string expected))
+                      (loop for (name) in (properties current) collect (list name nil)))))))
+    nil))
+
 (defun move-event (book note date clock)
   (day-time date)
   (unless (and (scheduled note) (not (property note "repeat"))

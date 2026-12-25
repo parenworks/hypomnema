@@ -13,7 +13,7 @@ ApplicationWindow {
     width: capture ? 740 : 1360; height: capture ? 510 : 850
     minimumWidth: 740; minimumHeight: 480
     visible: true
-    title: "Hypomnema"
+    title: (backend.notebookName || qsTr("Notebook")) + " | Hypomnema"
     color: paper
     font.family: "Manrope ExtraLight"
     font.weight: Font.Medium
@@ -171,10 +171,22 @@ ApplicationWindow {
     property var trail: []
     property int visit: -1
     property int travelling: -1
-    readonly property bool navigating: reading && (available || backend.refreshing) && !splitDraft.typing && !graph.visible &&
+    readonly property bool navigating: reading && (available || backend.refreshing) && !navigator.visible && !splitDraft.typing && !graph.visible &&
         !dayPlan.visible && !board.editing && !recordBook.visible && !development.visible && !projects.visible && !inbox.visible && !reports.visible && !guests.visible && !apps.visible &&
         !picker.visible && !help.visible && !board.visible && !pipelineForm.visible && !preferences.visible && !splitDraft.confirming && !layouts.visible
     readonly property bool layoutReady: reading && available && !backend.splitEditing && !capture && hasNote
+    readonly property bool canSwitch: !capture && reading && !backend.busy && !backend.splitEditing && !inbox.unsaved
+    function switchBook(index: int): void {
+        if (canSwitch && backend.selectNotebook(index)) win.close()
+    }
+    function cycleBook(step: int): void {
+        const availableBooks = backend.notebooks
+        const active = availableBooks.findIndex(b => b.active)
+        switchBook((active + step + availableBooks.length) % availableBooks.length)
+    }
+    function countFor(key: string): int {
+        return backend.state.sections?.find(row => row.key === key)?.count || 0
+    }
     function rememberVisit(): void {
         const state = backend.state
         if (!state.note?.id) return
@@ -215,28 +227,12 @@ ApplicationWindow {
     }
     readonly property var commands: [
         {title: qsTr("Import Org"), invoke: () => backend.chooseOrg(false)},
-        {title: qsTr("Calendar"), invoke: () => board.open()},
-        {title: qsTr("Today"), invoke: () => dayPlan.open()},
-        {title: qsTr("Records"), invoke: () => recordBook.open()},
-        {title: qsTr("Projects"), invoke: () => projects.open()},
-        {title: qsTr("Capacity"), invoke: () => projects.openCapacity()},
-        {title: qsTr("Portfolio review"), invoke: () => projects.openCapacity(6)},
-        {title: qsTr("Requests"), invoke: () => inbox.open()},
-        {title: qsTr("Reports"), invoke: () => reports.open()},
-        {title: qsTr("Guest access"), invoke: () => guests.open()},
-        {title: qsTr("Applications"), invoke: () => apps.open()},
-        {title: qsTr("Development command centre"), invoke: () => apps.openCentre()},
-        {title: qsTr("Consultancy"), invoke: () => apps.openConsultancy()},
-        {title: qsTr("Financial planning"), invoke: () => apps.openFinance()},
-        {title: qsTr("Research centre"), invoke: () => apps.openResearch()},
+        {title: qsTr("App navigator"), invoke: () => navigator.showApps()},
         {title: qsTr("New note"), invoke: () => begin(true)},
-        {title: qsTr("Pipeline"), invoke: () => go("pipeline")},
-        {title: qsTr("Contacts"), invoke: () => go("contacts")},
         {title: qsTr("New contact"), invoke: () => pipelineForm.start("person", null)},
         {title: qsTr("New organisation"), invoke: () => pipelineForm.start("organisation", null)},
         {title: qsTr("New facility"), invoke: () => pipelineForm.start("facility", null)},
         {title: qsTr("New resource"), invoke: () => pipelineForm.start("resource", null)},
-        {title: qsTr("Follow-ups"), invoke: () => go("follow-ups")},
         {title: qsTr("New opportunity"), invoke: () => pipelineForm.start("opportunity", null)},
         {title: qsTr("New topic"), invoke: () => pick("topic")},
         {title: qsTr("Today's journal"), invoke: () => backend.action("journal", 0)},
@@ -244,7 +240,8 @@ ApplicationWindow {
         {title: qsTr("Switch appearance"), invoke: () => appearance = light ? 2 : 1},
         {title: qsTr("Writing preferences"), invoke: () => preferences.open()},
         {title: qsTr("Shortcuts"), invoke: () => help.open()}
-    ].concat(backend.state.extensionsEnabled ? [{title: qsTr("Reload Lisp extensions"),
+    ].concat(navigator.destinations.map(d => ({title: d.label, invoke: d.invoke})))
+      .concat(backend.state.extensionsEnabled ? [{title: qsTr("Reload Lisp extensions"),
         invoke: () => backend.command("reload-extensions", {})}] : [])
       .concat((backend.state.commands || []).map(c => ({title: c.title,
         invoke: () => backend.command("extension", {name: c.key})}))).concat(hasNote ? [
@@ -522,7 +519,14 @@ ApplicationWindow {
     onCompactChanged: showRail = !compact
     Shortcut { sequence: "Ctrl+Q"; onActivated: win.close() }
     Shortcut { sequence: "Ctrl+W"; enabled: !board.visible && !board.editing
-        onActivated: guests.visible ? guests.close() : recordBook.visible ? recordBook.close() : apps.visible ? apps.close() : reports.visible ? reports.close() : inbox.visible ? inbox.close() : projects.visible ? projects.close() : development.visible ? development.close() : dayPlan.visible ? dayPlan.close() : win.close() }
+        onActivated: navigator.visible ? navigator.close() : guests.visible ? guests.close() : recordBook.visible ? recordBook.close() : apps.visible ? apps.close() : reports.visible ? reports.close() : inbox.visible ? inbox.close() : projects.visible ? projects.close() : development.visible ? development.close() : dayPlan.visible ? dayPlan.close() : win.close() }
+    Shortcut { sequence: "Ctrl+Shift+B"; enabled: win.canSwitch && (win.navigating || !backend.state.section)
+        onActivated: navigator.showBooks() }
+    Shortcut { sequence: "Ctrl+Shift+A"; enabled: win.navigating; onActivated: navigator.showApps() }
+    Shortcut { sequence: "Ctrl+Alt+PgDown"; enabled: win.navigating && win.canSwitch && backend.managed
+        onActivated: win.cycleBook(1) }
+    Shortcut { sequence: "Ctrl+Alt+PgUp"; enabled: win.navigating && win.canSwitch && backend.managed
+        onActivated: win.cycleBook(-1) }
     Shortcut { sequence: "Ctrl+N"; enabled: win.navigating; onActivated: win.begin(true) }
     Shortcut { sequence: "Ctrl+Shift+T"; enabled: win.reading; onActivated: win.pick("topic") }
     Shortcut { sequence: "Ctrl+T"; enabled: win.reading && win.hasNote; onActivated: win.pick("membership") }
@@ -611,7 +615,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+?"; onActivated: help.open() }
     Shortcut {
         sequence: "Escape"
-        enabled: !apps.visible && !guests.visible && !projects.visible && !recordBook.visible && !development.visible && !dayPlan.visible && !board.editing && !help.visible && !discard.visible && !linkDialog.visible && !picker.visible && !pipelineForm.visible && !board.visible && !graph.visible && !headingMenu.visible && !preferences.visible && !splitDraft.confirming && !passage.visible && !layouts.visible
+        enabled: !navigator.visible && !apps.visible && !guests.visible && !projects.visible && !recordBook.visible && !development.visible && !dayPlan.visible && !board.editing && !help.visible && !discard.visible && !linkDialog.visible && !picker.visible && !pipelineForm.visible && !board.visible && !graph.visible && !headingMenu.visible && !preferences.visible && !splitDraft.confirming && !passage.visible && !layouts.visible
         onActivated: {
             if (splitDraft.typing) splitDraft.cancel(false)
             else if (finder.visible) finder.close()
@@ -648,6 +652,35 @@ ApplicationWindow {
     }
     component Rule: Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: win.edge }
 
+    Navigator {
+        id: navigator
+        host: win; adapter: backend
+        onChooseBook: index => win.switchBook(index)
+        destinations: [
+            {key: "contacts", label: qsTr("Contacts"), icon: "contacts", shortcut: "Ctrl+Alt+A",
+                count: win.countFor("contacts"), invoke: () => { win.focused = false; win.go("contacts") }},
+            {key: "pipeline", label: qsTr("Pipeline"), icon: "pipeline", shortcut: "Ctrl+Alt+P",
+                count: win.countFor("pipeline"), invoke: () => { win.focused = false; win.go("pipeline") }},
+            {key: "follow-ups", label: qsTr("Follow-ups"), icon: "follow-ups", shortcut: "CRM",
+                count: win.countFor("follow-ups"), invoke: () => { win.focused = false; win.go("follow-ups") }},
+            {key: "today", label: qsTr("Today"), icon: "today", shortcut: "Ctrl+Alt+T", invoke: () => dayPlan.open()},
+            {key: "calendar", label: qsTr("Calendar"), icon: "calendar", shortcut: "Ctrl+Alt+C", invoke: () => board.open()},
+            {key: "projects", label: qsTr("Projects"), icon: "folder", shortcut: "Ctrl+Alt+B", invoke: () => projects.open()},
+            {key: "capacity", label: qsTr("Capacity"), icon: "agenda", shortcut: "Ctrl+Alt+Y", invoke: () => projects.openCapacity()},
+            {key: "portfolio", label: qsTr("Portfolio review"), icon: "lists", shortcut: "Ctrl+Alt+J", invoke: () => projects.openCapacity(6)},
+            {key: "development", label: qsTr("Development command centre"), icon: "link", shortcut: "Ctrl+Alt+K", invoke: () => apps.openCentre()},
+            {key: "consultancy", label: qsTr("Consultancy"), icon: "pipeline", shortcut: "Ctrl+Alt+U", invoke: () => apps.openConsultancy()},
+            {key: "finance", label: qsTr("Financial planning"), icon: "agenda", shortcut: "Ctrl+Alt+H", invoke: () => apps.openFinance()},
+            {key: "research", label: qsTr("Research centre"), icon: "books", shortcut: "Ctrl+Alt+Q", invoke: () => apps.openResearch()},
+            {key: "requests", label: qsTr("Requests"), icon: "check", shortcut: "Ctrl+Alt+R", invoke: () => inbox.open()},
+            {key: "reports", label: qsTr("Reports"), icon: "journal", shortcut: "Ctrl+Alt+L", invoke: () => reports.open()},
+            {key: "guests", label: qsTr("Guest access"), icon: "lock", shortcut: "Ctrl+Alt+G", invoke: () => guests.open()},
+            {key: "records", label: qsTr("Records"), icon: "all", shortcut: "Ctrl+Alt+E", invoke: () => recordBook.open()},
+            {key: "apps", label: qsTr("Applications"), icon: "apps", shortcut: "Ctrl+Alt+M", invoke: () => { apps.select(""); apps.open() }},
+            {key: "notebooks", label: qsTr("Notebooks"), icon: "books", shortcut: "Ctrl+Shift+B", invoke: () => navigator.showBooks()}
+        ]
+    }
+
     SplitView {
         id: panes
         anchors.fill: parent
@@ -682,14 +715,53 @@ ApplicationWindow {
                         font.letterSpacing: -0.8
                     }
                 }
+                RowLayout {
+                    Layout.fillWidth: true; visible: backend.managed
+                    Fine { Layout.fillWidth: true; text: qsTr("Notebooks").toUpperCase()
+                        color: "#92acbe"; font.letterSpacing: 1.7; font.pixelSize: 11 }
+                    Tool { objectName: "manageBooks"; glyph: "plus"; ink: "#68e7cc"; enabled: win.canSwitch
+                        hint: qsTr("Notebooks") + "   Ctrl+Shift+B"; onClicked: navigator.showBooks() }
+                }
+                ListView {
+                    id: books
+                    visible: backend.managed; Layout.fillWidth: true
+                    Layout.preferredHeight: Math.min(count, win.height < 610 ? 2 : 3) * 37
+                    model: backend.notebooks; clip: true; spacing: 2
+                    ScrollBar.vertical: ScrollBar {}
+                    delegate: Basic.AbstractButton {
+                        id: book
+                        required property var modelData
+                        required property int index
+                        objectName: "notebook:" + index
+                        width: books.width - 5; height: 35; hoverEnabled: true
+                        enabled: win.canSwitch; Accessible.name: modelData.name
+                        onClicked: modelData.active ? navigator.showBooks() : win.switchBook(index)
+                        background: Rectangle { radius: win.rounding
+                            color: book.modelData.active ? "#1a434b" : book.hovered ? "#182f40" : "transparent"
+                            border.color: book.visualFocus ? "#68e7cc" : "transparent" }
+                        contentItem: RowLayout {
+                            spacing: 9
+                            Glyph { name: book.modelData.encrypted ? "lock" : "all"; Layout.leftMargin: 10
+                                ink: book.modelData.active ? "#68e7cc" : "#9eb7cb"; size: 17 }
+                            Caption { Layout.fillWidth: true; text: book.modelData.name; font.weight: Font.DemiBold
+                                color: book.modelData.active ? "#ffffff" : "#ccdae6"; font.pixelSize: 14 }
+                            Glyph { visible: book.modelData.active; name: "check"; ink: "#68e7cc"; size: 16; Layout.rightMargin: 9 }
+                        }
+                    }
+                }
                 Tool {
-                    Layout.fillWidth: true; Layout.preferredHeight: 43; Layout.topMargin: 8
+                    Layout.fillWidth: true; Layout.preferredHeight: 39
                     objectName: "newNote"
                     glyph: "plus"; text: qsTr("New note"); hint: text + "   Ctrl+N"
                     fill: "#68e7cc"; ink: "#072a27"; font.weight: Font.Bold
                     enabled: win.available && win.reading
                     onClicked: win.begin(true)
                 }
+                Tool { Layout.fillWidth: true; objectName: "openNavigator"; glyph: "apps"; ink: "#68e7cc"
+                    text: qsTr("App navigator"); hint: text + "   Ctrl+Shift+A"; edge: "#315361"
+                    enabled: win.navigating; onClicked: navigator.showApps() }
+                Caption { visible: !!text; Layout.fillWidth: true; wrapMode: Text.Wrap
+                    text: backend.notebookError; font.pixelSize: 13; color: "#ffc383" }
                 ListView {
                     Layout.fillWidth: true; Layout.fillHeight: true
                     clip: true; spacing: 3
@@ -712,7 +784,7 @@ ApplicationWindow {
                         width: ListView.view.width
                         Fine {
                             visible: nav.key === "all" || (nav.folder && nav.key === backend.state.sections.find(g => g.key.startsWith("@"))?.key)
-                            height: 52; leftPadding: 10; topPadding: 24
+                            height: 32; leftPadding: 10; topPadding: 9
                             color: "#92acbe"; font.letterSpacing: 1.7; font.pixelSize: 11
                             text: nav.folder ? qsTr("COLLECTIONS") : qsTr("WORKSPACE")
                         }
@@ -727,7 +799,7 @@ ApplicationWindow {
                             id: link
                             objectName: "section:" + nav.key
                             visible: nav.key !== "topics"
-                            width: parent.width; height: 43
+                            width: parent.width; height: 38
                             hoverEnabled: true
                             Accessible.name: win.heading(nav.key)
                             onClicked: nav.key === "calendar" ? board.open() : nav.key === "today" ? dayPlan.open() : win.go(nav.key)
@@ -754,8 +826,9 @@ ApplicationWindow {
                 }
                 Rule { color: "#243848" }
                 RowLayout {
-                    Glyph { name: "lock"; ink: "#93adbf"; size: 16 }
-                    Caption { Layout.fillWidth: true; font.pixelSize: 13; color: "#9eb4c7"; text: qsTr("Local notebook") }
+                    Glyph { name: backend.encrypted ? "lock" : "all"; ink: "#93adbf"; size: 16 }
+                    Caption { Layout.fillWidth: true; font.pixelSize: 13; color: "#9eb4c7"
+                        text: backend.encrypted ? qsTr("Encrypted") : qsTr("Local notebook") }
                     Tool { glyph: "help"; hint: qsTr("Shortcuts") + "   F1"; ink: "#9eb4c7"; onClicked: help.open() }
                 }
             }
@@ -916,10 +989,14 @@ ApplicationWindow {
                         enabled: win.navigating && win.visit > 0; onClicked: win.travel(-1) }
                     Tool { visible: win.reading && win.trail.length > 1; glyph: "right"; hint: qsTr("Forward") + "   Alt+Right"
                         enabled: win.navigating && win.visit + 1 < win.trail.length; onClicked: win.travel(1) }
+                    Tool { visible: !win.capture && win.reading && (!win.showRail || win.focused || (win.side && win.width < 1300))
+                        glyph: "apps"; hint: qsTr("App navigator") + "   Ctrl+Shift+A"
+                        onClicked: win.available ? navigator.showApps() : navigator.showBooks() }
                     Caption {
                         Layout.fillWidth: true; color: win.muted; font.pixelSize: 14
                         text: backend.editing ? (win.previewNote ? qsTr("Preview") : win.rich ? qsTr("Rich text")
-                              : win.writingMode === "outline" ? qsTr("Outline") : qsTr("Source editor")) : win.note.collection || qsTr("Notebook")
+                              : win.writingMode === "outline" ? qsTr("Outline") : qsTr("Source editor"))
+                              : [backend.notebookName, win.note.collection].filter(Boolean).join(" / ")
                     }
                     Tool { visible: win.reading; glyph: "agenda"; hint: qsTr("Command palette") + "   Ctrl+Shift+P"; onClicked: win.pick("commands") }
                     Tool { visible: !win.capture && !backend.splitEditing && (win.hasNote || backend.editing)
@@ -1341,7 +1418,7 @@ ApplicationWindow {
                     Rectangle { implicitWidth: 7; implicitHeight: 7; radius: 4; color: win.dirty || backend.error ? win.gold : win.mint }
                     Fine { Layout.fillWidth: true; text: backend.error ? qsTr("Attention") : backend.busy ? qsTr("Working")
                             : win.dirty ? (win.draftSaved ? qsTr("Draft saved") : qsTr("Modified"))
-                            : backend.editing && win.creating ? qsTr("New note") : qsTr("Local notebook") }
+                            : backend.editing && win.creating ? qsTr("New note") : backend.encrypted ? qsTr("Encrypted") : qsTr("Local notebook") }
                     Fine {
                         objectName: "wordCount"
                         visible: !!win.stats
@@ -1927,6 +2004,7 @@ ApplicationWindow {
                     ["Ctrl+Alt+K", qsTr("Development command centre")],
                     ["Ctrl+Alt+U", qsTr("Consultancy")],
                     ["Ctrl+Alt+H", qsTr("Financial planning")],
+                    ["Ctrl+Shift+B", qsTr("Notebooks")], ["Ctrl+Shift+A", qsTr("App navigator")],
                     ["Ctrl+Alt+Q", qsTr("Research centre")],
                     ["Ctrl+Alt+V", qsTr("Cycle calendar filters")], ["Ctrl+Alt+N", qsTr("New event")],
                     ["Ctrl+Alt+S", qsTr("Schedule note")], ["Ctrl+Alt+T", qsTr("Today")],

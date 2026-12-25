@@ -563,6 +563,85 @@ private:
     }
 
 private slots:
+    void notebookShelf() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const Notebook personal{dir.filePath("book.log"), {}, dir.path()};
+        Notebook other;
+        {
+            Backend backend(personal);
+            QTRY_VERIFY(!backend.busy());
+            backend.command("create", {{"title", "First notebook"}});
+            QTRY_VERIFY(!backend.busy());
+            QCOMPARE(backend.notebooks().size(), 1);
+            QVERIFY(!backend.createNotebook("../outside"));
+            QVERIFY(backend.createNotebook("Field notes"));
+            QVERIFY(!backend.createNotebook("field notes"));
+            QCOMPARE(backend.notebooks().size(), 2);
+            const auto info = backend.notebooks().last().toMap();
+            QVERIFY(info["encrypted"].toBool());
+            QVERIFY(!info.contains("key"));
+            backend.edit(true, nullptr);
+            QVERIFY(!backend.selectNotebook(1));
+            backend.cancel();
+            QTRY_VERIFY(!backend.busy());
+            QVERIFY(backend.selectNotebook(1));
+            other = backend.nextNotebook();
+            QVERIFY(!other.environment().contains("HYPO_EXTENSIONS"));
+            QVERIFY(other.environment().value("HYPO_KEY_FILE") == other.key);
+            QCOMPARE(QFileInfo(other.key).size(), 32);
+            QVERIFY(!(QFileInfo(other.key).permissions() & (QFile::ReadOther | QFile::ReadGroup)));
+        }
+        {
+            Backend backend(other);
+            QTRY_VERIFY(!backend.busy());
+            QVERIFY(backend.error().isEmpty());
+            QVERIFY(backend.state()["notes"].toList().isEmpty());
+            backend.command("create", {{"title", "Different first document"}});
+            QTRY_VERIFY(!backend.busy());
+            QCOMPARE(backend.state()["note"].toMap()["id"].toInt(), 1);
+            QVERIFY(backend.selectNotebook(0));
+            QCOMPARE(backend.nextNotebook().path, personal.path);
+            QVERIFY(!backend.nextNotebook().environment().contains("HYPO_KEY_FILE"));
+        }
+        QFile encrypted(other.path);
+        QVERIFY(encrypted.open(QIODevice::ReadOnly));
+        QVERIFY(!encrypted.readAll().contains("Different first document"));
+        Backend back(personal);
+        QTRY_VERIFY(!back.busy());
+        QCOMPARE(back.state()["note"].toMap()["title"].toString(), "First notebook");
+        QVERIFY(QFile::rename(other.key, other.key + ".moved"));
+        QVERIFY(!back.selectNotebook(1));
+        back.reloadNotebooks();
+        QCOMPARE(back.notebooks().size(), 1);
+    }
+
+    void applicationNavigator() {
+        withWindow([](QQuickWindow *window, Backend &backend, const QString &) {
+            backend.command("organisation", {{"id", 0}, {"title", "Harbour"}, {"email", ""}, {"phone", ""}});
+            QTRY_VERIFY(!backend.busy());
+            QVERIFY2(backend.error().isEmpty(), qPrintable(backend.error()));
+            backend.browse("all", "");
+            QTRY_VERIFY(!backend.busy());
+            QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier | Qt::ShiftModifier);
+            auto *panel = window->findChild<QObject *>("navigator");
+            QTRY_VERIFY(panel && panel->property("opened").toBool());
+            auto *search = item(window->contentItem(), "appSearch");
+            QVERIFY(search);
+            search->setProperty("text", "contacts");
+            search->forceActiveFocus();
+            QTest::keyClick(window, Qt::Key_Return);
+            QTRY_COMPARE(backend.state()["section"].toString(), "contacts");
+            QCOMPARE(backend.state()["notes"].toList().size(), 1);
+            QTest::keyClick(window, Qt::Key_B, Qt::ControlModifier | Qt::ShiftModifier);
+            QTRY_VERIFY(panel->property("managing").toBool() && panel->property("opened").toBool());
+            QVERIFY(!backend.managed());
+            QCOMPARE(backend.notebooks().size(), 1);
+            QTest::keyClick(window, Qt::Key_Escape);
+            QTRY_VERIFY(!panel->property("visible").toBool());
+        });
+    }
+
     void contactDirectory() {
         withWindow([](QQuickWindow *window, Backend &backend, const QString &db) {
             auto *form = window->findChild<QObject *>("pipelineForm");

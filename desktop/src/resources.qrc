@@ -3,6 +3,7 @@
         <file alias="Main.qml">Main.qml</file>
         <file>Glyph.qml</file>
         <file>ActionButton.qml</file>
+        <file>Navigator.qml</file>
         <file>OutlineEditor.qml</file>
         <file>FindBar.qml</file>
         <file>WritingPanel.qml</file>
