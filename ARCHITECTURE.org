@@ -138,7 +138,7 @@ application has no module actions or catalogue. No report, gate or
 definition changes a guest grant. Full backups preserve events.
 Current-state copies start with a new baseline of current definitions.
 
-The four specialist reviews in [[file:src/specialists.lisp][specialists.lisp]] are read-only
+The specialist reviews in [[file:src/specialists.lisp][specialists.lisp]] are read-only
 projections of that same snapshot. The reverse index groups records
 by target, role and source type. Each review card carries the subject
 ID and revision plus explicit links, not executable actions. A
@@ -152,6 +152,26 @@ Only changed rows gain revision links. The observation day belongs
 to the record, not the current desktop session. No path is taken from
 notebook data. Git reads are sequential, not an atomic snapshot of
 the filesystem or an enquiry to a remote.
+
+[[file:src/system-map.lisp][System discovery]] reads regular root ASDF blobs by object ID at
+the selected commit. The literal parser never calls the Lisp reader,
+interns input or evaluates forms. It records names and direct
+dependencies, not checkout paths, filenames or Lisp text. One
+provider gives an inferred edge, several give an ambiguity, and
+no provider leaves the name outside the observed map. Manual edges
+stay independent. Deduplicated postorder traversal provides a build
+order, reverse impact and cycle diagnostics at the requested basis.
+Repository impact includes optional siblings. System impact does not.
+
+[[file:src/builds.lisp][Explicit runs]] require paths for the root and its tracked dependency
+closure. The owner passes an argument vector on the CLI. No notebook
+field selects a program. The command runs without an open writer.
+Check Git state before and after, then re-resolve membership and
+revisions under the writer lock. A mismatch discards the result,
+not the child process's side effects. Each accepted run stores a
+sorted list of repository IDs and commits, the exit outcome, timing
+and basis in a new immutable revision. Pausing a session stores
+the analogous observed input list and next action together.
 
 All clients retry short writer-lock collisions only while opening a
 store. No command, edit callback or transaction is replayed by this

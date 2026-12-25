@@ -1,4 +1,9 @@
 {
+  "Scan ASDF": "Scan ASDF",
+  "Rebuild": "Genbyg",
+  "Retest": "Test igen",
+  "Paused": "På pause",
+  "Include system names and dependencies from committed root ASDF files.": "Medtag systemnavne og afhængigheder fra indtjekkede ASDF-filer i roden.",
   "Forecast": "Prognose",
   "Timeline": "Tidslinje",
   "Load and costs": "Belastning og pris",

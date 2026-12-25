@@ -131,10 +131,12 @@ overlap. An initial capability is not completion of the whole phase.
     critical path, calendars, milestones, capacity conflicts, earned
     value and baseline comparisons. Next: summary activities, lag and
     relationship types, network diagrams and repeatable plans.
-15. Development. Working: resume a linked session, match local
-    Mnemosyne references and show Sextant locations, project work and
-    release dependencies. Next: ASDF graphs, test runs with revision
-    provenance, build identity and explicitly configured GitHub sync.
+15. Development. Working: compare observed Git changes, trace ASDF
+    systems and affected repositories, run owner-selected builds and
+    tests against checked revisions, pause and resume linked work
+    with Mnemosyne references and Sextant locations. Next: installed
+    artifact identity, optional system selection for individual builds,
+    editor session capture and explicitly configured GitHub sync.
 16. Consultancy. Working: weighted proposals, billing models, linked
     work, cost and invoice review. Next: reusable rate cards, scoped
     proposals, statements of work and rendered invoice documents.

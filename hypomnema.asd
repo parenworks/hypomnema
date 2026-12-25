@@ -14,7 +14,8 @@
                (:file "src/extensions") (:file "src/modules") (:file "src/catalogue")
                (:file "src/records") (:file "src/projects")
                (:file "src/requests") (:file "src/reports") (:file "src/sharing")
-               (:file "src/applications") (:file "src/specialists") (:file "src/forecast")
+               (:file "src/applications") (:file "src/system-map") (:file "src/builds")
+               (:file "src/specialists") (:file "src/forecast")
                (:file "src/protection")))
 
 (asdf:defsystem "hypomnema/tui"

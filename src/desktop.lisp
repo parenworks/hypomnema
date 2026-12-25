@@ -792,7 +792,8 @@
                       (when (equal op "module-git")
                         (hypomnema::observe-repositories book
                           (list (list (gethash "record" request) (gethash "basis" request)
-                                      (gethash "checkout" request)))))
+                                      (gethash "checkout" request)))
+                          :systems (eql 1 (gethash "systems" request))))
                       (when (equal op "module-action") (module-action book request))
                       (when (equal op "module-draft")
                         (let ((doc (hypomnema::draft-module-report book (gethash "module" request))))

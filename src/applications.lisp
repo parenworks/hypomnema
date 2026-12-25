@@ -181,14 +181,22 @@
                  :fields (list (list "report/module" key)
                                (list "report/basis" (princ-to-string (gethash "basis" data)))))))
 
+(defun checkout-git (directory &rest arguments)
+  (when (some #'uiop:getenv '("GIT_DIR" "GIT_WORK_TREE" "GIT_INDEX_FILE" "GIT_COMMON_DIR"))
+    (error "Unset Git checkout overrides before observing a repository."))
+  (uiop:run-program
+   (append (list "git" "--no-lazy-fetch" "--no-optional-locks" "-c" "core.fsmonitor=false"
+                 "-C" directory) arguments)
+   :output :string :error-output :string))
+
 (defun git-observation (directory)
   "An explicit owner operation. Never visit paths supplied by records or fetch."
   (unless (and (uiop:absolute-pathname-p directory) (uiop:directory-exists-p directory))
     (error "Choose an absolute checkout directory."))
-  (let* ((output (uiop:run-program
-                  (list "git" "--no-optional-locks" "-c" "core.fsmonitor=false" "-C" directory
-                        "status" "--porcelain=v2" "--branch" "--ahead-behind" "--ignore-submodules=all" "-unormal")
-                  :output :string :error-output :string))
+  (unless (equal (checkout-git directory "rev-parse" "--show-prefix") (string #\Newline))
+    (error "Choose the root of a working checkout."))
+  (let* ((output (checkout-git directory "status" "--porcelain=v2" "--branch"
+                               "--ahead-behind" "--ignore-submodules=all" "-unormal"))
          (lines (lines output)))
     (flet ((header (prefix)
              (loop for text in lines when (uiop:string-prefix-p prefix text) return (subseq text (length prefix)))))
@@ -200,15 +208,16 @@
               (list "dirty" (if (some (lambda (line) (and (plusp (length line)) (char/= #\# (char line 0))))
                                       lines) "true" "false")))))))
 
-(defun repository-facts (row fields)
+(defun repository-facts (row fields manifest)
   (let ((key (id row)))
     (unless (equal (record-value row "commit") (second (assoc "commit" fields :test #'equal)))
       (push '("tests" nil) fields))
     (property-changes key (properties row)
-      (cons (list "development/observed" (today))
-            (loop for (name text) in fields collect (scalar-change "repository" name text))))))
+      (append (list (list "development/observed" (today)))
+              (when manifest (list (list "development/systems" manifest)))
+              (loop for (name text) in fields collect (scalar-change "repository" name text))))))
 
-(defun observe-repositories (book selections)
+(defun observe-repositories (book selections &key systems)
   "Read explicitly supplied checkouts outside the writer lock. Commit the whole batch or none."
   (let ((ids (mapcar #'first selections)))
     (unless (and ids (= (length ids) (length (remove-duplicates ids))))
@@ -222,12 +231,14 @@
                  (unless (eql (revision row) expected) (error 'stale-edit))
                  collect row)))
       (with-store (writer view book) (check-rows view))
-      (let ((observations (loop for (nil nil path) in selections collect (git-observation path))))
+      (let ((observations
+              (loop for (nil nil path) in selections for fields = (git-observation path)
+                    collect (list fields (when systems (checkout-manifest path fields))))))
         (with-store (writer view book)
           (let* ((rows (check-rows view))
                  (hypomnema.extensions::*registry* (module-schemas (module-events view)))
-                 (facts (loop for row in rows for fields in observations
-                              for changes = (repository-facts row fields)
+                 (facts (loop for row in rows for (fields manifest) in observations
+                              for changes = (repository-facts row fields manifest)
                               when changes append
                                 (list* (d:make-datom (id row) :note/previous (revision row))
                                        (d:make-datom (id row) :note/revision (1+ (tx:basis-tx-id view)))

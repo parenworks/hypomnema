@@ -37,6 +37,14 @@ the counts with =hypo record ID=. The advice is a prompt to check,
 not an instruction to publish. A live deployment step requires a
 verification date and a linked published release. Nothing deploys.
 
+For Lisp projects choose *Scan ASDF* instead of *Record status*.
+The review combines declared system dependencies with explicit
+repository links. The Rebuild and Retest queues track whether a
+matching run succeeded for the observed inputs. Paused finds
+repositories with a paused session. See the guide for =dev-run=,
+the only command here that launches an owner-supplied build or test.
+The map and run observations work with existing repository records.
+
 For an evidence review, link different publications using =supports=,
 =contradicts= and =qualifies=. Inspect the counts and open the linked
 records before recording a conclusion. A link records your judgement,

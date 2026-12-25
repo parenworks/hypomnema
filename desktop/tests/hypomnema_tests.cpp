@@ -696,6 +696,29 @@ private slots:
             QVERIFY(card["summary"].toString().startsWith("main /"));
             QCOMPARE(card["status"].toString(), "Check upstream");
             QVERIFY(!QJsonDocument::fromVariant(backend.state()).toJson().contains(checkout.toUtf8()));
+            QVERIFY(write(checkout + "/estuary.asd", "(asdf:defsystem \"estuary\" :depends-on (\"survey\"))\n"));
+            cli.start("git", {"-C", checkout, "add", "estuary.asd"});
+            QVERIFY(cli.waitForFinished());
+            QCOMPARE(cli.exitCode(), 0);
+            cli.start("git", {"-C", checkout, "-c", "user.name=Test", "-c", "user.email=test@example.org",
+                              "commit", "-m", "Declare system"});
+            QVERIFY(cli.waitForFinished());
+            QCOMPARE(cli.exitCode(), 0);
+            QTRY_VERIFY(find("observe:" + key));
+            if (!find("checkout:" + key) || !find("checkout:" + key)->isVisible())
+                press("observe:" + key);
+            QTRY_VERIFY(find("checkout:" + key));
+            find("checkout:" + key)->setProperty("text", checkout);
+            press("recordSystems:" + key);
+            const auto updated = panel->property("grid").toMap()["review"].toMap();
+            const auto details = updated["cards"].toList().value(0).toMap()["details"].toStringList();
+            QVERIFY(details.contains("ASDF: estuary"));
+            QVERIFY(details.contains("Outside map: survey"));
+            press("queue:resume");
+            QTRY_COMPARE(find("reviewList")->property("count").toInt(), 0);
+            press("queue:rebuild");
+            QTRY_COMPARE(find("reviewList")->property("count").toInt(), 1);
+            QVERIFY(!QJsonDocument::fromVariant(backend.state()).toJson().contains(checkout.toUtf8()));
             QTest::keyClick(window, Qt::Key_2, Qt::AltModifier);
             QTRY_VERIFY(!panel->property("inReview").toBool());
             press("reviewToggle");

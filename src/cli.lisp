@@ -52,6 +52,12 @@
   hypo journal [DATE]            Open or create a daily entry
   hypo dev-catalog               List project and ADR IDs from mnemo references-json on stdin
   hypo dev-resume REPOSITORY [register]   Handover, optionally check references-json on stdin
+  hypo dev-pause SESSION REV NEXT    Pause with observed dependency versions and the next action
+  hypo dev-scan ID REV PATH [ID REV PATH ...]    Observe Git and committed root ASDF definitions
+  hypo dev-plan [BASIS] | dev-impact ID [BASIS]    Build order and reverse dependencies
+  hypo dev-system NAME [BASIS]    Trace one ASDF system without unrelated siblings
+  hypo dev-changes FROM_BASIS [TO_BASIS]   Compare observed inputs and run results
+  hypo dev-run ID REV PATH build|test [DEP_ID PATH ...] -- PROGRAM [ARG ...]
   hypo dev-link ID PROJECT [ADR_ID]  Select one link from the same input
   hypo dev-sextant ID PATH LINE COLUMN   Record a one-based source location
   hypo dev-caline ID [REVIEW]    Review one copied channel line on stdin, then confirm
@@ -412,13 +418,14 @@ HYPO_KEY_FILE opens an encrypted book. HYPO_BACKUP_KEY_FILE selects an archive k
 
 (defun application-command (book args)
   (hypomnema.extensions:load-extensions)
-  (when (equal (first args) "module-git")
+  (when (member (first args) '("module-git" "dev-scan") :test #'equal)
     (unless (and (rest args) (zerop (mod (length (rest args)) 3)))
       (error "Supply one or more ID REV PATH triples."))
     (return-from application-command
       (dolist (row (hypomnema::observe-repositories book
                      (loop for (key rev path) on (rest args) by #'cdddr
-                           collect (list (number-arg key) (number-arg rev) path))))
+                           collect (list (number-arg key) (number-arg rev) path))
+                     :systems (equal (first args) "dev-scan")))
         (display-record row t))))
   (destructuring-bind (op &optional a b c) args
     (flet ((cmd (name n &optional (max n)) (and (equal name op) (<= n (1- (length args)) max))))
@@ -459,6 +466,19 @@ HYPO_KEY_FILE opens an encrypted book. HYPO_BACKUP_KEY_FILE selects an archive k
                       (write-line (safe-text line)))))))
         (t (error "Check the module command and arguments with hypo help."))))))
 
+(defun run-command (book args)
+  (let ((end (position "--" args :test #'equal :start (min 5 (length args)))))
+    (unless (and end (oddp end) (nth (1+ end) args))
+      (error "Use dev-run ID REV PATH build|test [DEP_ID PATH ...] -- PROGRAM [ARG ...]."))
+    (let* ((key (number-arg (second args)))
+           (paths (cons (cons key (fourth args))
+                        (loop for (id path) on (subseq args 5 end) by #'cddr collect (cons (number-arg id) path)))))
+      (multiple-value-bind (row code)
+          (hypomnema::development-run book key (number-arg (third args)) (fifth args) paths (nthcdr (1+ end) args))
+        (display-record row)
+        (format t "~A exit ~D~%" (fifth args) code)
+        (unless (zerop code) (finish-output) (uiop:quit code))))))
+
 (defun main (args)
   (let ((op (first args)) (a (second args)) (b (third args)) (c (fourth args)))
     (when (member op '("help" "--help" "-h") :test #'equal)
@@ -472,8 +492,20 @@ HYPO_KEY_FILE opens an encrypted book. HYPO_BACKUP_KEY_FILE selects an archive k
                  (or (nth (1- (number-arg b)) (blocks doc)) (error "No such line."))))
         (cond
           ((null args) (hypomnema.extensions:load-extensions) (hypomnema.tui:run book))
-          ((or (member op '("modules" "home") :test #'equal) (uiop:string-prefix-p "module-" op))
+          ((or (member op '("modules" "home" "dev-scan") :test #'equal) (uiop:string-prefix-p "module-" op))
            (application-command book args))
+          ((equal op "dev-run") (run-command book args))
+          ((cmd "dev-pause" 3)
+           (display-record (hypomnema::pause-session book (number-arg a) (number-arg b) c) t))
+          ((or (cmd "dev-plan" 0 1) (cmd "dev-impact" 1 2) (cmd "dev-changes" 1 2) (cmd "dev-system" 1 2))
+           (dolist (text (cond ((equal op "dev-system")
+                                (hypomnema::system-plan book a (and b (number-arg b))))
+                               ((equal op "dev-changes")
+                                (hypomnema::development-changes book (number-arg a) (and b (number-arg b))))
+                               ((equal op "dev-impact")
+                                (hypomnema::build-plan book (number-arg a) (and b (number-arg b))))
+                               (t (hypomnema::build-plan book nil (and a (number-arg a))))))
+             (write-line (safe-text text))))
           ((cmd "portal-list" 0) (portal-list book))
           ((cmd "portal-log" 0 1)
            (let ((guest (and a (number-arg a))))

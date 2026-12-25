@@ -11,15 +11,22 @@ ColumnLayout {
     required property var editor
     required property var review
     property bool attentionOnly: false
+    property string queue: ""
+    readonly property var queues: [
+        {key: "rebuild", label: qsTr("Rebuild")},
+        {key: "retest", label: qsTr("Retest")},
+        {key: "resume", label: qsTr("Paused")}
+    ]
     readonly property var rows: {
         const q = filter.text.trim().toLowerCase()
-        return (review?.cards || []).filter(c => (!attentionOnly || c.attention) &&
+        return (review?.cards || []).filter(c => (!attentionOnly || c.attention) && (!queue || c[queue]) &&
             [c.title, c.kind, c.state, c.status, c.summary, "#" + c.id].concat(c.details, c.related.map(r => r.label))
                 .some(s => s.toLowerCase().includes(q)))
     }
     readonly property string reviewTitle: review?.title || ""
     onReviewTitleChanged: {
         attentionOnly = false
+        queue = ""
         filter.clear()
     }
     spacing: 8
@@ -42,14 +49,32 @@ ColumnLayout {
     Label { text: desk.reviewTitle; color: desk.host.muted; font.pixelSize: 15 }
     RowLayout {
         Button { text: qsTr("All records") + "  " + (desk.review?.cards.length || 0)
-            fill: desk.attentionOnly ? "transparent" : desk.host.chosen
-            onClicked: desk.attentionOnly = false }
+            fill: desk.attentionOnly || desk.queue ? "transparent" : desk.host.chosen
+            onClicked: { desk.attentionOnly = false; desk.queue = "" } }
         Button { objectName: "reviewAttention"; ink: desk.host.gold
             text: qsTr("Needs attention") + "  " + (desk.review?.attention || 0)
             fill: desk.attentionOnly ? desk.host.chosen : "transparent"
-            onClicked: desk.attentionOnly = true }
+            onClicked: { desk.attentionOnly = true; desk.queue = "" } }
         Field { id: filter; placeholderText: qsTr("Filter"); objectName: "reviewFilter"
             onAccepted: if (desk.rows.length) desk.editor.showRecord(desk.rows[0].id) }
+    }
+    RowLayout {
+        visible: !!desk.review?.cards.some(c => c.kind === "repository")
+        Repeater {
+            model: desk.queues
+            delegate: Button {
+                required property var modelData
+                readonly property int count: (desk.review?.cards || []).filter(c => c[modelData.key]).length
+                objectName: "queue:" + modelData.key
+                text: modelData.label + "  " + count
+                fill: desk.queue === modelData.key ? desk.host.chosen : "transparent"
+                ink: count ? desk.host.mint : desk.host.muted
+                onClicked: {
+                    desk.attentionOnly = false
+                    desk.queue = desk.queue === modelData.key ? "" : modelData.key
+                }
+            }
+        }
     }
     ListView {
         id: list
@@ -58,11 +83,15 @@ ColumnLayout {
         model: desk.rows
         Controls.ScrollBar.vertical: Controls.ScrollBar {}
         Label { anchors.centerIn: parent; visible: !list.count; color: desk.host.muted
-            text: desk.attentionOnly && !filter.text ? qsTr("Nothing outstanding") : qsTr("No records") }
+            text: (desk.attentionOnly || desk.queue) && !filter.text ? qsTr("Nothing outstanding") : qsTr("No records") }
         delegate: Rectangle {
             id: card
             required property var modelData
             property bool observing: false
+            function observe(includeSystems: bool): void {
+                desk.adapter.command("module-git", {record: modelData.id, basis: modelData.revision,
+                    checkout: checkout.text, systems: includeSystems ? 1 : 0})
+            }
             readonly property color tone: modelData.attention ? desk.host.gold : desk.host.mint
             width: list.width - 12; implicitHeight: content.implicitHeight + 24
             radius: 7; color: desk.host.panel; border.color: desk.host.edge
@@ -80,7 +109,8 @@ ColumnLayout {
                     model: card.modelData.details
                     delegate: Label {
                         required property string modelData
-                        text: modelData; color: desk.host.muted
+                        text: modelData
+                        color: modelData.includes(" / stale inputs") ? desk.host.gold : desk.host.muted
                     }
                 }
                 Flow {
@@ -121,8 +151,14 @@ ColumnLayout {
                         placeholderText: qsTr("Absolute checkout path") }
                     Button { text: qsTr("Record status"); objectName: "recordGit:" + card.modelData.id
                         enabled: checkout.text.startsWith("/") && !desk.adapter.busy
-                        onClicked: desk.adapter.command("module-git", {record: card.modelData.id,
-                            basis: card.modelData.revision, checkout: checkout.text}) }
+                        onClicked: card.observe(false) }
+                }
+                RowLayout {
+                    visible: card.observing
+                    Label { color: desk.host.muted; text: qsTr("Include system names and dependencies from committed root ASDF files.") }
+                    Button { text: qsTr("Scan ASDF"); objectName: "recordSystems:" + card.modelData.id
+                        enabled: checkout.text.startsWith("/") && !desk.adapter.busy
+                        onClicked: card.observe(true) }
                 }
             }
         }

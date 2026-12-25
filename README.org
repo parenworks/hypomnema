@@ -72,6 +72,14 @@ with its local tracking branch. It never fetches, pulls or pushes.
 
 [[file:desktop/share/release-review.png]]
 
+For a Common Lisp project choose *Scan ASDF* under *Check Git*.
+Ask =hypo dev-plan= for a build order or =hypo dev-system NAME=
+for the systems affected by a change. Pause work with =hypo dev-pause=
+and return with =hypo dev-resume=. If a dependency moved, an earlier
+test pass stays in history but the review calls for a retest.
+
+[[file:desktop/share/development-impact.png]]
+
 Enable Research to put papers, questions and claims beside the same
 projects. Link supporting and contrary evidence separately. Home
 summarises the applications you pin to it. A blank notebook starts

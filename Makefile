@@ -4,6 +4,7 @@ test:
 	python3 tests/terminal.py
 	python3 tests/workflows.py
 	python3 tests/applications.py
+	python3 tests/development.py
 	python3 tests/planning.py
 	python3 tests/migration.py
 

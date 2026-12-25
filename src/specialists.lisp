@@ -2,14 +2,14 @@
 
 ;; Reviews are projections, never workflow transitions. Forward and reverse
 ;; links must come from the same snapshot, including for historical reports.
-(defstruct review-context index incoming day)
+(defstruct review-context index incoming day checkouts)
 
 (defun review-context (owned index day)
   (let ((incoming (make-hash-table :test #'equal)))
     (dolist (row owned)
       (loop for (role target) in (record-links row) do
         (push row (gethash (list target role (record-kind row)) incoming))))
-    (make-review-context :index index :incoming incoming :day day)))
+    (make-review-context :index index :incoming incoming :day day :checkouts (checkout-map owned))))
 
 (defun outgoing (context row role)
   (loop for (nil key) in (record-links row role)
@@ -53,14 +53,12 @@
             (when (and installed deployed (not (equal installed deployed))) "Check deployment")
             (when (at-stage-p row "archived") "Archived repository")))))
 
+(defun review-checkout (context row)
+  (gethash (id row) (review-context-checkouts context)))
+
 (defun repository-dependencies (context roots)
-  (let ((seen (make-hash-table)) (pending (copy-list roots)) (result nil))
-    (loop while pending for row = (pop pending) do
-      (unless (gethash (id row) seen)
-        (setf (gethash (id row) seen) t)
-        (push row result)
-        (dolist (child (outgoing context row "depends")) (push child pending))))
-    (reverse result)))
+  (mapcar #'checkout-row
+          (checkout-order (loop for row in roots collect (review-checkout context row)))))
 
 (defun open-defects (context row)
   (remove-if (lambda (defect) (at-stage-p defect "verified"))
@@ -84,7 +82,7 @@
                         (work-label item) (or (record-value item "state") "ready")
                         (record-value item "due") (mapcar #'work-label blocked))))
 
-(defun checkout-review (context row)
+(defun checkout-card (item details checks context row)
   (let* ((day (review-context-day context))
          (issues (repository-issues day row))
          (commit (record-value row "commit"))
@@ -94,13 +92,13 @@
                               (incoming context row "repository" "session")))
          (work (remove-duplicates (loop for session in sessions append (outgoing context session "work"))
                                   :key #'id))
-         (dependencies (outgoing context row "depends"))
+         (dependencies (mapcar #'checkout-row (checkout-needs item)))
          (blocked (loop for dep in dependencies
                         when (or (repository-issues day dep) (open-defects context dep))
                           collect (work-label dep))))
     (review-card row (cond ((equal (first issues) "Publish") "Review outgoing commits")
                            ((first issues)) (defects "Open defects") (blocked "Check dependencies")
-                           (t "Current at last check"))
+                           (checks "Check build inputs") (t "Current at last check"))
       (format nil "~A~@[ vs ~A~] / ~A / ~A ahead, ~A behind / ~A"
               (or (record-value row "branch") "No branch")
               (record-value row "upstream")
@@ -115,13 +113,38 @@
               (format nil "Installed ~A / deployed ~A" (or (record-value row "installed") "?")
                       (or (record-value row "deployed") "?")))
              (when (record-value row "next") (format nil "Next: ~A" (record-value row "next"))))
+       details
        (loop for session in sessions collect
          (format nil "Resume ~A~@[ / ~A~]~@[ / Source: ~A~]~@[ / Decision: ~A~]"
                  (title session) (record-value session "next")
                  (record-value session "source") (record-value session "decision")))
+       (loop for session in sessions
+             for saved = (property session (format nil "development/pause/~D" (id row)))
+             when (and saved (at-stage-p session "paused"))
+               append (loop for change in (changed-inputs (yason:parse saved) (input-stamp (checkout-order (list item)))
+                                                          (review-context-index context))
+                            collect (format nil "Since ~A: ~A" (title session) change)))
        (work-context context work)
        (development-handover context (append (list row) sessions work projects)))
-      (append projects sessions work defects dependencies) :attention (or issues defects blocked))))
+      (append projects sessions work defects dependencies (mapcar #'checkout-row (checkout-users item)))
+      :attention (or issues defects blocked checks))))
+
+(defun checkout-review (context row)
+  (let ((item (review-checkout context row)))
+    (multiple-value-bind (details checks) (checkout-details item)
+      (let ((card (checkout-card item details checks context row)))
+        (setf (gethash "systems" card)
+              (map 'vector (lambda (system) (vector (first system) (coerce (second system) 'vector)))
+                   (checkout-systems item))
+              (gethash "rebuild" card) (if (member "Rebuild" checks :test #'equal) 1 0)
+              (gethash "retest" card) (if (member "Retest" checks :test #'equal) 1 0)
+              (gethash "resume" card) (if (some (lambda (s) (at-stage-p s "paused"))
+                                                (incoming context row "repository" "session")) 1 0)
+              (gethash "requires" card) (map 'vector #'checkout-id (checkout-needs item))
+              (gethash "consumers" card) (map 'vector #'checkout-id (checkout-users item))
+              (gethash "build" card) (recorded-run row "build")
+              (gethash "test" card) (recorded-run row "test"))
+        card))))
 
 (defun resume-development (book key &optional (catalog nil supplied-p))
   "Match only explicitly linked projects against an optional fresh Mnemosyne register."
@@ -165,7 +188,9 @@
                   (unless repos '("Link a repository"))
                   (unless (equal (record-value row "tests") "pass") '("Verify release tests"))
                   (work-context context (remove-if #'finished-p work))
-                  (loop for repo in repos for checks = (repository-issues (review-context-day context) repo)
+                  (loop for repo in repos
+                        for checks = (append (repository-issues (review-context-day context) repo)
+                                             (run-advice (review-checkout context repo)))
                         when checks collect (format nil "~A: ~{~A~^, ~}" (work-label repo) checks))
                   (loop for defect in defects collect (format nil "Verify defect: ~A" (work-label defect))))))
     (review-card row (if issues "Release checks" "Ready for review")

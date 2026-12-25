@@ -1,4 +1,9 @@
 {
+  "Scan ASDF": "فحص ASDF",
+  "Rebuild": "إعادة البناء",
+  "Retest": "إعادة الاختبار",
+  "Paused": "متوقف مؤقتًا",
+  "Include system names and dependencies from committed root ASDF files.": "تضمين أسماء الأنظمة والتبعيات من ملفات ASDF المحفوظة في جذر المستودع.",
   "Forecast": "التوقعات",
   "Timeline": "الجدول الزمني",
   "Load and costs": "العبء والتكاليف",

@@ -1945,6 +1945,113 @@ means the comparison is incomplete. A local comparison cannot tell
 whether someone has since pushed to a server. Refresh tracking refs
 yourself when appropriate. No application runs Git in the background.
 
+** Trace Common Lisp dependencies
+
+Open Applications with Ctrl-Alt-M, select Development and switch to
+Review with Alt-2 if necessary. On each repository choose *Check Git*.
+Enter the absolute checkout root. *Record status* reads Git only.
+*Scan ASDF* also reads the committed root definitions. Use it after a
+commit change, even if you think the dependencies have not changed.
+Neither action loads a system. The register needs no new module upgrade.
+
+This example assumes you already have two repository IDs and two
+trusted local checkout roots. Quote the IDs if they include a hash.
+
+#+begin_src sh
+rev() { hypo record "$1" | awk 'NR==1 {print $2}'; }
+hypo dev-scan "$lib" "$(rev "$lib")" "$libdir" \
+              "$app" "$(rev "$app")" "$appdir"
+hypo dev-plan
+hypo dev-impact "$lib"
+hypo dev-system charts/core
+#+end_src
+
+Replace =charts/core= with an observed system. Record the =bN= at
+the start of the plan for later comparison. Review in three steps:
+
+1. *Build order*. The plan puts local prerequisites first. A cycle
+   prevents a valid order. Outside map means a system was not found
+   among your selected repositories, not that Quicklisp lacks it.
+   Resolve duplicate providers before relying on the plan.
+2. *Impact*. The repository report follows every declared system,
+   including optional adapters and tests, and any explicit =depends=
+   relationships. It lists the changed repository and downstream
+   repositories, not unrelated siblings of the changed repository.
+   For just one system, use =dev-system=. Its inputs and consumers
+   follow system declarations only, not manual repository links.
+3. *Change*. Use =hypo dev-changes b24= with your earlier basis.
+   Add a second basis to compare two historical endpoints. A dependent
+   can need a rebuild even when its own HEAD has not moved. The plan,
+   impact and system commands also accept a final historical basis.
+
+The scanner handles literal top-level =defsystem= declarations with
+ordinary string or symbol names, =:depends-on=, =:defsystem-depends-on=
+and version-qualified dependencies. It reads regular committed files
+ending in =.asd= at the root, up to one MiB combined. Symlinks, nested
+directories, component dependencies, runtime imports and uncommitted
+definitions are not scanned. Reader conditionals and nonliteral syntax
+can stop a batch. Computed systems and weak dependencies are not
+inferred. Use manual =depends= links and ordinary Git observation
+where needed. Old maps remain visible with a rescan warning rather
+than silently losing links. Scanning stores system names, so check
+what a report discloses before sharing it.
+
+** Build and test a known revision
+
+The following commands *execute programs* in the selected working
+directory. Use trusted checkouts and commands. They are not sandboxed.
+Nothing starts a build from a review, refresh, stored path or note.
+Use the example only if your own project has these Make targets.
+
+#+begin_src sh
+hypo dev-run "$app" "$(rev "$app")" "$appdir" build \
+  "$lib" "$libdir" -- make build
+hypo dev-run "$app" "$(rev "$app")" "$appdir" test \
+  "$lib" "$libdir" -- make test
+#+end_src
+
+Provide one ID and path for every tracked dependency, including
+indirect ones. Omit these pairs for a standalone repository. After
+the separator, pass an executable and its arguments. The wrapper
+passes arguments directly, removes =HYPO_= variables from the child
+environment and leaves output on your terminal. It records neither
+the argument list nor the output. A failed test saves its result
+and returns a nonzero exit code. A new build clears past test credit.
+
+The runner checks clean observed commits and branches before and
+after execution. A changed checkout, graph or input record prevents
+recording the result. Inspect the checkout before retrying. There
+is no automatic retry or rollback of what your command did. Keep
+generated files in ignored build directories. As with Git observation,
+ignored files and submodules are outside the check. The runner does
+not rewrite source registries or prove which installed libraries,
+compiler or artifacts a program used.
+
+*Rebuild* and *Retest* filter the Development review. They mean
+that a matching successful run is missing, failed or out of date.
+An older pass marked stale is not evidence for the new commits.
+Use =hypo module-review development b24= to inspect an earlier run
+and =hypo module-json development= for the machine-readable input IDs,
+commits and results. A manually entered =tests= field is not a run.
+
+** Leave a handover
+
+Link an open session to one or more repository records. Add a work
+item, a decision or a document with a Sextant location as appropriate.
+Refresh the relevant checkouts first, then run:
+
+#+begin_src sh
+hypo dev-pause "$session" "$(rev "$session")" "Check the high water label"
+hypo dev-resume "$app"
+#+end_src
+
+Pausing saves the next action and the observed commit set in a
+single revision. Choose *Paused* to find the repository. After your
+next scan the handover lists changed, added and removed inputs since
+the pause. Reading it does not advance a workflow. Move the session
+back to open when you resume. This is a notebook checkpoint, not a
+copy of unsaved buffers, local edits or debugger state.
+
 ** Lifecycle, reports and history
 
 Continue in the disposable shell. The past report reads the book
