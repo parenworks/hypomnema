@@ -447,6 +447,17 @@ selection change invalidates pending reads, and closing Today drops
 the additional rows. An external row can navigate by source path,
 document and block ID but cannot send mutations to the active book.
 
+The management dashboard reuses the sequential reader with a separate
+source preference. It asks even the active book for =dashboard-json=.
+Each child reads documents, records and enabled application definitions
+at one Kairos basis and computes the review with one local day. Alarm
+and calendar rows are deduplicated by document, occurrence date and
+block. Specialist cards are projected to display fields, not copied
+wholesale. The window combines rows in memory and keeps the source
+book, target type and ID together for navigation. Failed reads remove
+the old rows. Closing clears the dashboard and invalidates late replies.
+There is no aggregate database or cross-book write operation.
+
 Search reuses the same sequential reader, never the saved Today
 selection. =search-json= receives the query over stdin and returns
 only matching IDs, revisions and titles. Source selection and results

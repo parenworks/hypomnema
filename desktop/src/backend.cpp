@@ -160,6 +160,7 @@ void Backend::finishSwitch() {
     if (!m_watcher.files().isEmpty()) m_watcher.removePaths(m_watcher.files());
     closePlans();
     m_includedPlans.clear();
+    m_dashboardSources.clear();
     retire(m_process);
     worker->disconnect(this);
     m_process = worker;
@@ -173,7 +174,7 @@ void Backend::finishSwitch() {
     m_pending = "refresh";
     reloadNotebooks();
     emit notebookChanged();
-    emit notebookOpened(m_notebook.openId, m_notebook.openBlock);
+    emit notebookOpened(m_notebook.openId, m_notebook.openBlock, m_notebook.openTarget);
     receiveReply(data);
 }
 

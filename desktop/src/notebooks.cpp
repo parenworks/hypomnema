@@ -90,9 +90,10 @@ void Backend::reloadNotebooks() {
 
 QVariantList Backend::notebooks() const {
     QVariantList rows;
+    const auto &included = m_dashboardOpen ? m_dashboardSources : m_includedPlans;
     for (const auto &book : m_books)
         rows.append(QVariantMap{{"name", book.name()}, {"active", book.path == m_notebook.path},
-                                {"included", book.path == m_notebook.path || m_includedPlans.contains(sourceId(book.path))},
+                                {"included", book.path == m_notebook.path || included.contains(sourceId(book.path))},
                                 {"encrypted", !book.key.isEmpty()}, {"path", book.path}});
     return rows;
 }
@@ -120,10 +121,24 @@ bool Backend::selectNotebook(int index) {
 }
 
 void Backend::openPlans() {
+    openProjection(false);
+}
+
+void Backend::openDashboard() {
+    openProjection(true);
+}
+
+QString Backend::projectionKey() const {
+    return workspaceKey() + (m_dashboardOpen ? "/dashboardSources" : "/todaySources");
+}
+
+void Backend::openProjection(bool dashboard) {
+    closePlans();
     m_plansOpen = true;
+    m_dashboardOpen = dashboard;
     if (!m_workspaceFile.isEmpty() && m_state.contains("path")) {
         QSettings settings(m_workspaceFile, QSettings::IniFormat);
-        m_includedPlans = settings.value(workspaceKey() + "/todaySources").toStringList();
+        sources() = settings.value(projectionKey()).toStringList();
     }
     emit notebooksChanged();
     refreshPlans();
@@ -131,6 +146,8 @@ void Backend::openPlans() {
 
 void Backend::closePlans() {
     m_plansOpen = false;
+    m_dashboardOpen = false;
+    m_dashboards.clear();
     m_bookQuery.clear();
     m_otherPlans.clear();
     m_unavailablePlans.clear();
@@ -141,8 +158,7 @@ void Backend::closePlans() {
 }
 
 void Backend::searchBooks(const QStringList &paths, const QString &query) {
-    // The two panels are mutually exclusive. Search never inherits Today's
-    // persisted sources, and queries never go on a process command line.
+    // Search never inherits a saved selection. Queries stay off command lines.
     closePlans();
     if (query.trimmed().isEmpty()) return;
     m_bookQuery = query.trimmed();
@@ -156,9 +172,10 @@ void Backend::includePlan(const QString &path, bool include) {
     for (const auto &book : std::as_const(m_books)) {
         if (book.path != path) continue;
         const auto key = sourceId(path);
-        m_includedPlans.removeAll(key);
-        if (include) m_includedPlans.append(key);
+        sources().removeAll(key);
+        if (include) sources().append(key);
         m_otherPlans.remove(path);
+        m_dashboards.remove(path);
         savePlanSelection();
         return;
     }
@@ -166,15 +183,16 @@ void Backend::includePlan(const QString &path, bool include) {
 
 void Backend::onlyCurrentPlan() {
     if (!m_plansOpen) return;
-    m_includedPlans.clear();
+    sources().clear();
     m_otherPlans.clear();
+    m_dashboards.clear();
     savePlanSelection();
 }
 
 void Backend::savePlanSelection() {
     if (!m_workspaceFile.isEmpty() && m_state.contains("path")) {
         QSettings settings(m_workspaceFile, QSettings::IniFormat);
-        settings.setValue(workspaceKey() + "/todaySources", m_includedPlans);
+        settings.setValue(projectionKey(), sources());
     }
     emit notebooksChanged();
     refreshPlans();
@@ -185,7 +203,10 @@ void Backend::refreshPlans() {
     m_planQueue.clear();
     m_unavailablePlans.clear();
     m_readingPlan.clear();
-    auto missing = m_includedPlans;
+    auto missing = sources();
+    // Today's local rows come from the workspace. The dashboard instead
+    // requests the same narrow snapshot from every book, including this one.
+    if (m_dashboardOpen) m_planQueue.append(m_notebook);
     for (const auto &book : std::as_const(m_books)) {
         if (book.path == m_notebook.path || !missing.removeAll(sourceId(book.path))) continue;
         m_planQueue.append(book);
@@ -200,12 +221,15 @@ void Backend::startNextPlan() {
         const auto book = m_planQueue.takeFirst();
         if (!available(book)) {
             m_otherPlans.remove(book.path);
+            m_dashboards.remove(book.path);
             m_unavailablePlans.append(book.name());
             continue;
         }
         m_readingPlan = book.path;
         m_planReader.setProcessEnvironment(book.environment());
-        if (m_bookQuery.isEmpty()) {
+        if (m_dashboardOpen) {
+            m_planReader.start(m_process->program(), {"dashboard-json"});
+        } else if (m_bookQuery.isEmpty()) {
             m_planReader.start(m_process->program(), {"today-json"});
         } else {
             m_planReader.start(m_process->program(), {"search-json"});
@@ -220,10 +244,13 @@ void Backend::startNextPlan() {
 void Backend::finishPlan(bool success) {
     const auto result = QJsonDocument::fromJson(m_planReader.readAllStandardOutput());
     if (!m_readingPlan.isEmpty()) {
-        if (success && result.isArray()) {
+        if (success && m_dashboardOpen && result.object()["items"].isArray()) {
+            m_dashboards.insert(m_readingPlan, result.object().toVariantMap());
+        } else if (success && !m_dashboardOpen && result.isArray()) {
             m_otherPlans.insert(m_readingPlan, result.array().toVariantList());
         } else {
             m_otherPlans.remove(m_readingPlan);
+            m_dashboards.remove(m_readingPlan);
             for (const auto &book : std::as_const(m_books))
                 if (book.path == m_readingPlan) m_unavailablePlans.append(book.name());
         }
@@ -232,12 +259,13 @@ void Backend::finishPlan(bool success) {
     startNextPlan();
 }
 
-bool Backend::visitPlan(const QString &path, qint64 id, qint64 block) {
-    if (!m_otherPlans.contains(path)) return false;
+bool Backend::visitPlan(const QString &path, qint64 id, qint64 block, const QString &target) {
+    if (!m_otherPlans.contains(path) && !m_dashboards.contains(path)) return false;
     for (int i = 0; i < m_books.size(); ++i) {
         if (m_books[i].path != path || !selectNotebook(i)) continue;
         m_nextNotebook.openId = id;
         m_nextNotebook.openBlock = block;
+        m_nextNotebook.openTarget = target;
         return true;
     }
     return false;

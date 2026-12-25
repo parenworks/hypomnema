@@ -685,6 +685,132 @@ private slots:
         }, {}, db, prefs, dir.path());
     }
 
+    void dashboardSources() {
+        withWindow([](QQuickWindow *window, Backend &backend, const QString &) {
+            auto open = [&] {
+                QTRY_VERIFY(!backend.busy());
+                QTest::keyClick(window, Qt::Key_D, Qt::ControlModifier | Qt::ShiftModifier);
+                QTRY_VERIFY(!backend.loadingPlans() && backend.dashboards().size() == 1);
+            };
+            auto enter = [&] {
+                auto *queue = item(window->contentItem(), "dashboardQueue");
+                QVERIFY(queue);
+                QTRY_COMPARE(queue->property("count").toInt(), 1);
+                queue->forceActiveFocus();
+                QTest::keyClick(window, Qt::Key_Return);
+                QTRY_VERIFY(backend.dashboards().isEmpty());
+            };
+            backend.command("create", {{"title", "Harbour"}, {"source", "- [ ] Check the tide"}});
+            QTRY_VERIFY(!backend.busy());
+            open();
+            enter();
+            // The file watcher may be refreshing as the block scrolls into view.
+            QTRY_VERIFY(!backend.busy() && window->property("highlightedBlock").toInt() > 0);
+            backend.action("check", window->property("highlightedBlock").toInt());
+            QTRY_COMPARE(backend.state()["note"].toMap()["done"].toInt(), 1);
+            QTRY_VERIFY(!backend.busy());
+            backend.command("record-new", {{"kind", "project"}, {"title", "Chart update"}});
+            QTRY_VERIFY(!backend.busy());
+            backend.command("request-new", {{"project", backend.state()["updatedRecord"]}, {"subject", "Permit"},
+                                           {"from", "Sam"}, {"message", "Confidential"}, {"route", "Review"},
+                                           {"category", "task"}, {"due", ""}, {"contact", 0}});
+            QTRY_VERIFY(!backend.busy());
+            QVERIFY2(backend.error().isEmpty(), qPrintable(backend.error()));
+            open();
+            enter();
+            auto *inbox = window->findChild<QObject *>("requestInbox");
+            QVERIFY(inbox);
+            QTRY_VERIFY(inbox->property("opened").toBool());
+            QCOMPARE(inbox->property("selected").toMap()["subject"].toString(), "Permit");
+        });
+    }
+
+    void managementDashboard() {
+        QTemporaryDir dir;
+        const auto db = dir.filePath("book.log");
+        const auto prefs = dir.filePath("window.ini");
+        const auto path = dir.filePath("Field/book.log");
+        const auto key = dir.filePath("Field/notebook.key");
+        {
+            Backend local(Notebook{db, {}, dir.path()});
+            QTRY_VERIFY(!local.busy());
+            local.command("create", {{"title", "Local only"}, {"source", "- [ ] Sign off"}});
+            QTRY_VERIFY(!local.busy());
+            QVERIFY(local.createNotebook("Field"));
+            QVERIFY(local.selectNotebook(1));
+            Backend other(local.nextNotebook());
+            QTRY_VERIFY(!other.busy());
+            other.command("create", {{"title", "Private field notes"}, {"source", "Not a dashboard field"}});
+            QTRY_VERIFY(!other.busy());
+            other.command("record-new", {{"kind", "project"}, {"title", "Tide gauge"}});
+            QTRY_VERIFY(!other.busy());
+            const auto project = other.state()["updatedRecord"];
+            other.command("record-work", {{"project", project}, {"title", "Check sensor"}, {"category", "task"},
+                                          {"due", "2000-01-01"}});
+            QTRY_VERIFY(!other.busy());
+            QVERIFY2(other.error().isEmpty(), qPrintable(other.error()));
+        }
+        withWindow([&](QQuickWindow *window, Backend &backend, const QString &) {
+            const auto surface = window->winId();
+            auto find = [&](const QString &name) { return item(window->contentItem(), name); };
+            auto click = [&](const QString &name) {
+                QTRY_VERIFY(find(name) && find(name)->isVisible() && find(name)->isEnabled() && !backend.busy());
+                auto *button = find(name);
+                QTest::mouseClick(window, Qt::LeftButton, {}, button->mapToScene(button->boundingRect().center()).toPoint());
+            };
+            auto count = [&] {
+                auto *queue = find("dashboardQueue");
+                return queue ? queue->property("count").toInt() : -1;
+            };
+            auto open = [&] { QTest::keyClick(window, Qt::Key_D, Qt::ControlModifier | Qt::ShiftModifier); };
+            QTRY_COMPARE(count(), 1);
+            QVERIFY(backend.dashboards().contains(db));
+            QVERIFY(!backend.dashboards().contains(path));
+            click("dashboardSource:1");
+            QTRY_COMPARE(count(), 2);
+            QVERIFY(!QJsonDocument::fromVariant(backend.dashboards()).toJson().contains("Not a dashboard field"));
+            click("metric:overdue");
+            QTRY_COMPARE(count(), 1);
+            click("dashboardArea:agenda");
+            QTRY_COMPARE(count(), 0);
+            click("dashboardArea:projects");
+            QTRY_COMPARE(count(), 1);
+            QTest::keyClick(window, Qt::Key_Escape);
+            QTRY_VERIFY(backend.dashboards().isEmpty());
+            QTest::keyClick(window, Qt::Key_T, Qt::ControlModifier | Qt::AltModifier);
+            QTRY_VERIFY(window->findChild<QObject *>("dayPlan")->property("opened").toBool());
+            QVERIFY(!backend.notebooks().at(1).toMap()["included"].toBool());
+            QTest::keyClick(window, Qt::Key_Escape);
+            QTRY_VERIFY(!backend.busy());
+            open();
+            QTRY_COMPARE(count(), 2);
+            QVERIFY(QFile::rename(key, key + ".away"));
+            click("refreshDashboard");
+            QTRY_VERIFY(!backend.loadingPlans() && !backend.unavailablePlans().isEmpty());
+            QCOMPARE(count(), 1);
+            QVERIFY(!backend.dashboards().contains(path));
+            QVERIFY(QFile::rename(key + ".away", key));
+            click("refreshDashboard");
+            QTRY_COMPARE(count(), 2);
+            QTest::keyClick(window, Qt::Key_F, Qt::ControlModifier);
+            QTRY_VERIFY(find("dashboardFilter")->hasActiveFocus());
+            for (char c : QByteArray("sensor")) QTest::keyClick(window, c);
+            QTRY_COMPARE(count(), 1);
+            QTest::keyClick(window, Qt::Key_Return);
+            QTRY_COMPARE(backend.notebookName(), "Field");
+            auto *record = window->findChild<QObject *>("recordBook");
+            QVERIFY(record);
+            QTRY_VERIFY(record->property("opened").toBool());
+            QCOMPARE(find("recordName")->property("text").toString(), "Check sensor");
+            QCOMPARE(window->winId(), surface);
+            QVERIFY(backend.dashboards().isEmpty());
+            QFile settings(prefs);
+            QVERIFY(settings.open(QIODevice::ReadOnly));
+            const auto contents = settings.readAll();
+            QVERIFY(!contents.contains("sensor") && !contents.contains("Tide gauge") && !contents.contains(path.toUtf8()));
+        }, {{"startDashboard", true}}, db, prefs, dir.path());
+    }
+
     void consolidatedToday() {
         QTemporaryDir dir;
         const auto db = dir.filePath("book.log");

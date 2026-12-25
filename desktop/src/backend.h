@@ -26,6 +26,7 @@ class Backend : public QObject {
     Q_PROPERTY(QVariantList notebooks READ notebooks NOTIFY notebooksChanged)
     Q_PROPERTY(QString notebookError READ notebookError NOTIFY notebooksChanged)
     Q_PROPERTY(QVariantMap otherPlans READ otherPlans NOTIFY plansChanged)
+    Q_PROPERTY(QVariantMap dashboards READ dashboards NOTIFY plansChanged)
     Q_PROPERTY(QStringList unavailablePlans READ unavailablePlans NOTIFY plansChanged)
     Q_PROPERTY(bool loadingPlans READ loadingPlans NOTIFY plansChanged)
 
@@ -54,14 +55,16 @@ public:
     Q_INVOKABLE void activateNotebook();
     Q_INVOKABLE bool createNotebook(const QString &name);
     QVariantMap otherPlans() const { return m_otherPlans; }
+    QVariantMap dashboards() const { return m_dashboards; }
     QStringList unavailablePlans() const { return m_unavailablePlans; }
     bool loadingPlans() const { return !m_readingPlan.isEmpty() || !m_planQueue.isEmpty(); }
     Q_INVOKABLE void openPlans();
+    Q_INVOKABLE void openDashboard();
     Q_INVOKABLE void closePlans();
     Q_INVOKABLE void refreshPlans();
     Q_INVOKABLE void includePlan(const QString &path, bool include);
     Q_INVOKABLE void onlyCurrentPlan();
-    Q_INVOKABLE bool visitPlan(const QString &path, qint64 id, qint64 block);
+    Q_INVOKABLE bool visitPlan(const QString &path, qint64 id, qint64 block, const QString &target = "note");
     Q_INVOKABLE void searchBooks(const QStringList &paths, const QString &query);
     Q_INVOKABLE void locateNotebook();
     Q_INVOKABLE void browse(const QString &section, const QString &query, qint64 id = 0);
@@ -119,7 +122,7 @@ signals:
     void changed();
     void leavingNotebook();
     void notebookChanged();
-    void notebookOpened(qint64 id, qint64 block);
+    void notebookOpened(qint64 id, qint64 block, const QString &target);
     void notebooksChanged();
     void plansChanged();
     void recovered(const QString &title, const QString &source);
@@ -140,6 +143,9 @@ signals:
     void stopped();
 
 private:
+    void openProjection(bool dashboard);
+    QString projectionKey() const;
+    QStringList &sources() { return m_dashboardOpen ? m_dashboardSources : m_includedPlans; }
     void savePlanSelection();
     void startNextPlan();
     void finishPlan(bool success);
@@ -148,8 +154,9 @@ private:
     QString m_readingPlan;
     QString m_bookQuery;
     QStringList m_includedPlans, m_unavailablePlans;
-    QVariantMap m_otherPlans;
-    bool m_plansOpen = false;
+    QStringList m_dashboardSources;
+    QVariantMap m_otherPlans, m_dashboards;
+    bool m_plansOpen = false, m_dashboardOpen = false;
     bool notebookFailure(const QString &message);
     Notebook m_notebook, m_nextNotebook;
     QList<Notebook> m_books;

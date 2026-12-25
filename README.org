@@ -54,6 +54,17 @@ Press Ctrl-Alt-S on a saved note to schedule it. Give a weekly lesson
 a last date, skip one lesson or move it without shifting the series.
 Right-click a checkbox to plan that item independently of its note.
 
+* Management dashboard
+
+Click *Dashboard*, press Ctrl-Shift-D or run =hypo desktop --dashboard=.
+Start with *Needs attention*, then choose an area such as Projects or
+Pipeline. Click a row to open its original note, task, request or record.
+Select extra notebooks at the top. This choice is separate from Today
+and search. =hypo dashboard= and =hypo dashboard-json= read just the
+current notebook.
+
+[[file:desktop/share/dashboard.png]]
+
 * Plan today
 
 Press Ctrl-Alt-T or run =hypo desktop --today=. Review outstanding

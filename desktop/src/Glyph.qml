@@ -9,6 +9,7 @@ Item {
     implicitWidth: size
     implicitHeight: size
     readonly property var paths: ({
+        dashboard: "M3 3H10V13H3Z M14 3H21V8H14Z M3 17H10V21H3Z M14 12H21V21H14Z",
         more: "M4 11H6V13H4Z M11 11H13V13H11Z M18 11H20V13H18Z",
         copy: "M8 8H20V21H8Z M5 16H3V3H15V5",
         clip: "M20 12L12 20A6 6 0 0 1 4 12L13 3A4 4 0 0 1 19 9L10 18A2 2 0 0 1 7 15L15 7",

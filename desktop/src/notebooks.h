@@ -8,6 +8,7 @@
 struct Notebook {
     QString path, key, root;
     qint64 openId = 0, openBlock = 0;
+    QString openTarget = "note";
     static Notebook initial();
     QString name() const;
     QProcessEnvironment environment() const;

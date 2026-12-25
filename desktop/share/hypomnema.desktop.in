@@ -7,7 +7,7 @@ Comment[da]=Skriv, find og organisér noter, tjeklister og planer
 Comment[ar]=اكتب الملاحظات والقوائم والخطط ونظّمها وابحث فيها
 Exec="@CMAKE_INSTALL_PREFIX@/bin/hypomnema" %f
 MimeType=text/org;
-Actions=Capture;Today;
+Actions=Capture;Today;Dashboard;
 Icon=@CMAKE_INSTALL_PREFIX@/share/icons/hicolor/128x128/apps/hypomnema.png
 Terminal=false
 Categories=Office;
@@ -25,3 +25,9 @@ Name=Plan today
 Name[da]=Planlæg dagen
 Name[ar]=خطط ليومك
 Exec="@CMAKE_INSTALL_PREFIX@/bin/hypomnema" --today
+
+[Desktop Action Dashboard]
+Name=Management dashboard
+Name[da]=Ledelsesoverblik
+Name[ar]=لوحة الإدارة
+Exec="@CMAKE_INSTALL_PREFIX@/bin/hypomnema" --dashboard

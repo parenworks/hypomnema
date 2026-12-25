@@ -411,6 +411,7 @@ counts for this book only. Applications opens the module catalogue.
 | Ctrl-Shift-B         | Notebook manager                              |
 | Ctrl-Alt-PgUp / PgDown | Previous / next managed notebook            |
 | Ctrl-Shift-A         | App navigator                                 |
+| Ctrl-Shift-D         | Management dashboard                          |
 | Ctrl-N / Ctrl-E      | Create a note / edit the selected note        |
 | Shift-F10            | Open the selected note's actions              |
 | F2 / Ctrl-D          | Rename and organize / duplicate               |
@@ -550,6 +551,51 @@ On the terminal use =hypo list= to check the ID and revision. Run
 =hypo trash ID REV=, then =hypo trash= to see the new revision in
 Trash. Use =hypo untrash ID REV= with that revision to restore.
 Both commands reject a stale revision.
+
+** Management dashboard
+
+Use *Dashboard* in the sidebar, Ctrl-Shift-D, the app navigator or
+=hypo desktop --dashboard=. Select another notebook to include it.
+The active book is always included. Each button shows the notebook's
+own Kairos revision, for example =b21=. There is no shared transaction
+across books. *Current only* clears the additional selection. The
+dashboard remembers these choices per starting notebook, separately
+from Today and search. An unavailable notebook is reported by the
+panel and excluded from the counts.
+
+Choose *Needs attention* to review overdue commitments, reminders,
+blocked work, pending requests, opportunities without an open follow-up
+and specialist checks. *Today* filters by date. *Next 7 days* starts
+tomorrow and includes the seventh day. The filters overlap. For
+example, a blocked milestone due today counts once under All items
+and appears under both Needs attention and Today. An appointment and
+its reminder count once for the same occurrence.
+
+Choose an area on the left to narrow the list. Ctrl-F filters these
+rows by title, notebook, date or displayed context, not note bodies.
+Click a row or press Enter to open the source in the same window.
+Changes belong in that source, not in the dashboard. Ctrl-R refreshes
+the data. The panel also checks once a minute while open.
+
+The agenda includes unfinished checkboxes without a date, scheduled
+items through next week and the oldest missed occurrence of a series.
+Pipeline shows opportunities unless their review evidence is Closed.
+It does not try to interpret a free-text recruitment stage. A scheduled
+follow-up is a separate commitment. Projects counts open work items,
+not the number of projects.
+
+Development, consultancy, financial planning and research draw on
+enabled applications pinned to Home. Use =hypo module-hide NAME= or
+=hypo module-pin NAME= to change that selection in the source notebook.
+Development uses recorded observations, not a live fetch. Projected
+closing cash and months covered without income are per scenario, within
+its planning window. They are not current account balances or amounts
+to add together.
+
+For a single notebook run =hypo dashboard= or =hypo dashboard-json=.
+The latter includes the date, revision, counts and source references.
+Treat this output as private: it can contain task text, request subjects,
+pipeline stages and projected amounts, even for an encrypted notebook.
 
 ** Today
 

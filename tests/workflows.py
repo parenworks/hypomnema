@@ -103,6 +103,18 @@ def exercise(root):
     assert "sample.bin" not in run("attachments", copy, **sandbox)
     assert "sample.bin" in run("attachments", "1", **sandbox)
     print("PASS: duplicate, scoped search and independent attachment revisions")
+    desk = {"HYPO_DB": str(root / "desk.log"), "HYPO_KEY_FILE": str(key)}
+    assert not json.loads(run("dashboard-json", **desk))["items"]
+    run("opportunity", "Survey", "Private contact", **desk)
+    before = json.loads(run("dashboard-json", **desk))
+    assert before["counts"]["attention"] == 1 and before["items"][0]["reason"] == "no-action"
+    run("follow-up", "1", "Phone call", datetime.date.today().isoformat(), "09:30", **desk)
+    report = json.loads(run("dashboard-json", **desk))
+    assert report["counts"] == {"all": 2, "today": 1, "soon": 0, "overdue": 0, "attention": 0}
+    assert report["basis"] > before["basis"] and "Private contact" not in json.dumps(report)
+    assert "Phone call" in run("dashboard", **desk)
+    assert report == json.loads(run("dashboard-json", **desk))
+    print("PASS: encrypted dashboard, follow-up state and read-only snapshot")
     run("backup", HYPO_NAS=str(root / "not-mounted"), fail=True)
     directory = Path(str(db) + ".backups")
     archive, = directory.glob("*.kdb")

@@ -171,8 +171,12 @@ overlap. An initial capability is not completion of the whole phase.
     Right-click actions cover organization, copies, attachments,
     follow-ups and scheduling. Search can include selected notebooks.
     See the audit below for remaining gaps.
-20. Advanced reporting and document generation. Start with a repeatable
-    report definition: sections, scope, date range, comparison basis
+20. Advanced reporting and document generation.
+    20.1 Management dashboard (implemented locally). Combine explicitly
+    selected notebook snapshots, filter by attention, date and area,
+    and open the source item. Include the planning, project, request,
+    pipeline, development, consultancy, finance and research queues.
+    20.2 Next: repeatable report definitions with sections, scope, date range, comparison basis
     and audience. Preview the selected data and explicit exclusions.
     Render Org and Typst from one snapshot. Follow with tables,
     figures, reusable layouts and approved editions retained with their

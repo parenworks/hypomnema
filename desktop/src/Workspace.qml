@@ -13,7 +13,9 @@ FocusScope {
     readonly property Item contentItem: win
     function close(): void { shell.close() }
     property bool startToday: false
+    property bool startDashboard: false
     property var planNote: 0
+    property string planTarget: "note"
     property var planBlock: 0
     property bool captureStarted: false
     readonly property int writingFace: shell.writingFace
@@ -143,7 +145,7 @@ FocusScope {
     property var tabs: []
     property var marked: []
     property var pendingMenu: null
-    readonly property bool noteDialog: actions.visible || details.visible || bookSearch.visible
+    readonly property bool noteDialog: actions.visible || details.visible || bookSearch.visible || dashboard.visible
     function showActions(row, point): void {
         if (!navigating || !canSwitch || !row.id) return
         if (row.id === note.id) actions.show(point)
@@ -208,6 +210,13 @@ FocusScope {
     readonly property bool canSwitch: !capture && reading && !backend.busy && !backend.splitEditing && !inbox.unsaved
     function switchBook(index: int): void {
         if (canSwitch && backend.selectNotebook(index)) backend.activateNotebook()
+    }
+    function openSource(key, block, target): void {
+        const state = backend.state
+        if (target === "record" && state.records.some(r => r.id === key)) recordBook.showRecord(key)
+        else if (target === "request" && state.requests.some(r => r.id === key)) inbox.showRequest(key)
+        else if (target === "note" && state.library.some(n => n.id === key)) openNote(key, block)
+        else exported.show(qsTr("This note is no longer available."))
     }
     function cycleBook(step: int): void {
         const availableBooks = backend.notebooks
@@ -421,6 +430,10 @@ FocusScope {
                 win.startToday = false
                 dayPlan.open()
             }
+            if (win.startDashboard && win.reading) {
+                win.startDashboard = false
+                dashboard.open()
+            }
             if (["opportunity", "person", "organisation", "facility", "resource"].includes(op)) {
                 search.clear()
                 win.focused = false
@@ -431,11 +444,8 @@ FocusScope {
                 const key = win.planNote
                 win.planNote = 0
                 win.restoreSplit = 0
-                if (backend.state.library.some(n => n.id === key)) {
-                    win.openNote(key, win.planBlock)
-                    return
-                }
-                exported.show(qsTr("This note is no longer available."))
+                win.openSource(key, win.planBlock, win.planTarget)
+                return
             }
             if (win.restoreSplit) {
                 backend.command("split", {id: win.restoreSplit})
@@ -608,7 +618,7 @@ FocusScope {
     Shortcut { sequence: "Ctrl+Shift+X"; enabled: win.navigating && win.canSwitch; onActivated: trash.browse() }
     Shortcut { sequence: "Ctrl+W"; enabled: trash.visible; onActivated: trash.close() }
     Shortcut { sequence: "Ctrl+W"; enabled: win.noteDialog
-        onActivated: actions.visible ? actions.close() : details.visible ? details.close() : bookSearch.close() }
+        onActivated: dashboard.visible ? dashboard.close() : actions.visible ? actions.close() : details.visible ? details.close() : bookSearch.close() }
     Shortcut { sequence: "Ctrl+W"; enabled: !win.noteDialog && !trash.visible && !board.visible && !board.editing
         onActivated: navigator.visible ? navigator.close() : guests.visible ? guests.close() : recordBook.visible ? recordBook.close() : apps.visible ? apps.close() : reports.visible ? reports.close() : inbox.visible ? inbox.close() : projects.visible ? projects.close() : development.visible ? development.close() : dayPlan.visible ? dayPlan.close() : win.close() }
     Shortcut { sequence: "Ctrl+Shift+B"; enabled: win.canSwitch && (win.navigating || !backend.state.section)
@@ -625,6 +635,7 @@ FocusScope {
     Shortcut { sequence: "Ctrl+Alt+C"; enabled: win.navigating; onActivated: board.open() }
     Shortcut { sequence: "Ctrl+Alt+P"; enabled: win.navigating; onActivated: { win.focused = false; win.go("pipeline") } }
     Shortcut { sequence: "Ctrl+Alt+T"; enabled: win.navigating; onActivated: dayPlan.open() }
+    Shortcut { sequence: "Ctrl+Shift+D"; enabled: win.navigating && win.canSwitch; onActivated: dashboard.open() }
     Shortcut { sequence: "Ctrl+Alt+E"; enabled: win.navigating; onActivated: recordBook.open() }
     Shortcut { sequence: "Ctrl+Alt+B"; enabled: win.navigating; onActivated: projects.open() }
     Shortcut { sequence: "Ctrl+Alt+Y"; enabled: win.navigating; onActivated: projects.openCapacity() }
@@ -701,7 +712,7 @@ FocusScope {
     Shortcut { sequence: "Ctrl+K"; enabled: win.reading && !win.noteDialog; onActivated: { win.focused = false; search.forceActiveFocus(); search.selectAll() } }
     Shortcut { sequence: "Ctrl+Down"; enabled: win.reading && !win.noteDialog && !splitDraft.typing; onActivated: win.seek(1) }
     Shortcut { sequence: "Ctrl+Up"; enabled: win.reading && !win.noteDialog && !splitDraft.typing; onActivated: win.seek(-1) }
-    Shortcut { sequence: "Ctrl+R"; enabled: win.reading; onActivated: backend.refresh() }
+    Shortcut { sequence: "Ctrl+R"; enabled: win.reading; onActivated: dashboard.visible ? dashboard.reload() : backend.refresh() }
     Shortcut { sequence: "F6"; onActivated: win.shell.appearance = win.light ? 2 : 1 }
     Shortcut { sequence: "F5"; onActivated: win.focused = !win.focused }
     Shortcut { sequence: "F1"; onActivated: help.opened ? help.close() : help.open() }
@@ -751,6 +762,8 @@ FocusScope {
         host: win; adapter: backend
         onChooseBook: index => win.switchBook(index)
         destinations: [
+            {key: "dashboard", label: qsTr("Management dashboard"), icon: "dashboard", shortcut: "Ctrl+Shift+D",
+                invoke: () => { if (win.canSwitch) dashboard.open() }},
             {key: "contacts", label: qsTr("Contacts"), icon: "contacts", shortcut: "Ctrl+Alt+A",
                 count: win.countFor("contacts"), invoke: () => { win.focused = false; win.go("contacts") }},
             {key: "pipeline", label: qsTr("Pipeline"), icon: "pipeline", shortcut: "Ctrl+Alt+P",
@@ -857,6 +870,9 @@ FocusScope {
                 Tool { Layout.fillWidth: true; objectName: "openNavigator"; glyph: "apps"; ink: "#68e7cc"
                     text: qsTr("App navigator"); hint: text + "   Ctrl+Shift+A"; edge: "#315361"
                     enabled: win.navigating; onClicked: navigator.showApps() }
+                Tool { Layout.fillWidth: true; objectName: "openDashboard"; glyph: "dashboard"; ink: "#ccdae6"
+                    text: qsTr("Dashboard"); hint: qsTr("Management dashboard") + "   Ctrl+Shift+D"
+                    enabled: win.navigating && win.canSwitch; onClicked: dashboard.open() }
                 Caption { visible: !!text; Layout.fillWidth: true; wrapMode: Text.Wrap
                     text: backend.notebookError; font.pixelSize: 13; color: "#ffc383" }
                 ListView {
@@ -1757,6 +1773,7 @@ FocusScope {
     NotebookSearch { id: bookSearch; host: win; adapter: backend }
     CalendarBoard { id: board; host: win; adapter: backend; onTrashNote: row => trash.confirm(row) }
     DayPlan { id: dayPlan; host: win; adapter: backend; calendar: board }
+    Dashboard { id: dashboard; host: win; adapter: backend }
     ProjectPlan { id: projects; host: win; adapter: backend; editor: recordBook }
     GuestAccess { id: guests; host: win; adapter: backend }
     Applications { id: apps; host: win; adapter: backend; editor: recordBook }
@@ -2221,7 +2238,7 @@ FocusScope {
                     ["Ctrl+Alt+M", qsTr("Applications")],
                     ["Ctrl+Alt+K", qsTr("Development command centre")],
                     ["Ctrl+Alt+U", qsTr("Consultancy")],
-                    ["Ctrl+Alt+H", qsTr("Financial planning")],
+                    ["Ctrl+Alt+H", qsTr("Financial planning")], ["Ctrl+Shift+D", qsTr("Management dashboard")],
                     ["Ctrl+Shift+B", qsTr("Notebooks")], ["Ctrl+Shift+A", qsTr("App navigator")],
                     ["Ctrl+Del", qsTr("Delete note")], ["Ctrl+Shift+X", qsTr("Trash")],
                     ["Shift+F10", qsTr("Note actions")], ["F2", qsTr("Rename and organize")],

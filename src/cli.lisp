@@ -8,6 +8,8 @@
 (defparameter *usage*
   "Hypomnema  /  A personal notebook
   hypo desktop                   Open the native Qt Quick workspace
+  hypo desktop --dashboard       Open the management dashboard
+  hypo dashboard | dashboard-json   Operational review for this notebook
   hypo web                       Start private loopback web workspace
   hypo modules | module-info NAME | module-history [NAME]
   hypo module-check NAME | module-enable NAME | module-disable NAME
@@ -771,6 +773,10 @@ HYPO_KEY_FILE opens an encrypted book. HYPO_BACKUP_KEY_FILE selects an archive k
            (unless (member a '(nil "notify") :test #'equal) (error "Expected notify."))
            (dolist (text (reminders book :notify (and a #'notify-reminder)))
              (unless a (write-line (safe-text text)))))
+          ((or (cmd "dashboard" 0) (cmd "dashboard-json" 0))
+           (let ((data (read-dashboard book)))
+             (if (equal op "dashboard-json") (write-line (json data))
+                 (dolist (line (hypomnema::dashboard-lines data)) (write-line (safe-text line))))))
           ((cmd "today-json" 0)
            (write-line (json (map 'vector #'hypomnema.desktop::plan-row (day-plan (documents book))))))
           ((cmd "today" 0)

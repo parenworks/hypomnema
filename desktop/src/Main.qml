@@ -7,6 +7,7 @@ ApplicationWindow {
     id: frame
     property bool capture: false
     property bool startToday: false
+    property bool startDashboard: false
     property int appearance: 0
     property int writingFace: 0
     property int writingSize: 18
@@ -45,6 +46,7 @@ ApplicationWindow {
         sourceComponent: Workspace {
             shell: frame
             startToday: frame.startToday
+            startDashboard: frame.startDashboard
         }
     }
     Connections {
@@ -53,11 +55,13 @@ ApplicationWindow {
             frame.current.rememberLayout()
             workspace.active = false
             frame.startToday = false
+            frame.startDashboard = false
         }
-        function onNotebookOpened(id, block) {
+        function onNotebookOpened(id, block, target) {
             workspace.active = true
             frame.current.planNote = id
             frame.current.planBlock = block
+            frame.current.planTarget = target
             workspace.forceActiveFocus()
         }
     }
