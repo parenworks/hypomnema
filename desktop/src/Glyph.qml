@@ -9,6 +9,7 @@ Item {
     implicitWidth: size
     implicitHeight: size
     readonly property var paths: ({
+        trash: "M3 6H21 M9 6V3H15V6 M5 6L6 21H18L19 6 M10 10V17 M14 10V17",
         apps: "M3 3H10V10H3Z M14 3H21V10H14Z M3 14H10V21H3Z M14 14H21V21H14Z",
         books: "M3 4H7V20H3Z M9 4H13V20H9Z M15 5L19 4L22 19L18 20Z",
         contacts: "M15 8A3 3 0 1 1 9 8A3 3 0 1 1 15 8M5 20A7 7 0 0 1 19 20",

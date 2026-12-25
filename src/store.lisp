@@ -53,10 +53,11 @@
                                           (d:make-datom target :line/text value))
                                     (unless (eql key 0) (list (d:make-datom target :line/note key)))))))))
 
-(defun materialize (view key &optional record-p)
+(defun materialize (view key &optional record-p include-trash)
   (let* ((data (tx:view-pull view key))
          (day (getf data :note/day)))
-    (unless (equal (if record-p "record" "document") (getf data :note/kind))
+    (unless (or (equal (if record-p "record" "document") (getf data :note/kind))
+                (and include-trash (not record-p) (equal "trash" (getf data :note/kind))))
       (error "No ~A #~D at this version." (if record-p "record" "note") key))
     (let ((rows nil) (props nil))
       (loop for ref in (tx:view-lookup-value view :line/note key)
@@ -95,6 +96,14 @@
   (with-store (writer view book)
     (snapshot-items (at-basis view basis) nil query)))
 
+(defun trash-items (view)
+  (sort (loop for ref in (tx:view-lookup-value view :note/kind "trash")
+              collect (materialize view (d:datom-e ref) nil t))
+        #'> :key #'revision))
+
+(defun trashed-notes (book)
+  (with-store (writer view book) (trash-items view)))
+
 (defun targets (note all)
   (remove-duplicates
    (append (links note)
@@ -115,8 +124,8 @@
 
 (defun item-history (book key record-p)
   (with-store (writer view book)
-    (loop for note = (materialize view key record-p)
-            then (materialize (at-basis view (previous note)) key record-p)
+    (loop for note = (materialize view key record-p t)
+            then (materialize (at-basis view (previous note)) key record-p t)
           collect note until (zerop (previous note)))))
 
 (defmethod history ((book notebook) key)

@@ -348,6 +348,12 @@ separate from notes. Session state (drafts, recently opened IDs and alert
 receipts) is private and outside the register, using the notebook key when
 one is configured.
 
+Trash changes the indexed entity kind from =document= to =trash= and
+back. A move or restore checks the expected revision and current kind
+under the writer lock, then appends a revision without rewriting lines
+or attachments. Only Trash, history and full recovery include retired
+notes. An active library snapshot or a current-state export omits them.
+
 The editor retains row identity across moves. Saving computes assertions
 and retractions against a fresh snapshot and commits one transaction.
 History restoration reintroduces historical IDs only from the same note.
@@ -417,8 +423,8 @@ still invalidates the move.
 * Native Qt Quick workspace
 The desktop shelf lists the default log and immediate child folders
 containing a regular log and key file. It does not run notebook-specific
-launchers or recurse through backup trees. Only the selected notebook
-starts a Lisp child. Managed children drop inherited extension, Mnemosyne,
+launchers or recurse through backup trees. Only the active notebook
+has a persistent Lisp child. Managed children drop inherited extension, Mnemosyne,
 NAS and backup key overrides. QML gets names, log paths and key presence,
 not the key contents. Notebook creation uses the CLI key generator.
 
@@ -427,6 +433,14 @@ a fresh backend and QML engine in the same application process. This
 keeps even identical note IDs, recovery slots, navigation history and
 outstanding responses separate. Workspace preferences are keyed by log
 path. The app navigator and command palette share destinations.
+
+Today can request a summary from each explicitly included book through
+a short-lived =today-json= child. Each book has its own snapshot and
+key environment. No secondary workspace, extension or draft is opened.
+Only path hashes are saved as preferences, not the plan rows. A
+selection change invalidates pending reads, and closing Today drops
+the additional rows. An external row can navigate by source path,
+document and block ID but cannot send mutations to the active book.
 
 The Qt client launches =hypo desktop-stdio= as an asynchronous child
 process with private pipes. The protocol is one UTF-8 JSON object per

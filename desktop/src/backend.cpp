@@ -88,6 +88,12 @@ Backend::Backend(const Notebook &notebook) : m_notebook(notebook) {
         launcher = dir + "/../../bin/hypo";
     m_process.setProcessEnvironment(notebook.environment());
     reloadNotebooks();
+    connect(&m_planReader, &QProcess::finished, this, [this](int exitCode, QProcess::ExitStatus status) {
+        finishPlan(status == QProcess::NormalExit && exitCode == 0);
+    });
+    connect(&m_planReader, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart) finishPlan(false);
+    });
     m_reload.setSingleShot(true);
     m_reload.setInterval(180);
     connect(&m_watcher, &QFileSystemWatcher::fileChanged, this, [this] { m_reload.start(); });
@@ -107,6 +113,8 @@ Backend::~Backend() {
     // A failed window startup can bypass shutdown. Do not let process signals
     // access members that have already been destroyed during unwinding.
     m_process.disconnect(this);
+    m_planReader.disconnect(this);
+    if (m_planReader.state() != QProcess::NotRunning) m_planReader.waitForFinished(3000);
     if (m_process.state() != QProcess::NotRunning) {
         m_process.closeWriteChannel();
         m_process.waitForFinished(3000);
@@ -115,6 +123,7 @@ Backend::~Backend() {
 
 void Backend::shutdown() {
     m_stopping = true;
+    closePlans();
     m_reload.stop();
     if (m_process.state() == QProcess::NotRunning)
         emit stopped();
@@ -261,6 +270,8 @@ void Backend::receive() {
             m_error = (op == "save" || op == "split-save")
                 ? tr("Changed elsewhere. Your draft is intact. Save a copy or cancel to reload.")
                 : tr("Changed elsewhere. Refresh before trying again.");
+        } else if (op == "trash" && data.contains("error")) {
+            m_error = tr("Choose a regular note. Remove linked records, follow-ups or guest access first.");
         } else if (op == "refs-preview" || (op == "refs-import" && !data.contains("notes"))) {
             m_error = tr("Check the reference file, upgrade Library and Research, then preview again.");
         } else if (op == "manuscript-pdf" || op == "refs-export") {

@@ -9,6 +9,8 @@ ApplicationWindow {
     id: win
     property bool capture: false
     property bool startToday: false
+    property var planNote: 0
+    property var planBlock: 0
     property bool captureStarted: false
     width: capture ? 740 : 1360; height: capture ? 510 : 850
     minimumWidth: 740; minimumHeight: 480
@@ -162,7 +164,7 @@ ApplicationWindow {
         focused = saved.focused
         if (saved.layout) panes.restoreState(saved.layout)
         if (ids.has(saved.split)) restoreSplit = saved.split
-        if (ids.has(saved.selected) && (name.length || saved.selected !== note.id)) {
+        if (!planNote && ids.has(saved.selected) && (name.length || saved.selected !== note.id)) {
             openNote(saved.selected)
             return true
         }
@@ -171,7 +173,7 @@ ApplicationWindow {
     property var trail: []
     property int visit: -1
     property int travelling: -1
-    readonly property bool navigating: reading && (available || backend.refreshing) && !navigator.visible && !splitDraft.typing && !graph.visible &&
+    readonly property bool navigating: reading && (available || backend.refreshing) && !navigator.visible && !trash.visible && !splitDraft.typing && !graph.visible &&
         !dayPlan.visible && !board.editing && !recordBook.visible && !development.visible && !projects.visible && !inbox.visible && !reports.visible && !guests.visible && !apps.visible &&
         !picker.visible && !help.visible && !board.visible && !pipelineForm.visible && !preferences.visible && !splitDraft.confirming && !layouts.visible
     readonly property bool layoutReady: reading && available && !backend.splitEditing && !capture && hasNote
@@ -228,6 +230,7 @@ ApplicationWindow {
     readonly property var commands: [
         {title: qsTr("Import Org"), invoke: () => backend.chooseOrg(false)},
         {title: qsTr("App navigator"), invoke: () => navigator.showApps()},
+        {title: qsTr("Trash"), invoke: () => trash.browse()},
         {title: qsTr("New note"), invoke: () => begin(true)},
         {title: qsTr("New contact"), invoke: () => pipelineForm.start("person", null)},
         {title: qsTr("New organisation"), invoke: () => pipelineForm.start("organisation", null)},
@@ -246,6 +249,7 @@ ApplicationWindow {
       .concat((backend.state.commands || []).map(c => ({title: c.title,
         invoke: () => backend.command("extension", {name: c.key})}))).concat(hasNote ? [
         {title: qsTr("Export Org"), invoke: () => backend.chooseOrg(true)},
+        {title: qsTr("Delete note"), invoke: () => trash.confirm()},
         {title: qsTr("Schedule note"), invoke: () => board.scheduleNote(note)},
         {title: note.card ? editLabel(note.card.kind)
                           : note.opportunity ? qsTr("Edit opportunity") : qsTr("Track as opportunity"),
@@ -356,6 +360,21 @@ ApplicationWindow {
         function onReferencesExported() { exported.show(qsTr("References saved")) }
         function onEditionExported(mail) { exported.show(mail ? qsTr("Unsent email saved") : qsTr("Retained PDF saved")) }
         function onWorkspaceUpdated(op) {
+            if (op === "trash" || op === "untrash") {
+                trash.close()
+                win.side = null
+                if (op === "untrash") search.clear()
+                exported.show(op === "trash" ? qsTr("Moved to Trash") : qsTr("Note restored"))
+            }
+            if (op === "refresh" || op === "trash") {
+                const ids = new Set(backend.state.library.map(n => n.id))
+                win.tabs = win.tabs.filter(id => ids.has(id))
+                if (win.side?.id && !backend.splitEditing && !ids.has(win.side.id)) win.side = null
+                if (win.trail.some(entry => !ids.has(entry.id))) {
+                    win.trail = win.trail.filter(entry => ids.has(entry.id))
+                    win.visit = win.trail.length - 1
+                }
+            }
             if (win.startToday && win.reading) {
                 win.startToday = false
                 dayPlan.open()
@@ -366,6 +385,16 @@ ApplicationWindow {
                 if (win.compact) win.showRail = false
             }
             if (!win.capture && !win.workspaceLoaded && win.restoreWorkspace("")) return
+            if (win.planNote && win.reading) {
+                const key = win.planNote
+                win.planNote = 0
+                win.restoreSplit = 0
+                if (backend.state.library.some(n => n.id === key)) {
+                    win.openNote(key, win.planBlock)
+                    return
+                }
+                exported.show(qsTr("This note is no longer available."))
+            }
             if (win.restoreSplit) {
                 backend.command("split", {id: win.restoreSplit})
                 win.restoreSplit = 0
@@ -390,7 +419,8 @@ ApplicationWindow {
             } else if (win.captureStarted && op === "create") win.close()
         }
         function onPanelReady(document) {
-            if (document.runs) apps.receiveRuns(document)
+            if (document.trash) { if (trash.visible) trash.rows = document.trash }
+            else if (document.runs) apps.receiveRuns(document)
             else if (document.guests) guests.receive(document)
             else if (document.report) reports.result = document.report
             else if (document.forecast) projects.receiveForecast(document.forecast)
@@ -518,7 +548,10 @@ ApplicationWindow {
     }
     onCompactChanged: showRail = !compact
     Shortcut { sequence: "Ctrl+Q"; onActivated: win.close() }
-    Shortcut { sequence: "Ctrl+W"; enabled: !board.visible && !board.editing
+    Shortcut { sequence: "Ctrl+Del"; enabled: win.navigating && win.hasNote && win.canSwitch; onActivated: trash.confirm() }
+    Shortcut { sequence: "Ctrl+Shift+X"; enabled: win.navigating && win.canSwitch; onActivated: trash.browse() }
+    Shortcut { sequence: "Ctrl+W"; enabled: trash.visible; onActivated: trash.close() }
+    Shortcut { sequence: "Ctrl+W"; enabled: !trash.visible && !board.visible && !board.editing
         onActivated: navigator.visible ? navigator.close() : guests.visible ? guests.close() : recordBook.visible ? recordBook.close() : apps.visible ? apps.close() : reports.visible ? reports.close() : inbox.visible ? inbox.close() : projects.visible ? projects.close() : development.visible ? development.close() : dayPlan.visible ? dayPlan.close() : win.close() }
     Shortcut { sequence: "Ctrl+Shift+B"; enabled: win.canSwitch && (win.navigating || !backend.state.section)
         onActivated: navigator.showBooks() }
@@ -557,8 +590,10 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+Shift+F"; enabled: win.navigating; onActivated: { win.focused = false; win.go("follow-ups") } }
     Timer {
         interval: 30000; repeat: true; running: win.reading && !win.capture
-        onTriggered: if (win.available && (dayPlan.visible || backend.state.today !== Qt.formatDate(new Date(), "yyyy-MM-dd")))
+        onTriggered: if (win.available && (dayPlan.visible || backend.state.today !== Qt.formatDate(new Date(), "yyyy-MM-dd"))) {
             backend.refresh()
+            if (dayPlan.visible && !backend.loadingPlans) backend.refreshPlans()
+        }
     }
     Shortcut { sequence: "Alt+Left"; enabled: win.navigating && win.visit > 0; onActivated: win.travel(-1) }
     Shortcut { sequence: "Ctrl+Alt+W"; enabled: win.layoutReady && !layouts.visible; onActivated: layouts.open() }
@@ -615,7 +650,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+?"; onActivated: help.open() }
     Shortcut {
         sequence: "Escape"
-        enabled: !navigator.visible && !apps.visible && !guests.visible && !projects.visible && !recordBook.visible && !development.visible && !dayPlan.visible && !board.editing && !help.visible && !discard.visible && !linkDialog.visible && !picker.visible && !pipelineForm.visible && !board.visible && !graph.visible && !headingMenu.visible && !preferences.visible && !splitDraft.confirming && !passage.visible && !layouts.visible
+        enabled: !trash.visible && !navigator.visible && !apps.visible && !guests.visible && !projects.visible && !recordBook.visible && !development.visible && !dayPlan.visible && !board.editing && !help.visible && !discard.visible && !linkDialog.visible && !picker.visible && !pipelineForm.visible && !board.visible && !graph.visible && !headingMenu.visible && !preferences.visible && !splitDraft.confirming && !passage.visible && !layouts.visible
         onActivated: {
             if (splitDraft.typing) splitDraft.cancel(false)
             else if (finder.visible) finder.close()
@@ -825,6 +860,9 @@ ApplicationWindow {
                     }
                 }
                 Rule { color: "#243848" }
+                Tool { Layout.fillWidth: true; objectName: "showTrash"; glyph: "trash"; text: qsTr("Trash")
+                    hint: text + "   Ctrl+Shift+X"; ink: "#ccdae6"; enabled: win.navigating && win.canSwitch
+                    onClicked: trash.browse() }
                 RowLayout {
                     Glyph { name: backend.encrypted ? "lock" : "all"; ink: "#93adbf"; size: 16 }
                     Caption { Layout.fillWidth: true; font.pixelSize: 13; color: "#9eb4c7"
@@ -1015,6 +1053,9 @@ ApplicationWindow {
                         ink: win.note.favorite ? win.gold : win.muted; onClicked: backend.action("favorite", 0) }
                     Tool { visible: win.reading && win.hasNote && parent.width > 540; glyph: "pin"; hint: qsTr("Pin")
                         ink: win.note.pin ? win.mint : win.muted; onClicked: backend.action("pin", 0) }
+                    Tool { visible: win.reading && win.hasNote && !win.capture; objectName: "deleteNote"
+                        glyph: "trash"; hint: qsTr("Delete note") + "   Ctrl+Del"
+                        enabled: win.canSwitch && win.navigating; onClicked: trash.confirm() }
                     Tool { visible: win.reading && win.hasNote; text: qsTr("Edit"); glyph: "edit"
                         edge: win.edge; ink: win.ink; hint: text + "   Ctrl+E"; onClicked: win.begin(false) }
                     Tool { visible: backend.editing && !win.previewNote && win.writingMode !== "outline" && !splitDraft.typing
@@ -1938,6 +1979,75 @@ ApplicationWindow {
             }
         }
     }
+    Basic.Popup {
+        id: trash
+        objectName: "trash"
+        property var target: null
+        property var rows: []
+        function confirm(): void {
+            if (!win.hasNote || !win.canSwitch) return
+            target = {id: win.note.id, revision: win.note.revision, title: win.note.title}
+            open()
+        }
+        function browse(): void {
+            if (!win.canSwitch) return
+            target = null
+            open()
+            backend.command("trash-list", {})
+        }
+        onClosed: { rows = []; target = null }
+        anchors.centerIn: Overlay.overlay
+        modal: true; focus: true; padding: 22
+        width: target ? 480 : 620
+        height: target ? contentItem.implicitHeight + 44 : Math.min(520, win.height - 42)
+        Overlay.modal: Rectangle { color: "#aa020812" }
+        background: Rectangle { color: win.paper; border.color: win.edge; radius: win.rounding }
+        contentItem: ColumnLayout {
+            spacing: 15
+            LayoutMirroring.enabled: win.rtl; LayoutMirroring.childrenInherit: true
+            RowLayout {
+                Glyph { name: "trash"; ink: trash.target ? win.gold : win.mint; size: 22 }
+                Caption { Layout.fillWidth: true; font.family: win.displayFace; font.pixelSize: 23
+                    text: trash.target ? qsTr("Move to Trash?") : qsTr("Trash") + " / " + backend.notebookName }
+                Tool { glyph: "close"; hint: qsTr("Close panel"); onClicked: trash.close() }
+            }
+            Caption { visible: !!trash.target; Layout.fillWidth: true; font.bold: true
+                text: trash.target?.title || ""; wrapMode: Text.Wrap; maximumLineCount: 3 }
+            Caption { visible: !!trash.target; Layout.fillWidth: true; color: win.muted; wrapMode: Text.Wrap
+                text: qsTr("The note and its reminders will leave your workspace. Restore it from Trash at any time.") }
+            Caption { visible: !!text; Layout.fillWidth: true; color: win.gold; wrapMode: Text.Wrap; text: backend.error }
+            RowLayout {
+                visible: !!trash.target
+                Item { Layout.fillWidth: true }
+                Tool { text: qsTr("Cancel"); onClicked: trash.close() }
+                Tool { objectName: "confirmTrash"; glyph: "trash"; text: qsTr("Move to Trash"); ink: win.gold
+                    fill: Qt.alpha(win.gold, 0.12); enabled: win.canSwitch && !!trash.target
+                    onClicked: backend.command("trash", {id: trash.target.id, revision: trash.target.revision}) }
+            }
+            ListView {
+                id: binList
+                visible: !trash.target
+                Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 6
+                model: trash.rows
+                ScrollBar.vertical: ScrollBar {}
+                Caption { anchors.centerIn: parent; color: win.muted; visible: !binList.count && !backend.error
+                    text: backend.busy ? qsTr("Working") : qsTr("Trash is empty") }
+                delegate: Rectangle {
+                    id: discarded
+                    required property var modelData
+                    width: binList.width - 12; height: 62; radius: win.rounding; color: win.panel
+                    RowLayout {
+                        anchors.fill: parent; anchors.margins: 10
+                        Caption { Layout.fillWidth: true; text: discarded.modelData.title }
+                        Fine { text: "#" + discarded.modelData.id + "  b" + discarded.modelData.revision }
+                        Tool { objectName: "restoreNote:" + discarded.modelData.id; text: qsTr("Restore")
+                            ink: win.mint; fill: win.chosen; enabled: win.canSwitch
+                            onClicked: backend.command("untrash", {id: discarded.modelData.id, revision: discarded.modelData.revision}) }
+                    }
+                }
+            }
+        }
+    }
     Popup {
         id: discard
         objectName: "discard"
@@ -2005,6 +2115,7 @@ ApplicationWindow {
                     ["Ctrl+Alt+U", qsTr("Consultancy")],
                     ["Ctrl+Alt+H", qsTr("Financial planning")],
                     ["Ctrl+Shift+B", qsTr("Notebooks")], ["Ctrl+Shift+A", qsTr("App navigator")],
+                    ["Ctrl+Del", qsTr("Delete note")], ["Ctrl+Shift+X", qsTr("Trash")],
                     ["Ctrl+Alt+Q", qsTr("Research centre")],
                     ["Ctrl+Alt+V", qsTr("Cycle calendar filters")], ["Ctrl+Alt+N", qsTr("New event")],
                     ["Ctrl+Alt+S", qsTr("Schedule note")], ["Ctrl+Alt+T", qsTr("Today")],

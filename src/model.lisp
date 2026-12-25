@@ -6,7 +6,7 @@
            #:today #:links #:backlinks #:outline #:progress #:agenda #:documents
            #:web-url-p #:web-reference #:web-links #:inline-runs #:run-kind #:run-text
            #:run-url #:run-start #:run-end #:block-content
-           #:create-note #:find-note #:history #:stale-edit
+           #:create-note #:find-note #:history #:stale-edit #:trashed-notes #:move-to-trash #:restore-from-trash
            #:append-text #:add-item #:toggle-item #:edit-block #:rename-note
            #:schedule-note #:link-note #:save-document #:restore-revision #:block-rows #:save-source
            #:notebook-key #:write-private #:read-private #:json

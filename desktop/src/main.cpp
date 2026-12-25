@@ -88,8 +88,11 @@ int runWindow(QGuiApplication &app, Theme &theme, Translator &translator, Notebo
     QVariantMap initial = writing;
     initial["capture"] = capture;
     initial["startToday"] = today;
-    if (remember) {
+    initial["planNote"] = book.openId;
+    initial["planBlock"] = book.openBlock;
+    if (remember || (today && !qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT")))
         backend.setWorkspaceFile(prefs.fileName());
+    if (remember) {
         initial["width"] = qBound(740, prefs.value("width", 1360).toInt(), 8192);
         initial["height"] = qBound(480, prefs.value("height", 850).toInt(), 8192);
         initial["appearance"] = qBound(0, prefs.value("appearance", 0).toInt(), 2);

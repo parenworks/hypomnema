@@ -1,8 +1,12 @@
 #include "notebooks.h"
 
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
 #include <QRegularExpression>
+#include <QSettings>
 #include <QStandardPaths>
 
 #include "backend.h"
@@ -17,6 +21,15 @@ Notebook child(const QString &root, const QString &directory) {
 bool regular(const QString &path) {
     const QFileInfo info(path);
     return info.isFile() && !info.isSymLink() && info.isReadable();
+}
+
+bool available(const Notebook &book) {
+    return regular(book.path) && !QFileInfo(QFileInfo(book.path).absolutePath()).isSymLink()
+           && (book.key.isEmpty() || (regular(book.key) && QFileInfo(book.key).size() == 32));
+}
+
+QString sourceId(const QString &path) {
+    return QString::fromLatin1(QCryptographicHash::hash(path.toUtf8(), QCryptographicHash::Sha256).toHex());
 }
 }
 
@@ -77,6 +90,7 @@ QVariantList Backend::notebooks() const {
     QVariantList rows;
     for (const auto &book : m_books)
         rows.append(QVariantMap{{"name", book.name()}, {"active", book.path == m_notebook.path},
+                                {"included", book.path == m_notebook.path || m_includedPlans.contains(sourceId(book.path))},
                                 {"encrypted", !book.key.isEmpty()}, {"path", book.path}});
     return rows;
 }
@@ -92,11 +106,117 @@ bool Backend::selectNotebook(int index) {
         || index < 0 || index >= m_books.size()) return false;
     const auto &book = m_books.at(index);
     if (book.path == m_notebook.path) return false;
-    if (!regular(book.path) || QFileInfo(QFileInfo(book.path).absolutePath()).isSymLink()
-        || (!book.key.isEmpty() && (!regular(book.key) || QFileInfo(book.key).size() != 32)))
+    if (!available(book))
         return notebookFailure(tr("Notebook or key unavailable. Refresh and check the files."));
     m_nextNotebook = book;
     return true;
+}
+
+void Backend::openPlans() {
+    m_plansOpen = true;
+    if (!m_workspaceFile.isEmpty() && m_state.contains("path")) {
+        QSettings settings(m_workspaceFile, QSettings::IniFormat);
+        m_includedPlans = settings.value(workspaceKey() + "/todaySources").toStringList();
+    }
+    emit notebooksChanged();
+    refreshPlans();
+}
+
+void Backend::closePlans() {
+    m_plansOpen = false;
+    m_otherPlans.clear();
+    m_unavailablePlans.clear();
+    m_planQueue.clear();
+    // Ignore the reply of a child still finishing its snapshot.
+    m_readingPlan.clear();
+    emit plansChanged();
+}
+
+void Backend::includePlan(const QString &path, bool include) {
+    if (!m_plansOpen || path == m_notebook.path) return;
+    for (const auto &book : std::as_const(m_books)) {
+        if (book.path != path) continue;
+        const auto key = sourceId(path);
+        m_includedPlans.removeAll(key);
+        if (include) m_includedPlans.append(key);
+        m_otherPlans.remove(path);
+        savePlanSelection();
+        return;
+    }
+}
+
+void Backend::onlyCurrentPlan() {
+    if (!m_plansOpen) return;
+    m_includedPlans.clear();
+    m_otherPlans.clear();
+    savePlanSelection();
+}
+
+void Backend::savePlanSelection() {
+    if (!m_workspaceFile.isEmpty() && m_state.contains("path")) {
+        QSettings settings(m_workspaceFile, QSettings::IniFormat);
+        settings.setValue(workspaceKey() + "/todaySources", m_includedPlans);
+    }
+    emit notebooksChanged();
+    refreshPlans();
+}
+
+void Backend::refreshPlans() {
+    if (!m_plansOpen) return;
+    m_planQueue.clear();
+    m_unavailablePlans.clear();
+    m_readingPlan.clear();
+    auto missing = m_includedPlans;
+    for (const auto &book : std::as_const(m_books)) {
+        if (book.path == m_notebook.path || !missing.removeAll(sourceId(book.path))) continue;
+        m_planQueue.append(book);
+    }
+    if (!missing.isEmpty()) m_unavailablePlans.append(tr("Missing notebook"));
+    startNextPlan();
+}
+
+void Backend::startNextPlan() {
+    // Read one opted-in notebook at a time. No workspace, draft lock or
+    // extension loading is needed for the short-lived Today projection.
+    while (m_planReader.state() == QProcess::NotRunning && !m_planQueue.isEmpty()) {
+        const auto book = m_planQueue.takeFirst();
+        if (!available(book)) {
+            m_otherPlans.remove(book.path);
+            m_unavailablePlans.append(book.name());
+            continue;
+        }
+        m_readingPlan = book.path;
+        m_planReader.setProcessEnvironment(book.environment());
+        m_planReader.start(m_process.program(), {"today-json"});
+        break;
+    }
+    emit plansChanged();
+}
+
+void Backend::finishPlan(bool success) {
+    const auto result = QJsonDocument::fromJson(m_planReader.readAllStandardOutput());
+    if (!m_readingPlan.isEmpty()) {
+        if (success && result.isArray()) {
+            m_otherPlans.insert(m_readingPlan, result.array().toVariantList());
+        } else {
+            m_otherPlans.remove(m_readingPlan);
+            for (const auto &book : std::as_const(m_books))
+                if (book.path == m_readingPlan) m_unavailablePlans.append(book.name());
+        }
+        m_readingPlan.clear();
+    }
+    startNextPlan();
+}
+
+bool Backend::visitPlan(const QString &path, qint64 id, qint64 block) {
+    if (!m_plansOpen || !m_otherPlans.contains(path)) return false;
+    for (int i = 0; i < m_books.size(); ++i) {
+        if (m_books[i].path != path || !selectNotebook(i)) continue;
+        m_nextNotebook.openId = id;
+        m_nextNotebook.openBlock = block;
+        return true;
+    }
+    return false;
 }
 
 bool Backend::createNotebook(const QString &name) {

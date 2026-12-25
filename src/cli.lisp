@@ -46,6 +46,8 @@
   hypo capture TEXT              Save a quick thought
   hypo note TITLE [TEXT|-]       New note; - reads source from stdin
   hypo list | search WORDS       Recent notes or full-text matches
+  hypo trash [ID REV]            List Trash or move a note to Trash
+  hypo untrash ID REV            Restore a note from Trash
   hypo show ID [BASIS]           Read numbered source lines
   hypo export ID [BASIS]         Write an Org document to stdout
   hypo outline ID                List headings
@@ -117,6 +119,7 @@
   hypo reminders [notify]         Preview or send due desktop alerts
   hypo snooze ID DATE MINUTES | ack ID DATE
   hypo agenda | today            Scheduled notes or personal day plan
+  hypo today-json                Day plan rows only, without the notebook workspace
   hypo archive-event ID REV      Retire an empty standalone event, keeping history
   hypo archived-events           Show archived events and the revision to restore
   hypo opportunity NAME [CONTACT] [STAGE] [TYPE] [VALUE]
@@ -729,6 +732,9 @@ HYPO_KEY_FILE opens an encrypted book. HYPO_BACKUP_KEY_FILE selects an archive k
           ((cmd "attachments" 1) (dolist (name (attachments (note))) (write-line (safe-text name))))
           ((cmd "extract" 3) (extract-file (note) b c))
           ((cmd "list" 0) (display-list (documents book)))
+          ((cmd "trash" 0) (display-list (trashed-notes book)))
+          ((cmd "trash" 2) (display-row (move-to-trash book (number-arg a) (number-arg b))))
+          ((cmd "untrash" 2) (display-row (restore-from-trash book (number-arg a) (number-arg b))))
           ((cmd "search" 1) (display-list (library-filter (documents book) a)))
           ((cmd "orphans" 0) (display-list (library-filter (documents book) ":orphans")))
           ((cmd "save-search" 2) (save-search book a b))
@@ -757,6 +763,8 @@ HYPO_KEY_FILE opens an encrypted book. HYPO_BACKUP_KEY_FILE selects an archive k
            (unless (member a '(nil "notify") :test #'equal) (error "Expected notify."))
            (dolist (text (reminders book :notify (and a #'notify-reminder)))
              (unless a (write-line (safe-text text)))))
+          ((cmd "today-json" 0)
+           (write-line (json (map 'vector #'hypomnema.desktop::plan-row (day-plan (documents book))))))
           ((cmd "today" 0)
            (let ((plan (day-plan (documents book))))
              (unless plan (write-line "Nothing scheduled for today."))

@@ -403,6 +403,8 @@ counts for this book only. Applications opens the module catalogue.
 | Ctrl-Alt-PgUp / PgDown | Previous / next managed notebook            |
 | Ctrl-Shift-A         | App navigator                                 |
 | Ctrl-N / Ctrl-E      | Create a note / edit the selected note        |
+| Ctrl-Delete          | Review moving the selected note to Trash      |
+| Ctrl-Shift-X         | Open this notebook's Trash                    |
 | Ctrl-Shift-P         | Find a command or open a document             |
 | Ctrl-Shift-T / Ctrl-T | New topic / manage membership                |
 | Ctrl-Shift-O / Ctrl-Tab | Keep in tab / cycle through tabs           |
@@ -485,17 +487,50 @@ stops unexpectedly, reopen the same notebook to recover the most recent
 checkpoint as a copy. Open another window for each additional stranded
 draft. Saving or explicitly discarding clears only that pane's draft.
 
+** Delete and restore notes
+
+While reading a note, click the bin beside Edit or press Ctrl-Delete.
+Check the title, then choose *Move to Trash*. Escape cancels. The note
+leaves search, active lists, Today, calendars and reminders. Click Trash
+at the foot of the sidebar or press Ctrl-Shift-X and choose *Restore*.
+The original ID, checklist items, attachments and schedule return.
+Links from other notes can resolve again. If you have since created a
+new daily journal for that date, the restored page is an ordinary note.
+
+Trash belongs to one notebook. It does not permanently erase history.
+CRM entries, requests and topic pages have separate responsibilities and
+cannot be moved to Trash. Unlink records and dependent follow-ups and
+withdraw outstanding guest releases before retiring a linked note.
+
+On the terminal use =hypo list= to check the ID and revision. Run
+=hypo trash ID REV=, then =hypo trash= to see the new revision in
+Trash. Use =hypo untrash ID REV= with that revision to restore.
+Both commands reject a stale revision.
+
 ** Today
 
 Choose Today, press Ctrl-Alt-T or use the launcher's Plan today action.
 The terminal equivalents are =hypo desktop --today= and =hypo today=
 for a text list. Agenda lists scheduled notes by series start.
 
-[[file:desktop/share/today.png]]
+[[file:desktop/share/combined-today.png]]
+
+Today starts with the current notebook. Click another notebook at the
+top to include it or click it again to exclude it. Alt-1 through Alt-9
+toggle additional notebooks by position. *Current only* clears that
+selection. The desktop remembers your choice separately for each
+starting notebook, including when opened with =hypo desktop --today=.
+If a selected notebook cannot be read, Today marks it unavailable.
+
+Each row names its source. Rows from other notebooks are read-only.
+Use *Open notebook* on a row to switch directly to its note before
+changing anything. The Calendar button opens the current book's
+calendar. Shell commands =hypo today= and =hypo today-json= also
+use only their current notebook.
 
 The plan omits empty sections. It shows unacknowledged alerts first,
 then overdue commitments, today's open appointments, deadlines in the
-next seven days and unchecked tasks. A recurring backlog shows the
+next seven days, upcoming follow-ups and unchecked tasks. A recurring backlog shows the
 oldest outstanding occurrence, not a row for every missed date. Open
 tasks include the coming week and undated work. Later tasks wait until
 they enter that window. A dated task follows its note's calendar.

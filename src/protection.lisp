@@ -120,6 +120,7 @@
       (error "Not a Hypomnema archive."))
     (dolist (ref (tx:view-lookup-value view :note/kind "document"))
       (materialize view (d:datom-e ref)))
+    (trash-items view)
     (snapshot-items view t)
     tx))
 

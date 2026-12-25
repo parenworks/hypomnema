@@ -523,7 +523,7 @@ private slots:
 private:
     template<typename Exercise>
     void withWindow(Exercise exercise, const QVariantMap &initial = {}, const QString &database = {},
-                    const QString &preferences = {}) {
+                    const QString &preferences = {}, const QString &root = {}) {
         // A temp language and theme, so the test never depends on the desktop's.
         QTemporaryDir dir;
         Translator translator(dir.path() + "/language");
@@ -531,7 +531,7 @@ private:
         Theme theme(dir.path());
         QVERIFY(dir.isValid());
         const auto db = database.isEmpty() ? dir.filePath("book.log") : database;
-        Backend backend(db);
+        Backend backend(Notebook{db, {}, root});
         backend.setWorkspaceFile(preferences);
 
         QStringList warnings;
@@ -614,6 +614,113 @@ private slots:
         QVERIFY(!back.selectNotebook(1));
         back.reloadNotebooks();
         QCOMPARE(back.notebooks().size(), 1);
+    }
+
+    void consolidatedToday() {
+        QTemporaryDir dir;
+        const auto db = dir.filePath("book.log");
+        const auto prefs = dir.filePath("window.ini");
+        const auto path = dir.filePath("Field/book.log");
+        Notebook selected;
+        {
+            Backend local(Notebook{db, {}, dir.path()});
+            QTRY_VERIFY(!local.busy());
+            local.command("create", {{"title", "Local"}, {"source", "- [ ] Check plans"}});
+            QTRY_VERIFY(!local.busy());
+            QVERIFY(local.createNotebook("Field"));
+            QVERIFY(local.selectNotebook(1));
+            Backend foreign(local.nextNotebook());
+            QTRY_VERIFY(!foreign.busy());
+            foreign.command("create", {{"title", "Private entry"}, {"source", "- [ ] Collect readings"}});
+            QTRY_VERIFY(!foreign.busy());
+            foreign.command("create", {{"title", "Unrelated entry"}});
+            QTRY_VERIFY(!foreign.busy());
+            QVERIFY(foreign.error().isEmpty());
+        }
+        const auto size = QFileInfo(path).size();
+        withWindow([&](QQuickWindow *window, Backend &backend, const QString &) {
+            auto *plan = window->findChild<QObject *>("dayPlan");
+            auto click = [&](const QString &name) {
+                auto *button = item(window->contentItem(), name);
+                QVERIFY2(button && button->isVisible() && button->isEnabled(), qPrintable(name));
+                QTest::mouseClick(window, Qt::LeftButton, {}, button->mapToScene(button->boundingRect().center()).toPoint());
+            };
+            QTest::keyClick(window, Qt::Key_T, Qt::ControlModifier | Qt::AltModifier);
+            QTRY_VERIFY(plan->property("opened").toBool() && !backend.busy());
+            QVERIFY(!backend.loadingPlans() && backend.otherPlans().isEmpty());
+            click("planSource:1");
+            QTRY_VERIFY(item(window->contentItem(), "visitPlan:1"));
+            const auto rows = backend.otherPlans().value(path).toList();
+            QCOMPARE(rows.size(), 1);
+            QCOMPARE(rows.first().toMap()["title"].toString(), "Collect readings");
+            QVERIFY(!rows.first().toMap().contains("source"));
+            QCOMPARE(backend.state()["note"].toMap()["title"].toString(), "Local");
+            click("planSource:1");
+            QTRY_VERIFY(!item(window->contentItem(), "visitPlan:1"));
+            QVERIFY(backend.otherPlans().isEmpty());
+            click("planSource:1");
+            QTRY_VERIFY(item(window->contentItem(), "visitPlan:1"));
+            QTest::keyClick(window, Qt::Key_Escape);
+            QTRY_VERIFY(!plan->property("visible").toBool() && backend.otherPlans().isEmpty());
+        }, {}, db, prefs, dir.path());
+        withWindow([&](QQuickWindow *window, Backend &backend, const QString &) {
+            QTest::keyClick(window, Qt::Key_T, Qt::ControlModifier | Qt::AltModifier);
+            QTRY_VERIFY(!backend.busy() && item(window->contentItem(), "visitPlan:1"));
+            auto *button = item(window->contentItem(), "visitPlan:1");
+            QTest::mouseClick(window, Qt::LeftButton, {}, button->mapToScene(button->boundingRect().center()).toPoint());
+            selected = backend.nextNotebook();
+            QCOMPARE(selected.path, path);
+            QCOMPARE(selected.openId, 1);
+            QCOMPARE(selected.openBlock, 2);
+        }, {}, db, prefs, dir.path());
+        QCOMPARE(QFileInfo(path).size(), size);
+        QFile settings(prefs);
+        QVERIFY(settings.open(QIODevice::ReadOnly));
+        const auto saved = settings.readAll();
+        QVERIFY(!saved.contains("Collect readings") && !saved.contains("Private entry") && !saved.contains("Field/book.log"));
+        Backend local(Notebook{db, {}, dir.path()});
+        local.setWorkspaceFile(prefs);
+        QTRY_VERIFY(!local.busy());
+        local.openPlans();
+        local.onlyCurrentPlan();
+        QTest::qWait(250);
+        QVERIFY(local.otherPlans().isEmpty());
+        QVERIFY(QFile::rename(selected.key, selected.key + ".moved"));
+        local.includePlan(path, true);
+        QCOMPARE(local.unavailablePlans(), QStringList{"Field"});
+        QVERIFY(local.otherPlans().isEmpty());
+        QVERIFY(!local.visitPlan(path, 1, 2));
+    }
+
+    void noteTrash() {
+        withWindow([](QQuickWindow *window, Backend &backend, const QString &) {
+            backend.command("create", {{"title", "Supplies"}, {"source", "- [ ] Tea"}});
+            QTRY_VERIFY(!backend.busy());
+            auto click = [&](const QString &name) {
+                auto *button = item(window->contentItem(), name);
+                QVERIFY2(button && button->isVisible() && button->isEnabled(), qPrintable(name));
+                QTest::mouseClick(window, Qt::LeftButton, {}, button->mapToScene(button->boundingRect().center()).toPoint());
+            };
+            auto *dialog = window->findChild<QObject *>("trash");
+            QVERIFY(dialog);
+            click("deleteNote");
+            QTRY_VERIFY(dialog->property("opened").toBool());
+            QTest::keyClick(window, Qt::Key_Escape);
+            QTRY_VERIFY(!dialog->property("visible").toBool());
+            QCOMPARE(backend.state()["notes"].toList().size(), 1);
+            QTest::keyClick(window, Qt::Key_Delete, Qt::ControlModifier);
+            QTRY_VERIFY(dialog->property("opened").toBool());
+            click("confirmTrash");
+            QTRY_VERIFY(!backend.busy() && backend.state()["library"].toList().isEmpty());
+            QVERIFY(backend.state()["plan"].toList().isEmpty());
+            QTRY_VERIFY(!dialog->property("visible").toBool());
+            click("showTrash");
+            QTRY_VERIFY(dialog->property("opened").toBool() && !backend.busy() && item(window->contentItem(), "restoreNote:1"));
+            click("restoreNote:1");
+            QTRY_COMPARE(backend.state()["note"].toMap()["source"].toString(), "- [ ] Tea");
+            QCOMPARE(backend.state()["plan"].toList().size(), 1);
+            QCOMPARE(backend.state()["note"].toMap()["id"].toInt(), 1);
+        });
     }
 
     void applicationNavigator() {
@@ -1788,6 +1895,14 @@ private slots:
             auto *grid = find("weekGrid");
             QVERIFY(grid && form);
             QTRY_VERIFY(grid->hasActiveFocus());
+            // A fresh Row has sized its delegates before positioning them.
+            // A click at x=0 then hits the last day drawn over the others.
+            auto waitForColumns = [&] {
+                QTRY_VERIFY(find("hours:" + monday) && find("hours:" + tuesday)
+                            && find("hours:" + monday)->x() > 0
+                            && find("hours:" + tuesday)->x() > find("hours:" + monday)->x());
+            };
+            waitForColumns();
             const int hour = grid->property("rowHeight").toInt();
             auto slot = [&](const QString &day, int minute) {
                 auto *column = find("hours:" + day);
@@ -1803,6 +1918,7 @@ private slots:
             QTRY_VERIFY(!form->property("visible").toBool());
             const auto key = "event:" + backend.state()["note"].toMap()["id"].toString();
             QTRY_VERIFY(find(key) && find(key)->height() >= hour);
+            waitForColumns();
             const auto from = point(find(key)), to = slot(tuesday, 645);
             QTest::mousePress(window, Qt::LeftButton, {}, from);
             for (int i = 1; i <= 5; ++i)
@@ -1817,12 +1933,14 @@ private slots:
             QTRY_COMPARE(backend.state()["note"].toMap()["date"].toString(), tuesday);
             QTRY_COMPARE(backend.state()["note"].toMap()["time"].toString(), "10:45-12:15");
             QTRY_VERIFY(find(key) && find(key)->parentItem() == find("hours:" + tuesday));
+            waitForColumns();
             click(key);
             QTRY_VERIFY(form->property("opened").toBool());
             QCOMPARE(find("eventDuration")->property("text").toString(), "90");
             click("toggleOccurrence");
             QTRY_VERIFY(!form->property("visible").toBool());
             QTRY_VERIFY(find(key) && find(key)->opacity() < 1);
+            waitForColumns();
             click("allDay:" + monday);
             QTRY_VERIFY(form->property("opened").toBool());
             QCOMPARE(find("eventDate")->property("text").toString(), monday);

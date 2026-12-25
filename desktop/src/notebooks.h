@@ -7,6 +7,7 @@
 // Explicit external databases (including previews) have no shelf root.
 struct Notebook {
     QString path, key, root;
+    qint64 openId = 0, openBlock = 0;
     static Notebook initial();
     QString name() const;
     QProcessEnvironment environment() const;

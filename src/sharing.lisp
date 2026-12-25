@@ -81,6 +81,49 @@
       (setf (gethash "releases" guest) (coerce (gethash "releases" guest) 'vector)))
     (values guests releases events)))
 
+(defun check-trash-links (view note)
+  (let ((key (id note)))
+    (when (or (crm-entry-p note) (topic-p note) (property note "request/state")
+              (property note "event/archived"))
+      (error "Choose a regular note, not a directory entry, topic, request or archived event."))
+    (when (or (loop for record in (snapshot-items view t)
+                    thereis (property record (format nil "link/document/~D" key)))
+              (loop for other in (snapshot-items view nil)
+                    thereis (equal (property other "follow-up") (princ-to-string key))))
+      (error "Unlink the record or follow-up first."))
+    (when (loop for entry being the hash-values of (nth-value 1 (sharing-index view))
+                thereis (and (eql key (gethash "note" entry))
+                             (member (gethash "status" entry) '("active" "suspended") :test #'equal)))
+      (error "Withdraw guest releases before moving this note to Trash."))))
+
+;; Change only the indexed kind and revision chain. Children and attachments
+;; retain their IDs; ordinary reads and writes cannot target trashed notes.
+(defun change-trash-state (book key expected restore-p)
+  (with-store (writer view book)
+    (unless (equal (getf (tx:view-pull view key) :note/kind) (if restore-p "trash" "document"))
+      (error 'stale-edit))
+    (let ((note (materialize view key nil t)))
+      (unless (eql expected (revision note)) (error 'stale-edit))
+      (unless restore-p (check-trash-links view note))
+      (let* ((journal (property note "journal"))
+             (replacement (and restore-p journal
+                               (find journal (snapshot-items view nil) :test #'equal
+                                     :key (lambda (n) (property n "journal"))))))
+        (materialize
+          (tx:transact writer
+            (list* (d:make-datom key :note/kind (if restore-p "document" "trash"))
+                   (d:make-datom key :note/previous expected)
+                   (d:make-datom key :note/revision (1+ (tx:basis-tx-id view)))
+                   ;; Keep a newly created daily page as the canonical journal.
+                   (when replacement (property-changes key (properties note) '(("journal" nil))))))
+          key nil t)))))
+
+(defun move-to-trash (book key expected)
+  (change-trash-state book key expected nil))
+
+(defun restore-from-trash (book key expected)
+  (change-trash-state book key expected t))
+
 (defun portal-register (book)
   "Owner's register, including closed releases and feedback."
   (with-store (writer view book)

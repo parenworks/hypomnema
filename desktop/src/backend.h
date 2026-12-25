@@ -24,6 +24,9 @@ class Backend : public QObject {
     Q_PROPERTY(bool managed READ managed CONSTANT)
     Q_PROPERTY(QVariantList notebooks READ notebooks NOTIFY notebooksChanged)
     Q_PROPERTY(QString notebookError READ notebookError NOTIFY notebooksChanged)
+    Q_PROPERTY(QVariantMap otherPlans READ otherPlans NOTIFY plansChanged)
+    Q_PROPERTY(QStringList unavailablePlans READ unavailablePlans NOTIFY plansChanged)
+    Q_PROPERTY(bool loadingPlans READ loadingPlans NOTIFY plansChanged)
 
 public:
     Backend();
@@ -47,6 +50,15 @@ public:
     Q_INVOKABLE void reloadNotebooks();
     Q_INVOKABLE bool selectNotebook(int index);
     Q_INVOKABLE bool createNotebook(const QString &name);
+    QVariantMap otherPlans() const { return m_otherPlans; }
+    QStringList unavailablePlans() const { return m_unavailablePlans; }
+    bool loadingPlans() const { return !m_readingPlan.isEmpty() || !m_planQueue.isEmpty(); }
+    Q_INVOKABLE void openPlans();
+    Q_INVOKABLE void closePlans();
+    Q_INVOKABLE void refreshPlans();
+    Q_INVOKABLE void includePlan(const QString &path, bool include);
+    Q_INVOKABLE void onlyCurrentPlan();
+    Q_INVOKABLE bool visitPlan(const QString &path, qint64 id, qint64 block);
     Q_INVOKABLE void browse(const QString &section, const QString &query, qint64 id = 0);
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void action(const QString &op, qint64 block = 0);
@@ -100,6 +112,7 @@ public:
 signals:
     void changed();
     void notebooksChanged();
+    void plansChanged();
     void recovered(const QString &title, const QString &source);
     void previewReady(const QVariantMap &document);
     void splitPreviewReady(const QVariantMap &document);
@@ -117,6 +130,15 @@ signals:
     void stopped();
 
 private:
+    void savePlanSelection();
+    void startNextPlan();
+    void finishPlan(bool success);
+    QProcess m_planReader;
+    QList<Notebook> m_planQueue;
+    QString m_readingPlan;
+    QStringList m_includedPlans, m_unavailablePlans;
+    QVariantMap m_otherPlans;
+    bool m_plansOpen = false;
     bool notebookFailure(const QString &message);
     Notebook m_notebook, m_nextNotebook;
     QList<Notebook> m_books;

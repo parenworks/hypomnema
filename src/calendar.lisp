@@ -392,11 +392,14 @@
 
 (defun day-plan (notes &optional (now (get-universal-time)))
   "Each row is (group document date checklist-item). Show one backlog entry per series."
-  (let* ((day (iso-date now)) (limit (shift-day day 7)) overdue events tasks deadlines)
+  (let* ((day (iso-date now)) (limit (shift-day day 7)) overdue events tasks deadlines actions)
     (dolist (note notes)
       (let ((first (first-open-day note)) (deadline (property note "deadline")))
         (when (and first (string< first day))
           (push (list :overdue note first) overdue))
+        (when (and first (property note "follow-up") (string< day first) (string<= first limit)
+                   (not (equal first deadline)))
+          (push (list :follow-up note first) actions))
         (when (and deadline (not (completed-on-p note deadline)) (not (equal deadline day))
                    (not (and (equal deadline first) (string< first day))) (string<= deadline limit))
           (if (string< deadline day)
@@ -413,6 +416,7 @@
             (stable-sort overdue #'string< :key #'third)
             (nreverse events)
             (stable-sort deadlines #'string< :key #'third)
+            (stable-sort actions #'string< :key #'third)
             (stable-sort (nreverse tasks) #'string< :key (lambda (row) (or (third row) "z"))))))
 
 (defun reminders (book &key notify (now (get-universal-time)))

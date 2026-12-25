@@ -17,6 +17,8 @@ Run =hypo desktop= and select a notebook in the sidebar. Ctrl-Shift-B
 opens the notebook manager. Ctrl-Shift-A opens the searchable app
 navigator for the active notebook. Switch books to see a different
 directory or pipeline without copying private records between them.
+When reading a note, use Ctrl-Delete to move it to Trash. Open Trash
+with Ctrl-Shift-X to restore it.
 
 [[file:desktop/share/navigator.png]]
 
@@ -49,13 +51,15 @@ Right-click a checkbox to plan that item independently of its note.
 * Plan today
 
 Press Ctrl-Alt-T or run =hypo desktop --today=. Review outstanding
-reminders, overdue commitments, today's timetable, deadlines in the
-next week and open tasks. Acknowledge a reminder without completing
+reminders, overdue commitments, today's timetable, deadlines and
+follow-ups in the next week and open tasks. Select additional notebooks
+at the top of Today to see their plans without merging their contents.
+Acknowledge a reminder without completing
 the appointment. Click a task to go directly to its source line.
 
-[[file:desktop/share/today.png]]
+[[file:desktop/share/combined-today.png]]
 
-The same day plan is available as =hypo today=. The
+For the current notebook use =hypo today= or =hypo today-json=. The
 [[file:GUIDE.org][guide]] covers calendar interchange, optional notification
 delivery and trusted Lisp commands and sidebar views.
 
