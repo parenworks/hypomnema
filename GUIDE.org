@@ -426,6 +426,7 @@ use in the terminal. Do not put key material in the desktop entry.
 | Ctrl-Alt-B           | Projects and programmes                       |
 | Ctrl-Alt-Y           | Portfolio and team capacity                   |
 | Ctrl-Alt-J           | Portfolio review and contract simulation      |
+| Ctrl-Alt-H           | Financial planning and cash comparisons       |
 | F5                   | Hide or restore panes                         |
 | F6                   | Switch light and dark for this window         |
 | F7                   | Toggle typewriter scrolling while editing     |
@@ -1590,7 +1591,7 @@ or their effort subtotals to estimate team load.
 
 ** Connect work to development and consultancy
 
-These examples use Development and Finance version 2 and Consultancy version 3. For a
+These examples use Development version 2 and Finance and Consultancy version 3. For a
 previous installation inspect =hypo module-check development upgrade=
 then run =hypo module-upgrade development=. Substitute =consultancy=
 or =finance= as appropriate. New installations use the latest version.
@@ -1909,6 +1910,122 @@ the last collection month. Optional =setup= is charged once. The low
 is measured at opening and month ends, not during a month. Create
 separate scenarios for other rates and delays. No tax, sales pipeline,
 exchange rates or real transactions are inferred.
+
+** Financial planning
+
+Press Ctrl-Alt-H, or Alt-5 inside Applications. Enable Finance here if
+necessary. For an older installation, *Upgrade Finance* adds fields
+and the income register without rewriting existing records. In a shell
+inspect =hypo module-check finance upgrade= before =hypo module-upgrade finance=.
+
+[[file:desktop/share/finance.png]]
+
+Select *New scenario*. Save its name and enter =start=, =months=,
+=reserves= and =monthly=. Enter amounts with their currency, including
+explicit zeroes such as =0 GBP=. For consultancy add =days= per month
+and =rate= per day. Leave both blank for employment or a career break.
+Return to the comparison and select a row for its monthly figures.
+
+| View | Use |
+| Compare (Alt-6) | Choose a horizon and compare the lowest cash, funding gap and day rate. |
+| Monthly (Alt-7) | Inspect fees earned, cash received, costs, provision and actual net flows. |
+| Assumptions (Alt-8) | Check the inputs, add income or budgets and open linked records. |
+| Consultancy (Alt-9) | View quotes, fixed engagement fees and receivables outside the forecast. |
+
+Create supporting records once. Use *Edit* on the scenario and add
+relationships. A linked record affects every plan referring to it.
+Do not include the same cost or reserve in both the base and a link.
+
+| Relationship | Record | Treatment |
+| savings | account | Add =opening= to base reserves. Use a negative opening for debt. |
+| cost | budget | Add =amount= to personal costs or set =scope= to =business=. |
+| income | income-stream | Monthly gross =amount=, optional start, end, days required and payment lag. |
+| person | person | Check one person's available time against all proposed days. |
+| actual | transaction | Signed net movement on =due=, posted or reconciled only. |
+
+Linked draft budgets and income are deliberate assumptions. Closed
+budgets, income streams and accounts are excluded. A budget starts in
+its =due= month or at the start of the projection. Use =cadence= of
+=monthly= (default), =annual= or =once=. End months are inclusive.
+Monthly living costs and =business= overheads are separate. Optional
+=setup= is a one-off business cost. =buffer= is the minimum acceptable
+cash balance, not a payment. Enter a whole percentage from 0 to 99
+for =provision= to set aside part of all gross receipts. This is not
+a tax estimate. A scenario cannot mix currencies.
+
+*** Compare a salary and a contract
+
+The following example uses a disposable notebook. The scenarios share
+living costs and the same person but have different income and days.
+
+#+begin_src sh
+(
+  export HYPO_DB="$(mktemp -d)/example.log"
+  hypo module-enable finance
+  new() { hypo record-new "$@" | awk 'NR == 1 {print $1}'; }
+  who=$(new person "Alex" capacity=450)
+  home=$(new budget "Household" "amount=2100 GBP" scope=personal)
+  job=$(new income-stream "Salary" "amount=4750 GBP" days=19)
+  base() {
+    new cash-scenario "$@" start=2027-01-01 months=12 day-minutes=450 \
+        "monthly=1350 GBP" "reserves=10500 GBP" "buffer=3000 GBP" provision=20
+  }
+  staff=$(base "Employment")
+  solo=$(base "Consultancy" days=15 "rate=520 GBP" lag=45 "business=390 GBP")
+  for plan in "$staff" "$solo"; do
+    hypo record-link "$plan" person "$who"
+    hypo record-link "$plan" cost "$home"
+  done
+  hypo record-link "$staff" income "$job"
+  hypo finance all
+  hypo finance "$solo" now 60 6 12
+)
+#+end_src
+
+Use =hypo finance-json= with the same arguments for structured results.
+The optional arguments after the ID or =all= are:
+
+1. =now=, a basis such as =b42= or a past date.
+2. Extra calendar days to collect the main contract, from 0 to 365.
+3. Cap on main contract billing months, including 0, or =all= to
+   keep the saved =bill-months= limit. Other streams are unaffected.
+4. Forecast horizon in months, from 1 to 120. The desktop offers 3,
+   6, 12 and 24 months or the saved duration.
+
+The final example models six months of fees collected after 105 days
+over a twelve-month window. These controls never edit the records.
+Compare the same start and horizon. The horizon balance is the closing
+cash at the selected month. *After collection* includes any later
+payments and continuing costs but no new work after the horizon.
+
+*** Read the results
+
+- Gold marks month ends below the reserve floor. The funding gap is
+  the amount needed to protect that floor at the lowest point, including
+  initial setup. Runway counts full months covered without income and
+  stops at the end of the displayed window. Intramonth lows are not modelled.
+- The minimum day rate covers costs through collection and any opening
+  reserve shortfall, allowing for other income and provision. It rounds
+  up to the next currency unit of precision. It is not a guarantee of
+  liquidity before the customer pays. No rate is shown without billable days.
+- Billable utilisation divides main contract days by calendar days with
+  enough working capacity. Availability also subtracts open assignments
+  and leave. Set =day-minutes= to the length of a required day (default
+  480). A shortfall warns about feasibility without reducing gross fees.
+  Avoid counting existing bookings again as proposed days. This is a
+  monthly fit check, not a reservation or a weekday-specific offer.
+- Open proposals, weighted pipeline, active or delivered fixed fees
+  and issued invoice balances can overlap. Never add the columns.
+  The overdue balance is part of outstanding. Check ambiguous payments
+  in Consultancy. Enter expected income explicitly in each plan.
+- Enter positive actuals for receipts and negative amounts for outgoings,
+  including any transfers to the provision reserve. Link the transactions
+  to the scenario. Only months with posted data show variance, actual net
+  less projected net change. Missing actuals do not mean zero spending.
+- Enter a previous basis in *As of* or use =hypo finance-actuals ID b42=
+  to compare the old plan with today's linked transactions. Use
+  =hypo finance ID b42= for the original figures and actuals as known
+  then. Ordinary forecasts never post payments or move funds.
 
 * Requests and approvals
 

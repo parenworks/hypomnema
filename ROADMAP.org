@@ -154,10 +154,17 @@ overlap. An initial capability is not completion of the whole phase.
     approve individual date or assignee changes after review.
     Further work: calendar reservations, skills and joint levelling
     across several tasks.
-18. Business planning. Working: monthly contract cash scenarios.
-    Next: compare employment and consultancy with multiple income
-    streams, billable utilisation, overheads and payment delays.
-19. Research and publication management.
+18. Business planning. Working: compare employment and consultancy
+    with multiple income streams, household and operating budgets,
+    reserves, billable utilisation, day rates and cash collection.
+    Stress payment delays and early termination. Compare historical
+    projections with posted transactions. Tax rules and statutory
+    accounts remain outside the planner.
+19. Research and publication management. Build on Library, Research
+    and Writing. Start with a source and evidence workspace linking
+    questions, claims, contrary evidence and page references. Follow
+    those links into chapters, review missing citations, prepare a
+    bibliography and track manuscript revisions and submissions.
 20. Advanced reporting and document generation.
 21. Inspection scheduling and engineering specialisation are deferred.
     Retain existing local readiness checks.

@@ -65,6 +65,26 @@
           (is (equal "OK" (record-value (set-record-value book m "extra" "OK") "extra")))
           (is (= 2 (length (module-history book "survey")))))))))
 
+(test finance-upgrade
+  (with-notebook (book)
+    (let* ((old (module-definition "finance" "Personal finance" 2 ""
+                  '(("cash-scenario" "draft reviewed archived" "start:date reserves:money monthly:money setup:money rate:money days:integer months:integer lag:integer")
+                    ("account" "open reconciled closed" "currency provider")
+                    ("transaction" "planned posted reconciled" "!amount:money account:@account category due:date")
+                    ("budget" "draft active closed" "category amount:money due:date")))))
+      (let ((hypomnema::*module-catalogue* (acons "finance" old hypomnema::*module-catalogue*)))
+        (module-change book "enable" "finance"))
+      (let* ((plan (create-record book "cash-scenario" "Trial"
+                     '(("start" "2027-01-01") ("months" "1") ("reserves" "50 JPY")
+                       ("monthly" "100 JPY") ("days" "1") ("rate" "175 JPY"))))
+             (before (module-report (module-workspace book "finance" (revision plan)))))
+        (is (search "closing 125 JPY" before))
+        (signals error (create-record book "income-stream" "Salary"))
+        (module-change book "upgrade" "finance")
+        (set-record-value book plan "provision" "10")
+        (is (search "closing 107 JPY" (module-report (module-workspace book "finance"))))
+        (is (equal before (module-report (module-workspace book "finance" (revision plan)))))))))
+
 (test catalogue-and-units
   (with-notebook (book)
     (dolist (pair hypomnema::*module-catalogue*) (module-change book "enable" (car pair)))

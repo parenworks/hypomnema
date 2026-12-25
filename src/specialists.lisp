@@ -439,7 +439,7 @@
                            ((zerop balance) (if (at-stage-p invoice "paid") "Settled" "Confirm settlement"))
                            ((and due (string< due (review-context-day context))) "Overdue")
                            (t "Awaiting payment"))))
-        (review-card invoice status
+        (values (review-card invoice status
           (format nil "Invoice ~A / received ~A / ~A ~A" amount (currency-text received unit)
                   (if issues "provisional balance" "balance") (currency-text balance unit))
           (append (reverse issues)
@@ -448,7 +448,8 @@
                                   (currency-text cost unit) (currency-text (- face cost) unit))))
                   (when due (list (format nil "Due ~A" due))))
           (append engagements payments time expenses)
-          :attention (not (equal status "Settled")))))))
+          :attention (not (equal status "Settled")))
+          (unless issues balance) unit)))))
 
 (defun rounded-money (value unit)
   (let ((scale (expt 10 (currency-places unit))))
@@ -520,48 +521,6 @@
 (defun next-month (date)
   (let ((year (parse-integer date :end 4)) (month (parse-integer date :start 5 :end 7)))
     (format nil "~4,'0D-~2,'0D-01" (if (= month 12) (1+ year) year) (1+ (mod month 12)))))
-
-(defun cash-scenario (row)
-  (let* ((start (record-value row "start")) (months (record-value row "months"))
-         (days (record-value row "days")) (lag (or (record-value row "lag") 0))
-         (values (loop for key in '("reserves" "monthly" "rate" "setup")
-                       for text = (record-value row key)
-                       collect (when text (multiple-value-list (module-amount text :money)))))
-         (currency (second (first values))))
-    (unless (and start months days (every #'identity (subseq values 0 3))
-                 (every (lambda (pair) (or (null pair) (equal currency (second pair)))) values))
-      (return-from cash-scenario
-        (review-card row "Complete scenario" "Set start, months, days, reserves, monthly costs and rate in one currency."
-                     nil nil :attention t)))
-    (destructuring-bind (reserves monthly rate setup) (mapcar #'first values)
-      (let* ((cash (- reserves (or setup 0))) (low cash) (income (* rate days))
-             (receipts (make-hash-table :test #'equal)) (ledger nil))
-        ;; Invoice at each month end. Extend costs through the last collection month.
-        (loop for date = start then (next-month date) repeat months
-              for paid = (shift-day (next-month date) (1- lag))
-              do (incf (gethash (subseq paid 0 7) receipts 0) income))
-        (loop for date = start then (next-month date) for month = (subseq date 0 7)
-              for received = (gethash month receipts 0)
-              while (plusp (hash-table-count receipts)) do
-                (remhash month receipts)
-                (incf cash (- received monthly))
-                (setf low (min low cash))
-                (push (format nil "~A / receipts ~A / closing ~A" month (currency-text received currency)
-                              (currency-text cash currency)) ledger))
-        (review-card row (if (minusp low) "Funding gap" "Cash projection")
-          (format nil "~D months / ~D days per month / ~D days to pay / low ~A"
-                  months days lag (currency-text low currency))
-          (cons (when (plusp days)
-                  (let ((scale (expt 10 (currency-places currency))))
-                    (format nil "Day rate to cover monthly costs: ~A"
-                            (currency-text (/ (ceiling (* monthly scale) days) scale) currency))))
-                (reverse ledger)) nil :attention (minusp low))))))
-
-(defun finance-review (context owned)
-  (declare (ignore context))
-  (review-board "Cash scenarios"
-    (loop for row in owned when (and (equal (record-kind row) "cash-scenario") (not (at-stage-p row "archived")))
-            collect (cash-scenario row))))
 
 (defun specialist-review (key owned index day)
   (let ((builder (cond ((equal key "development") #'development-review)

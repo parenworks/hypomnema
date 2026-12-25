@@ -227,6 +227,7 @@ ApplicationWindow {
         {title: qsTr("Applications"), invoke: () => apps.open()},
         {title: qsTr("Development command centre"), invoke: () => apps.openCentre()},
         {title: qsTr("Consultancy"), invoke: () => apps.openConsultancy()},
+        {title: qsTr("Financial planning"), invoke: () => apps.openFinance()},
         {title: qsTr("New note"), invoke: () => begin(true)},
         {title: qsTr("Pipeline"), invoke: () => go("pipeline")},
         {title: qsTr("Contacts"), invoke: () => go("contacts")},
@@ -396,6 +397,7 @@ ApplicationWindow {
             else if (document.forecast) projects.receiveForecast(document.forecast)
             else if (document.capacity) projects.receiveCapacity(document.capacity)
             else if (document.portfolio) projects.receivePortfolio(document.portfolio)
+            else if (document.finance) apps.receiveFinance(document.finance)
             else if (document.projects) { if (development.visible) development.projects = document.projects }
             else if (document.graph) { graph.connections = document; graph.open() }
             else if (!backend.splitEditing) win.side = document
@@ -535,6 +537,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+Alt+M"; enabled: win.navigating; onActivated: apps.open() }
     Shortcut { sequence: "Ctrl+Alt+K"; enabled: win.navigating; onActivated: apps.openCentre() }
     Shortcut { sequence: "Ctrl+Alt+U"; enabled: win.navigating; onActivated: apps.openConsultancy() }
+    Shortcut { sequence: "Ctrl+Alt+H"; enabled: win.navigating; onActivated: apps.openFinance() }
     Shortcut { sequence: "Ctrl+Alt+D"; enabled: win.navigating && win.hasNote; onActivated: development.open() }
     Shortcut { sequence: "Ctrl+Alt+S"; enabled: win.navigating && win.hasNote; onActivated: board.scheduleNote(win.note) }
     Shortcut { sequence: "Ctrl+Alt+A"; enabled: win.navigating; onActivated: { win.focused = false; win.go("contacts") } }
@@ -1919,6 +1922,7 @@ ApplicationWindow {
                     ["Ctrl+Alt+M", qsTr("Applications")],
                     ["Ctrl+Alt+K", qsTr("Development command centre")],
                     ["Ctrl+Alt+U", qsTr("Consultancy")],
+                    ["Ctrl+Alt+H", qsTr("Financial planning")],
                     ["Ctrl+Alt+V", qsTr("Cycle calendar filters")], ["Ctrl+Alt+N", qsTr("New event")],
                     ["Ctrl+Alt+S", qsTr("Schedule note")], ["Ctrl+Alt+T", qsTr("Today")],
                     ["Ctrl+Alt+P", qsTr("Pipeline")], ["Ctrl+Shift+N", qsTr("New opportunity")],

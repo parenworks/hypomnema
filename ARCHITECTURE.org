@@ -104,6 +104,23 @@ record IDs and source basis. Reading a comparison does not restore
 that basis. A current-state subset lacks the original transaction
 history. Use a full archive to retain historical comparisons.
 
+Financial projections use the same task network and personal calendar.
+A billable slot needs a single day with sufficient uncommitted minutes.
+The projection does not assign work. It measures missing days per month
+and never uses surplus time in one month to offset a shortfall in another.
+
+Each scenario has one currency. The calculation retains exact rationals
+until the cumulative provision is rounded to minor units. Month end
+receivables are grouped by collection month. Costs continue while cash is
+outstanding. The final collection balance and the requested horizon balance
+are separate. Quoted, engaged and invoiced amounts are informational and
+can overlap, so none of them is automatically counted as a receipt.
+
+Normal reports use a single snapshot. The explicit actuals comparison
+reads only the linked posted and reconciled transactions from the current
+view, keeping assumptions, assignments and budgets at the earlier basis.
+It labels both bases. No projection writes to the notebook.
+
 The writer checks reachability against the current snapshot when
 adding a dependency or restoring an item. A visited set bounds traversal
 through shared prerequisites. Completion requires all direct prerequisites

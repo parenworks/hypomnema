@@ -1,7 +1,7 @@
 #+title: Hypomnema application catalogue
 
 Use Ctrl-Alt-M or =hypo modules=. The 56 definitions below provide
-100 record types. None is enabled in a new notebook. Run
+101 record types. None is enabled in a new notebook. Run
 =hypo module-info NAME= for the exact forms, stages and report
 templates. See the [[file:GUIDE.org][user guide]] for keyboard and CLI examples, the
 [[file:src/catalogue.lisp][definitions]] for the Lisp source and the [[file:ROADMAP.org][roadmap]] for further work.
@@ -18,11 +18,12 @@ Each review evaluates linked records at one notebook revision. Its
 recommendations are advisory, separate from required workflow gates.
 
 General scheduling is built into Projects. It needs none of these
-modules. Development and Personal finance offer version 2.
-Consultancy offers version 3. Existing books retain their pinned definitions. Use
+modules. Development offers version 2. Consultancy and Personal
+finance offer version 3. Existing books retain their pinned definitions. Use
 =hypo module-check NAME upgrade= before =hypo module-upgrade NAME=.
 Development session and release records and Consultancy deliverables
-can refer to work items. Personal finance adds cash scenarios.
+can refer to work items. Ctrl-Alt-H compares cash scenarios with
+linked budgets, income, working calendars and actual transactions.
 Ctrl-Alt-U opens Consultancy. The desktop and =hypo consult-pdf=
 render proposals, statements of work and invoices as draft PDFs
 when Typst is installed. Reserve references, itemise charges, approve
@@ -172,7 +173,7 @@ link. This checks provenance, not the legal authority of the reviewer.
 | atlas       | Concepts, broader topics, related terms and evidence. |
 | household   | Appliances, warranties, chores and due dates. |
 | shopping    | Products, suppliers, quantities and prices. |
-| finance     | Accounts, planned transactions and budgets. |
+| finance     | Compare salary, consultancy and recurring income. Track reserves, costs, payment delays and posted transactions. |
 | travel      | Trips, departure dates, reservations and costs. |
 | vehicles    | Registrations, mileage, service visits and insurance dates. |
 | health      | Private appointments, observations and measurements. |

@@ -142,11 +142,12 @@
   ("chore" "planned started complete" "appliance:@appliance frequency due:date"))
 (define-module "shopping" "Shopping and supplies" 1 ""
   ("product" "needed bought used" "supplier quantity:quantity price:money category due:date"))
-(define-module "finance" "Personal finance" 2 ""
-  ("cash-scenario" "draft reviewed archived" "start:date reserves:money monthly:money setup:money rate:money days:integer months:integer lag:integer")
-  ("account" "open reconciled closed" "currency provider")
+(define-module "finance" "Personal finance" 3 ""
+  ("cash-scenario" "draft reviewed archived" "start:date reserves:money monthly:money setup:money rate:money days:integer months:integer lag:integer business:money buffer:money provision:integer bill-months:integer day-minutes:minutes person:@person savings:@account cost:@budget income:@income-stream actual:@transaction")
+  ("account" "open reconciled closed" "currency provider opening:money")
   ("transaction" "planned posted reconciled" "!amount:money account:@account category due:date")
-  ("budget" "draft active closed" "category amount:money due:date"))
+  ("budget" "draft active closed" "category amount:money due:date scope cadence end:date")
+  ("income-stream" "draft active closed" "category !amount:money start:date end:date lag:integer days:integer"))
 (define-module "travel" "Travel" 1 ""
   ("trip" "planned booked travelling complete" "destination departure:date due:date budget:money")
   ("reservation" "planned confirmed used" "trip:@trip location cost:money due:date"))

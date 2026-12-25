@@ -160,6 +160,21 @@ Only *Approve move* changes a task.
 
 [[file:desktop/share/portfolio.png]]
 
+* Compare employment and independent work
+
+Press Ctrl-Alt-H for *Financial planning*. Enable Finance in the
+notebook or upgrade its definition to version 3. Compare household
+and business costs, salary, recurring income and billable work. Use
+the same horizon for each alternative. Try a late payer or an early
+contract finish without editing the saved plans.
+
+[[file:desktop/share/finance.png]]
+
+This example finishes the year with 25,070 GBP but runs 180 GBP
+below the reserve floor in February. Check the monthly figures before
+relying on the closing balance. Run =hypo finance all= in a shell.
+This is a cash planning tool, not a tax calculator.
+
 * Review a request
 
 Press Ctrl-Alt-R in the notebook. Paste a message, choose a project

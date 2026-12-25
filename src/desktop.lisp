@@ -783,6 +783,13 @@
                         (return-from dispatch
                           (object "panel" (object "runs" (hypomnema::development-runs book key basis)
                                                   "repository" key "basis" basis)))))
+                     ((equal op "finance")
+                      (return-from dispatch
+                        (object "panel" (object "finance"
+                          (hypomnema::read-finance book :at (gethash "at" request)
+                            :actual-now (eql (gethash "actualNow" request) 1)
+                            :delay (gethash "delay" request 0) :stop (gethash "stop" request)
+                            :horizon (gethash "horizon" request))))))
                      ((equal op "portfolio")
                       (return-from dispatch
                         (object "panel" (object "portfolio" (hypomnema::read-portfolio book request)))))

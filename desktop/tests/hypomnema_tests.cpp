@@ -779,6 +779,60 @@ private slots:
         }, {}, db);
     }
 
+    void financialPlanning() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const auto db = dir.filePath("finance.log");
+        auto env = QProcessEnvironment::systemEnvironment();
+        env.insert("HYPO_DB", db);
+        env.remove("HYPO_KEY_FILE");
+        env.remove("HYPO_EXTENSIONS");
+        QProcess cli;
+        cli.setProcessEnvironment(env);
+        auto run = [&](const QStringList &args) {
+            cli.start(QFINDTESTDATA("../../bin/hypo"), args);
+            if (!cli.waitForFinished() || cli.exitCode()) return QString();
+            return QString::fromUtf8(cli.readAllStandardOutput()).section(' ', 0, 0).mid(1);
+        };
+        run({"module-enable", "finance"});
+        const auto plan = run({"record-new", "cash-scenario", "Hybrid", "start=2027-01-01", "months=2",
+                               "days=10", "rate=200 GBP", "reserves=3000 GBP", "monthly=1500 GBP"});
+        const auto other = run({"record-new", "cash-scenario", "Break", "start=2027-01-01", "months=2",
+                                "reserves=3000 GBP", "monthly=1500 GBP"});
+        QVERIFY(!plan.isEmpty() && !other.isEmpty());
+        withWindow([&](QQuickWindow *window, Backend &backend, const QString &) {
+            auto find = [&](const QString &name) { return item(window->contentItem(), name); };
+            auto press = [&](const QString &name) {
+                QTRY_VERIFY(find(name) && find(name)->isVisible() && find(name)->isEnabled() && !backend.busy());
+                find(name)->forceActiveFocus();
+                QTest::keyClick(window, Qt::Key_Space);
+                QTRY_VERIFY(!backend.busy());
+                QVERIFY2(backend.error().isEmpty(), qPrintable(backend.error()));
+            };
+            QTest::keyClick(window, Qt::Key_H, Qt::ControlModifier | Qt::AltModifier);
+            QTRY_VERIFY(find("financeCase:" + plan));
+            auto closing = [&]() { return find("financeClosing")->property("value").toString(); };
+            QTRY_COMPARE(closing(), QString("4000.00 GBP"));
+            press("financeCase:" + other);
+            QTRY_COMPARE(closing(), QString("0.00 GBP"));
+            press("financeCase:" + plan);
+            find("financeDelay")->setProperty("text", "30");
+            press("financePreview");
+            QTRY_COMPARE(closing(), QString("2500.00 GBP"));
+            find("financeTerm")->setProperty("text", "0");
+            press("months:3");
+            QTRY_COMPARE(closing(), QString("-1500.00 GBP"));
+            press("financeTab:1");
+            press("financeTab:2");
+            press("financeTab:3");
+            press("financeTab:0");
+            find("financeBasis")->setProperty("text", "b2");
+            press("financePreview");
+            QTRY_VERIFY(find("financeCase:" + plan) && !find("financeCase:" + other));
+            QTRY_COMPARE(find("financeDesk")->property("historical").toBool(), true);
+        }, {}, db);
+    }
+
     void consultancy() {
         QTemporaryDir dir;
         QVERIFY(dir.isValid());

@@ -87,6 +87,8 @@
   hypo capacity|capacity-json [all|SCOPE [START [DAYS [AT]]]]   Check the team and outside work
   hypo portfolio|portfolio-json [all|SCOPE [START DAYS [PERSON WEEKDAYS MINUTES 'RATE CCY']]]
   hypo level-apply BASIS TASK TARGET all|SCOPE START DAYS [PERSON WEEKDAYS MINUTES 'RATE CCY']
+  hypo finance|finance-json [all|SCENARIO [AT [DELAY [BILL_MONTHS [HORIZON]]]]]
+  hypo finance-actuals SCENARIO BASIS   Compare a past forecast with present transactions
   hypo work [list|board|schedule] [PROJECT_PROGRAMME_OR_PORTFOLIO_ID]
   hypo commands                  List explicitly loaded Lisp commands
   hypo views | view NAME         List or open a trusted sidebar view
@@ -604,6 +606,15 @@ HYPO_KEY_FILE opens an encrypted book. HYPO_BACKUP_KEY_FILE selects an archive k
                      (gethash "revision" r) (gethash "through" r))))
           ((cmd "portal-revoke" 1) (portal-revoke book (number-arg a)) (write-line "Access revoked."))
           ((cmd "portal-withdraw" 1) (portal-withdraw book (number-arg a)) (write-line "Release withdrawn."))
+          ((or (cmd "finance" 0 5) (cmd "finance-json" 0 5) (cmd "finance-actuals" 2))
+           (let ((data (hypomnema::read-finance book
+                         :scenario (and a (not (equal a "all")) (number-arg a)) :at b
+                         :delay (if c (parse-integer c) 0)
+                         :stop (when (and (fifth args) (not (equal (fifth args) "all"))) (parse-integer (fifth args)))
+                         :horizon (when (sixth args) (number-arg (sixth args)))
+                         :actual-now (equal op "finance-actuals"))))
+             (if (equal op "finance-json") (write-line (json data))
+                 (dolist (line (hypomnema::finance-lines data)) (write-line (safe-text line))))))
           ((member op '("portfolio" "portfolio-json" "level-apply") :test #'equal)
            (portfolio-command book op (rest args)))
           ((or (cmd "capacity" 0 4) (cmd "capacity-json" 0 4))
