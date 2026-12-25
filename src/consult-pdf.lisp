@@ -22,8 +22,11 @@
   (let* ((layout (asdf:system-relative-pathname :hypomnema/core "src/consultancy.typ"))
          (letterhead (consult-letterhead))
          (root (uiop:pathname-directory-pathname (or letterhead layout)))
-         (source (consult-typst-source document layout letterhead))
-         (pdf (make-array 0 :element-type '(unsigned-byte 8) :adjustable t :fill-pointer 0))
+         (source (consult-typst-source document layout letterhead)))
+    (compile-typst-pdf source root)))
+
+(defun compile-typst-pdf (source root)
+  (let* ((pdf (make-array 0 :element-type '(unsigned-byte 8) :adjustable t :fill-pointer 0))
          (process (sb-ext:run-program "typst" '("compile" "--format" "pdf" "-" "-")
                                      :directory root :search t :wait nil :external-format :utf-8
                                      :input :stream :output :stream :error nil)))
@@ -42,7 +45,7 @@
            (sb-ext:process-wait process)
            (unless (and (eql 0 (sb-ext:process-exit-code process)) (>= (length pdf) 5)
                         (equalp (subseq pdf 0 5) #(37 80 68 70 45)))
-             (error "Cannot compile the draft. Check Typst and the local letterhead."))
+             (error "Cannot compile the draft. Check Typst and the layout."))
            pdf)
       (sb-ext:process-close process))))
 

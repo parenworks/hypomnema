@@ -42,6 +42,10 @@
 (defvar *record-module* nil)
 
 (defun check-planning-field (kind name text)
+  (when (and (equal *record-module* "writing")
+             (member name '("position" "target" "words" "basis") :test #'equal)
+             (< (parse-integer text) (if (equal name "words") 0 1)))
+    (error "Check the chapter position, word count or submission basis."))
   (when (member kind '("work-item" "project" "person") :test #'equal)
     (cond ((equal name "weekdays")
            (unless (and (cl-ppcre:scan "^[1-7]{1,7}\\z" text)
@@ -108,7 +112,7 @@
       (check-planning-field kind name text))
     (list (format nil "field/~A/~A" name (string-downcase type)) text)))
 
-(defun plain-record-facts (view kind title fields project extra)
+(defun plain-record-facts (view kind title fields project extra key)
   (record-schema kind)
   (single-line title)
   (unless (= (length fields) (length (remove-duplicates fields :key #'first :test #'equal)))
@@ -119,11 +123,11 @@
       (unless (and (equal kind "work-item") (equal "project" (record-kind (materialize view project t))))
         (error "Choose a project."))
       (push (list (format nil "link/project/~D" project) "yes") values))
-    (append (list (d:make-datom :record :note/kind "record")
-                  (d:make-datom :record :note/title title)
-                  (d:make-datom :record :note/previous 0)
-                  (d:make-datom :record :note/revision (1+ (tx:basis-tx-id view))))
-            (property-changes :record nil (list* (list "type" kind) (append values extra))))))
+    (append (list (d:make-datom key :note/kind "record")
+                  (d:make-datom key :note/title title)
+                  (d:make-datom key :note/previous 0)
+                  (d:make-datom key :note/revision (1+ (tx:basis-tx-id view))))
+            (property-changes key nil (list* (list "type" kind) (append values extra))))))
 
 (defvar *current-entity* nil)
 
@@ -139,7 +143,7 @@
                                 (string-equal number (or (commercial-number row) "")))))
     (error "Document reference already in use.")))
 
-(defun record-facts (view kind title fields &optional project extra)
+(defun record-facts (view kind title fields &optional project extra (key :record))
   (multiple-value-bind (entity owner) (module-owner view kind)
     (when entity
       (let ((initial (first (entity-stages entity)))
@@ -153,7 +157,7 @@
           (hypomnema.extensions::*registry*
             (if entity (cons (entity-schema entity) hypomnema.extensions::*registry*)
                 hypomnema.extensions::*registry*)))
-      (plain-record-facts view kind title fields project extra))))
+      (plain-record-facts view kind title fields project extra key))))
 
 (defun insert-record (book kind title fields &optional project)
   (with-store (writer view book)
@@ -247,6 +251,12 @@
         (when (and (equal "work-item" (record-kind current)) (equal name "state") (equal text "done"))
           (check-prerequisites view current (prerequisites current) t))
         (let ((changes (list change)))
+          ;; Capture the edition that was available just before submission.
+          (when (and (equal *record-module* "writing") (equal (record-kind current) "submission")
+                     (equal name "state") (equal text "submitted") (equal (record-value current "state") "planned")
+                     (assoc "basis" (entity-fields *current-entity*) :test #'equal)
+                     (not (record-value current "basis")))
+            (push (scalar-change "submission" "basis" (princ-to-string (tx:basis-tx-id view))) changes))
           (when (and (equal "development" (property current "module"))
                      (equal "repository" (record-kind current))
                      (member name '("branch" "commit" "upstream" "ahead" "behind" "dirty") :test #'equal)

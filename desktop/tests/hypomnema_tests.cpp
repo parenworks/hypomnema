@@ -779,6 +779,62 @@ private slots:
         }, {}, db);
     }
 
+    void researchCentre() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const auto db = dir.filePath("study.log");
+        auto env = QProcessEnvironment::systemEnvironment();
+        env.insert("HYPO_DB", db);
+        env.remove("HYPO_KEY_FILE");
+        env.remove("HYPO_EXTENSIONS");
+        QProcess cli;
+        cli.setProcessEnvironment(env);
+        auto run = [&](const QStringList &args) {
+            cli.start(QFINDTESTDATA("../../bin/hypo"), args);
+            if (!cli.waitForFinished() || cli.exitCode()) return QString();
+            return QString::fromUtf8(cli.readAllStandardOutput()).section(' ', 0, 0).mid(1);
+        };
+        run({"module-enable", "research"});
+        run({"module-enable", "writing"});
+        const auto paper = run({"record-new", "publication", "Water levels", "year=2026"});
+        const auto claim = run({"record-new", "claim", "Flooding"});
+        QCOMPARE(run({"record-link", claim, "supports", paper}), claim);
+        const auto work = run({"record-new", "manuscript", "Estuary"});
+        const auto chapter = run({"record-new", "chapter", "Methods", "position=1"});
+        const auto note = run({"note", "Body", "First [cite:@ref" + paper + "]."});
+        QVERIFY(!note.isEmpty());
+        QCOMPARE(run({"record-link", chapter, "manuscript", work}), chapter);
+        QCOMPARE(run({"record-link", chapter, "document", note}), chapter);
+        withWindow([&](QQuickWindow *window, Backend &backend, const QString &) {
+            auto find = [&](const QString &name) { return item(window->contentItem(), name); };
+            auto press = [&](const QString &name) {
+                QTRY_VERIFY(find(name) && find(name)->isVisible() && find(name)->isEnabled() && !backend.busy());
+                find(name)->forceActiveFocus();
+                QTest::keyClick(window, Qt::Key_Space);
+                QTRY_VERIFY(!backend.busy());
+                QVERIFY2(backend.error().isEmpty(), qPrintable(backend.error()));
+            };
+            QTest::keyClick(window, Qt::Key_Q, Qt::ControlModifier | Qt::AltModifier);
+            press("studyCopy");
+            QCOMPARE(QGuiApplication::clipboard()->text(), "[cite:@ref" + paper + "]");
+            press("studyTab:1");
+            QTRY_COMPARE(find("studyTitle")->property("text").toString(), QString("Flooding"));
+            press("studyLink:" + paper);
+            QTRY_COMPARE(find("studyTitle")->property("text").toString(), QString("Water levels"));
+            press("studyNext");
+            QTRY_VERIFY(find("studyNext")->property("text").toString().contains("annotated"));
+            find("studyBasis")->setProperty("text", "b3");
+            press("studyPreview");
+            QTRY_VERIFY(!find("studyNext")->isVisible());
+            find("studyBasis")->setProperty("text", "");
+            press("studyPreview");
+            press("studyTab:3");
+            press("studyDraft");
+            QTRY_COMPARE(backend.state()["note"].toMap()["title"].toString().section(" / ", 0, 0), QString("Estuary"));
+            QVERIFY(backend.state()["note"].toMap()["source"].toString().contains("First [1]."));
+        }, {}, db);
+    }
+
     void financialPlanning() {
         QTemporaryDir dir;
         QVERIFY(dir.isValid());

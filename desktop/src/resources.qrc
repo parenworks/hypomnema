@@ -25,6 +25,7 @@
         <file>DevelopmentCentre.qml</file>
         <file>Consultancy.qml</file>
         <file>Finance.qml</file>
+        <file>Research.qml</file>
         <file>DevelopmentLinks.qml</file>
         <file>CalendarEntry.qml</file>
         <file>WeekGrid.qml</file>

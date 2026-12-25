@@ -17,8 +17,8 @@
                (:file "src/applications") (:file "src/system-map") (:file "src/builds")
                (:file "src/specialists") (:file "src/billing") (:file "src/consultancy") (:file "src/forecast")
                (:file "src/capacity") (:file "src/portfolio") (:file "src/finance") (:file "src/protection")
-               (:file "src/consult-pdf") (:file "src/editions")
-               (:static-file "src/consultancy.typ")))
+               (:file "src/consult-pdf") (:file "src/editions") (:file "src/references") (:file "src/research")
+               (:static-file "src/consultancy.typ") (:static-file "src/manuscript.typ")))
 
 (asdf:defsystem "hypomnema/tui"
   :depends-on ("hypomnema/core" "sb-posix")

@@ -296,6 +296,21 @@ The main pane also offers Outline. On normal exit Hypomnema remembers
 the selected document, tabs and pane arrangement for this notebook.
 Save several arrangements by name to switch between research projects.
 
+* From a source to a paper
+
+Press Ctrl-Alt-Q for the Research centre. Import references from
+BibTeX or CSL JSON, check the reading queue and follow a question
+to the evidence for and against a claim. Link a quotation to its
+page, or an experiment to its dataset and working notes.
+
+[[file:desktop/share/research.png]]
+
+Use Writing to order chapter notes and check their citations. Create
+a separate Org draft or a Typst reading copy with numbered references.
+The notebook keeps the source revision for a submission so you can
+inspect what you wrote before the next edit. See the
+[[file:GUIDE.org][research walkthrough]] for the supported formats and markers.
+
 * Bringing existing notes
 
 Use =hypo migrate obsidian DIR= for a vault or =hypo migrate notion DIR=
@@ -391,6 +406,7 @@ environment rather than variables from this shell.
 | Ctrl-Alt-W               | Save and open named workspaces            |
 | Ctrl-Alt-D               | Development links on the current note     |
 | Ctrl-Alt-K               | Development command centre                |
+| Ctrl-Alt-Q               | Research centre                           |
 | Ctrl-Alt-U               | Consultancy                               |
 | Ctrl-Alt-E               | Browse and edit records                   |
 | Ctrl-Alt-B               | Projects, programmes and work             |

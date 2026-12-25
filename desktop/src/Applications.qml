@@ -19,6 +19,19 @@ Basic.Popup {
     property bool centre: false
     property bool commercial: false
     property bool financial: false
+    property bool researching: false
+    readonly property bool specialist: centre || commercial || financial || researching
+    function openResearch(): void {
+        select("research")
+        researching = true
+        if (!visible) open()
+        else Qt.callLater(study.load)
+    }
+    function receiveResearch(data): void {
+        if (!researching) return
+        if (data.referenceImport) study.preview = data.referenceImport
+        else study.result = data.research
+    }
     function openFinance(): void {
         select("finance")
         financial = true
@@ -70,6 +83,7 @@ Basic.Popup {
     background: Rectangle { color: panel.host.paper; radius: panel.host.rounding; border.color: panel.host.edge }
     function load() { if (!adapter.busy) adapter.command("module-list", {}) }
     function select(id) {
+        researching = false
         financial = false
         centre = false
         commercial = false
@@ -91,7 +105,7 @@ Basic.Popup {
         const definition = {id: createdKey, label: label.text.trim(), version: 1, requires: requires.text.trim(), entities: drafts}
         adapter.command("module-action", {module: createdKey, action: "install", expected: 0, definition: JSON.stringify(definition)})
     }
-    function design() { centre = false; commercial = false; financial = false; designing = true; label.forceActiveFocus() }
+    function design() { centre = false; commercial = false; financial = false; researching = false; designing = true; label.forceActiveFocus() }
     function fieldValue(row, name) {
         return row.fields.find(f => f[0] === name)?.[2] ||
             row.links.filter(link => link.startsWith(name + ": ")).map(link => link.slice(name.length + 2)).join(", ")
@@ -106,7 +120,9 @@ Basic.Popup {
         drafts = drafts.filter((d, i) => i !== index)
     }
     onOpened: { load(); if (centre) desk.focusTable(); else filter.forceActiveFocus() }
-    onClosed: { centre = false; commercial = false; financial = false; dataSet = ({}) }
+    onClosed: { centre = false; commercial = false; financial = false; researching = false; dataSet = ({}) }
+    Shortcut { sequence: "Alt+0"; enabled: panel.visible && !panel.editor.visible && !panel.designing
+        onActivated: panel.researching ? panel.select("research") : panel.openResearch() }
     Shortcut { sequence: "Alt+5"; enabled: panel.visible && !panel.editor.visible && !panel.designing
         onActivated: panel.financial ? panel.select("finance") : panel.openFinance() }
     Shortcut { sequence: "Alt+4"; enabled: panel.visible && !panel.editor.visible && !panel.designing
@@ -117,7 +133,7 @@ Basic.Popup {
     Shortcut { sequence: "Alt+1"; enabled: panel.visible && !panel.editor.visible && !panel.designing && panel.cards.length > 0
         onActivated: panel.select(panel.cards[0].definition.id) }
     Shortcut { sequence: "Alt+2"; enabled: panel.visible && !panel.editor.visible && !panel.designing && !!panel.grid?.review
-        onActivated: { panel.centre = false; panel.commercial = false; panel.financial = false; panel.reviewing = !panel.reviewing } }
+        onActivated: { panel.centre = false; panel.commercial = false; panel.financial = false; panel.researching = false; panel.reviewing = !panel.reviewing } }
     Connections {
         target: panel.editor
         function onClosed() { if (panel.visible) panel.load() }
@@ -126,10 +142,16 @@ Basic.Popup {
         target: panel.adapter
         function onWorkspaceUpdated(op) {
             if (!panel.visible || panel.editor.visible) return
-            if (op === "module-draft" || op === "consult-draft") { panel.close(); return }
+            if (op === "module-draft" || op === "consult-draft" || op === "manuscript-draft") { panel.close(); return }
+            if (panel.researching && (op === "refs-import" || op === "refresh")) {
+                if (op === "refs-import") study.preview = null
+                Qt.callLater(panel.load)
+                return
+            }
             if (op === "record-set") { panel.load(); return }
             if (!panel.adapter.state.applications) return
             panel.dataSet = panel.adapter.state.applications
+            if (panel.researching && panel.grid) Qt.callLater(study.load)
             if (panel.financial && panel.grid) Qt.callLater(finance.load)
             if (panel.centre && !panel.grid) panel.select("development")
             if (panel.commercial && !panel.grid) panel.select("consultancy")
@@ -176,7 +198,7 @@ Basic.Popup {
         LayoutMirroring.enabled: panel.host.rtl; LayoutMirroring.childrenInherit: true
         spacing: 12
         RowLayout {
-            Label { text: panel.financial ? qsTr("Financial planning") : panel.centre ? qsTr("Development command centre") :
+            Label { text: panel.researching ? qsTr("Research centre") : panel.financial ? qsTr("Financial planning") : panel.centre ? qsTr("Development command centre") :
                           panel.commercial ? qsTr("Consultancy") : qsTr("Applications")
                 font.family: panel.host.displayFace; font.pixelSize: panel.width < 900 ? 20 : 26 }
             Button { visible: !panel.centre && !panel.designing && panel.key === "development" && !!panel.grid
@@ -185,10 +207,12 @@ Basic.Popup {
                 text: qsTr("Consultancy"); fill: panel.host.chosen; onClicked: panel.openConsultancy() }
             Button { visible: !panel.financial && !panel.designing && panel.key === "finance" && !!panel.grid
                 text: qsTr("Financial planning"); fill: panel.host.chosen; onClicked: panel.openFinance() }
-            Button { text: panel.centre || panel.commercial || panel.financial ? qsTr("Applications") : qsTr("Home")
-                onClicked: panel.select(panel.financial ? "finance" : panel.centre ? "development" : panel.commercial ? "consultancy" : "") }
+            Button { visible: !panel.researching && !panel.designing && ["research", "library", "writing"].includes(panel.key) && !!panel.grid
+                text: qsTr("Research centre"); fill: panel.host.chosen; onClicked: panel.openResearch() }
+            Button { text: panel.specialist ? qsTr("Applications") : qsTr("Home")
+                onClicked: panel.select(panel.specialist ? panel.key : "") }
             Button { text: qsTr("Refresh"); onClicked: panel.load() }
-            Button { visible: !panel.centre && !panel.commercial && !panel.financial; text: qsTr("Designer"); objectName: "appDesigner"; fill: panel.host.chosen; onClicked: panel.design() }
+            Button { visible: !panel.specialist; text: qsTr("Designer"); objectName: "appDesigner"; fill: panel.host.chosen; onClicked: panel.design() }
             Button { glyph: "close"; hint: qsTr("Close panel"); onClicked: panel.close() }
         }
         Label { visible: !!text; text: panel.adapter.error; color: panel.host.gold }
@@ -221,8 +245,16 @@ Basic.Popup {
             upgraded: panel.types.includes("income-stream")
             onChange: action => panel.change(action)
         }
+        Research {
+            id: study
+            visible: panel.researching
+            Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredHeight: 1; Layout.preferredWidth: 1
+            host: panel.host; adapter: panel.adapter; editor: panel.editor
+            catalogue: panel.researching ? panel.catalogue : []
+            onNoteRequested: key => { panel.close(); panel.host.openNote(key) }
+        }
         RowLayout {
-            visible: !panel.designing && !panel.centre && !panel.commercial && !panel.financial; Layout.fillHeight: true; spacing: 16
+            visible: !panel.designing && !panel.specialist; Layout.fillHeight: true; spacing: 16
             ColumnLayout {
                 Layout.preferredWidth: Math.min(260, panel.width * .27); Layout.maximumWidth: Layout.preferredWidth
                 Layout.fillHeight: true

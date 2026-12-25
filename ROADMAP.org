@@ -160,12 +160,18 @@ overlap. An initial capability is not completion of the whole phase.
     Stress payment delays and early termination. Compare historical
     projections with posted transactions. Tax rules and statutory
     accounts remain outside the planner.
-19. Research and publication management. Build on Library, Research
-    and Writing. Start with a source and evidence workspace linking
-    questions, claims, contrary evidence and page references. Follow
-    those links into chapters, review missing citations, prepare a
-    bibliography and track manuscript revisions and submissions.
-20. Advanced reporting and document generation.
+19. Research and publication management. Working: an integrated source,
+    evidence, experiment and writing workspace. Review offline BibTeX
+    and CSL JSON imports, link opposing evidence, check chapter
+    citations, generate a bibliography, Org drafts and Typst proofs,
+    and revisit the submission basis. Later: more citation styles,
+    rich document layout and optional metadata lookup.
+20. Advanced reporting and document generation. Start with a repeatable
+    report definition: sections, scope, date range, comparison basis
+    and audience. Preview the selected data and explicit exclusions.
+    Render Org and Typst from one snapshot. Follow with tables,
+    figures, reusable layouts and approved editions retained with their
+    source revision. Keep preparation separate from delivery.
 21. Inspection scheduling and engineering specialisation are deferred.
     Retain existing local readiness checks.
 

@@ -533,6 +533,30 @@ paragraph highlight uses the first and last cursor rectangles of the
 active Qt block. Neither aid adds characters or creates a revision.
 
 * Research, extensions and imports
+The Research centre reads module events, typed records, relationships
+and the attached note revisions from the same Kairos view. It sends
+the desktop metadata, attachment names and development link counts,
+not file contents. Citation keys use notebook record IDs. Manuscript
+assembly follows only chapters linked to that manuscript and only
+one explicitly linked document per chapter. Other working notes,
+evidence commentary and quotation excerpts are not copied by traversal.
+The prose of a chapter is part of the output in full.
+
+Number references by first appearance in chapter order. Resolve a
+quotation to its unique source and page. Claim markers are checks
+against the chapter's cited source IDs, not generated prose. The PDF
+renderer treats supplied text as data via JSON, never as Typst code.
+The desktop checks the preview basis before drafting. A new draft is
+a separate document. A submission records a basis, not a claim that
+a file was delivered or an immutable copy of the publication.
+
+Reference import is offline. A dry run validates the entire file and
+its record facts without committing them. The review token includes
+the input digest, format and notebook basis. Apply recomputes the
+selection under the writer lock, detects repeated identifiers and
+transacts the accepted entries together with distinct temporary IDs.
+Same titles are warnings, not grounds for automatically merging work.
+
 Topic membership is a property on the member keyed by the page ID.
 Its history follows the document. It contributes an edge to backlinks
 without changing the document's source or collection.

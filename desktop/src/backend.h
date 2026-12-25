@@ -37,6 +37,7 @@ public:
                                             const QString &lead, const QString &deadline) const;
     Q_INVOKABLE void chooseOrg(bool exporting);
     Q_INVOKABLE void chooseConsultPdf(qint64 record, qint64 revision);
+    Q_INVOKABLE void chooseResearch(const QString &format, qint64 record, qint64 basis);
     Q_INVOKABLE void chooseEdition(qint64 record, qint64 revision, const QString &recipient);
     void setImportFile(const QString &path);
     void setWorkspaceFile(const QString &path) { m_workspaceFile = path; }
@@ -89,6 +90,7 @@ signals:
     void imported(const QString &title, const QString &source);
     void exported();
     void pdfExported();
+    void referencesExported();
     void editionExported(bool mail);
     void checkpointed(const QVariantMap &stats);
     void splitCheckpointed();

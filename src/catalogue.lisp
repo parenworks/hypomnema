@@ -14,16 +14,16 @@
   ("session" "open paused complete" "repository:@repository source decision next minutes:minutes due:date work:@work-item")
   ("technical-debt" "identified planned resolved" "repository:@repository impact next due:date"))
 
-(define-module "library" "Personal library" 1 ""
+(define-module "library" "Personal library" 2 ""
   ("author" "identified verified" "institution identifier")
-  ("book" "queued reading finished" "author:@author isbn edition pages:integer page:integer shelf due:date")
+  ("book" "queued reading finished" "author:@author isbn edition pages:integer page:integer shelf due:date authors year:integer publisher url doi")
   ("loan" "planned lent returned" "!book:@book !borrower date:date due:date"))
 
-(define-module "research" "Research" 1 "library"
-  ("publication" "unread reading annotated reviewed" "authors author:@author year:integer doi journal abstract relevance due:date"
+(define-module "research" "Research" 2 "library"
+  ("publication" "unread reading annotated reviewed" "authors author:@author year:integer doi journal abstract relevance due:date url publisher volume issue pages genre"
    "{authors} ({year}). {title}. {journal}. {doi}")
   ("question" "open investigating answered" "hypothesis project:@project next due:date")
-  ("claim" "proposed assessed concluded" "question:@question supports:@publication contradicts:@publication qualifies:@publication book:@book confidence conclusion due:date")
+  ("claim" "proposed assessed concluded" "question:@question supports:@publication contradicts:@publication qualifies:@publication book:@book confidence conclusion due:date contrary-book:@book qualifying-book:@book experiment:@experiment")
   ("quotation" "captured checked cited" "!excerpt !page source:@publication book:@book claim:@claim")
   ("dataset" "collected checked archived" "source licence location")
   ("experiment" "designed running analysed complete" "question:@question method dataset:@dataset result claim:@claim due:date")
@@ -52,10 +52,10 @@
   ("rate-card" "draft active retired" "!billing !rate:money client start:date due:date day-minutes:minutes terms"
    "{title} / {client} / {billing} / {rate}"))
 
-(define-module "writing" "Writing and publishing" 1 "library"
-  ("manuscript" "outline draft editing proof published" "author:@author audience target:integer due:date")
+(define-module "writing" "Writing and publishing" 2 "library"
+  ("manuscript" "outline draft editing proof published" "author:@author audience target:integer due:date project:@project edition")
   ("chapter" "outline drafting editing complete" "!manuscript:@manuscript position:integer words:integer due:date")
-  ("submission" "planned submitted accepted published" "!manuscript:@manuscript publisher due:date"))
+  ("submission" "planned submitted accepted published" "!manuscript:@manuscript publisher due:date sent:date decision reference basis:integer"))
 (define-module "infrastructure" "Infrastructure" 1 ""
   ("host" "planned provisioned active retired" "location platform provider owner due:date")
   ("service" "planned staged running retired" "host:@host depends:@service version owner runbook next due:date")

@@ -427,6 +427,7 @@ use in the terminal. Do not put key material in the desktop entry.
 | Ctrl-Alt-Y           | Portfolio and team capacity                   |
 | Ctrl-Alt-J           | Portfolio review and contract simulation      |
 | Ctrl-Alt-H           | Financial planning and cash comparisons       |
+| Ctrl-Alt-Q           | Research centre                               |
 | F5                   | Hide or restore panes                         |
 | F6                   | Switch light and dark for this window         |
 | F7                   | Toggle typewriter scrolling while editing     |
@@ -2475,6 +2476,126 @@ and Diverged means both. Review edits takes priority. Check upstream
 means the comparison is incomplete. A local comparison cannot tell
 whether someone has since pushed to a server. Refresh tracking refs
 yourself when appropriate. No application runs Git in the background.
+
+** From a reading list to a submission
+
+Open the Research centre with Ctrl-Alt-Q, or press Alt-0 inside
+Applications. Enable Research if necessary. It brings in Library.
+Writing is optional and can be enabled from its tab. Upgrade older
+definitions when prompted to use the version 2 fields. You can review
+each change first with =hypo module-check NAME upgrade= for =research=,
+=library= and =writing=. No personal notebook is upgraded on launch.
+
+| Shortcut | Section     | What to try |
+| Alt-6    | Sources     | Filter the reading queue, review a duplicate or copy a citation. |
+| Alt-7    | Evidence    | Follow a question to claims and check contrary evidence. |
+| Alt-8    | Experiments | Record the method, dataset, result and related question. |
+| Alt-9    | Writing     | Check chapter order, review citations and prepare a proof. |
+
+Choose the record type beside *New record*. *Edit* opens the shared
+record editor. Use the relationship selector there to connect a paper
+to an author, a claim to a source or an experiment to a dataset.
+Link a source to a document for your own reading notes. Attach a PDF
+to that note with =hypo attach NOTE FILE.pdf= (up to 4 MiB per file).
+Use Ctrl-Alt-D on a working note for a development reference. The
+centre shows linked notes, attachment names and development link counts.
+Use *Needs review* for incomplete evidence, possible duplicates and
+draft problems. The software does not decide which claims are true.
+
+*** Bring in references
+
+Choose *Import references* in Sources, select a local =.bib= or CSL
+JSON file, then read the preview. Confirm to add the proposed records
+in one transaction, or cancel without changing the notebook. Matching
+DOIs or ISBNs are skipped, including repeats in one file. DOI prefixes
+and case, and ISBN spaces and hyphens, are normalised for comparison.
+Similar titles need human review. No network lookup takes place.
+
+#+begin_src sh
+hypo refs-import bib papers.bib
+# Review the entries, then repeat with the exact token printed.
+hypo refs-import bib papers.bib TOKEN
+hypo refs-import csl books.json
+hypo refs-export csl all
+hypo refs-export bib 42 b90
+#+end_src
+
+Use UTF-8, up to 4 MiB and 2000 entries per batch. Supported BibTeX
+types are article, book, inproceedings, techreport, online, misc and
+incollection. Use brace-delimited entries and literal fields, not
+macros or expressions. CSL JSON is an array of article-journal, book,
+paper-conference, report, webpage, document or chapter entries.
+This is a metadata exchange, not an archival import. Keep originals.
+Dates become years, names become literal names separated by a semicolon
+and space, and only supported fields are retained. TeX is not
+interpreted. Use CSL for fields containing TeX commands or braces.
+New citation keys are =ref= plus the notebook ID, not imported keys.
+
+*** Make a short paper
+
+Try this in a disposable notebook. The commands create two chapters
+and link each to a separate note. The claim marker checks the source
+in that chapter and disappears from the draft.
+
+#+begin_src sh
+(
+  unset HYPO_KEY_FILE HYPO_EXTENSIONS
+  export HYPO_DB="$(mktemp -d)/book.log"
+  hypo module-enable research
+  hypo module-enable writing
+  new() { hypo record-new "$@" | awk 'NR==1 {print substr($1,2)}'; }
+  paper=$(new publication "Harbour gauges" "authors=Kim Lee" year=2026)
+  hypo record-set "$paper" state reading
+  claim=$(new claim "The turn of the tide is delayed")
+  hypo record-link "$claim" supports "$paper"
+  work=$(new manuscript "Estuary field notes" target=1500)
+  first=$(new chapter "Method" position=1)
+  second=$(new chapter "Result" position=2)
+  hypo record-link "$first" manuscript "$work"
+  hypo record-link "$second" manuscript "$work"
+  a=$(hypo note "Field method" "Compare two gauges [cite:@ref$paper]." | awk 'NR==1 {print $1}')
+  b=$(hypo note "Result" "We observed a delay [cite:@ref$paper]. [claim:$claim]" | awk 'NR==1 {print $1}')
+  hypo record-link "$first" document "$a"
+  hypo record-link "$second" document "$b"
+  hypo research
+  hypo manuscript "$work"
+  hypo refs-export csl "$work"
+  hypo manuscript-draft "$work"
+  hypo manuscript-pdf "$work" "${HYPO_DB%/*}/reading.pdf"
+)
+#+end_src
+
+In the centre use *Copy citation*, then paste into a chapter note.
+Supported markers are =[cite:@ref12]= for a book or publication,
+=[quote:23]= for a quotation's source and page, and =[claim:34]= for
+an internal evidence check. Replace the numbers with your record IDs.
+A quotation needs its excerpt, page and exactly one =source= or =book=.
+Write the quotation itself in the chapter if you want it printed.
+For a claim use =supports=, =contradicts= or =qualifies= for publications,
+and =book=, =contrary-book= or =qualifying-book= for books. Cite at
+least one linked source in the same chapter. Mark unfinished passages
+with =[citation needed]=. The audit checks explicit markers, not
+uncited assertions in ordinary prose. Use a separate chapter document
+for each section and a unique positive position for each chapter.
+
+*Create Org draft* makes a new note, not a replacement for your
+chapters. The Typst PDF is a reading copy, not a full Org renderer.
+Both include the full text of the linked chapter notes, so keep
+private comments elsewhere. References are numbered by first use.
+Export a bibliography record for a curated list or a manuscript for
+its cited sources. Exported files are ordinary unencrypted files.
+
+*** Revisit a submission
+
+Create a submission and link its =manuscript=. Record the publisher,
+reference, sent date and decision as appropriate. Moving from planned
+to submitted records the preceding notebook basis if =basis= is empty.
+If the actual proof is older, enter its basis explicitly. Use a new
+submission per edition. This does not send anything. Use the submission's
+*Preview* action or enter a revision such as =b90= under *As of* and
+press Return. Clear the field and press Return to go back to today.
+Compare =hypo research b90=, =hypo research-json= or
+=hypo manuscript ID b90= without restoring that revision.
 
 ** Start the day in the Development command centre
 

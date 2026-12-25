@@ -39,6 +39,18 @@ void Backend::chooseConsultPdf(qint64 record, qint64 revision) {
                {{"op", "consult-pdf"}, {"record", record}, {"basis", revision}});
 }
 
+void Backend::chooseResearch(const QString &format, qint64 record, qint64 basis) {
+    if (format == "import") {
+        chooseFile(tr("Import references"), "", {{"op", "refs-preview"}});
+    } else if (format == "pdf") {
+        chooseFile(tr("Export draft PDF"), "manuscript.pdf",
+                   {{"op", "manuscript-pdf"}, {"record", record}, {"basis", basis}});
+    } else if (format == "csl" || format == "bib") {
+        chooseFile(tr("Export references"), format == "bib" ? "references.bib" : "references.json",
+                   {{"op", "refs-export"}, {"format", format}, {"record", record}, {"basis", basis}});
+    }
+}
+
 void Backend::chooseEdition(qint64 record, qint64 revision, const QString &recipient) {
     const bool mail = !recipient.isEmpty();
     chooseFile(mail ? tr("Save unsent email") : tr("Save retained PDF"), mail ? "review.eml" : "edition.pdf",

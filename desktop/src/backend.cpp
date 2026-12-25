@@ -241,7 +241,8 @@ void Backend::receive() {
                 continue;
             }
         } else if (data.contains("exported")) {
-            if (op == "consult-pdf") emit pdfExported();
+            if (op == "consult-pdf" || op == "manuscript-pdf") emit pdfExported();
+            else if (op == "refs-export") emit referencesExported();
             else if (op == "consult-copy" || op == "consult-mail") emit editionExported(op == "consult-mail");
             else emit exported();
         } else if (data.contains("calendar")) {
@@ -260,6 +261,10 @@ void Backend::receive() {
             m_error = (op == "save" || op == "split-save")
                 ? tr("Changed elsewhere. Your draft is intact. Save a copy or cancel to reload.")
                 : tr("Changed elsewhere. Refresh before trying again.");
+        } else if (op == "refs-preview" || (op == "refs-import" && !data.contains("notes"))) {
+            m_error = tr("Check the reference file, upgrade Library and Research, then preview again.");
+        } else if (op == "manuscript-pdf" || op == "refs-export") {
+            m_error = tr("Check citations and the export format. Choose a new file.");
         } else if (op == "consult-pdf") {
             m_error = tr("Cannot save PDF. Check the record, Typst and letterhead, and choose a new PDF filename.");
         } else if (!data.contains("notes")) {

@@ -18,7 +18,7 @@ Each review evaluates linked records at one notebook revision. Its
 recommendations are advisory, separate from required workflow gates.
 
 General scheduling is built into Projects. It needs none of these
-modules. Development offers version 2. Consultancy and Personal
+modules. Development, Library, Research and Writing offer version 2. Consultancy and Personal
 finance offer version 3. Existing books retain their pinned definitions. Use
 =hypo module-check NAME upgrade= before =hypo module-upgrade NAME=.
 Development session and release records and Consultancy deliverables
@@ -62,6 +62,13 @@ For an evidence review, link different publications using =supports=,
 records before recording a conclusion. A link records your judgement,
 not a fact inferred by the software. Research brings in Personal
 library; books and publications remain separate types.
+
+Ctrl-Alt-Q opens the Research centre. Import and review sources in
+one place. Books can support, contradict or qualify a claim through
+=book=, =contrary-book= and =qualifying-book=. Use =experiment= for
+a linked result. Writing remains independently optional. Enable it
+from the Writing tab to review ordered chapter notes, generate proofs
+and revisit the notebook revision recorded at submission.
 
 * Professional registers
 

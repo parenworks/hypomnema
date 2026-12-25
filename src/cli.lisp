@@ -20,6 +20,11 @@
   hypo module-move ID REV STAGE    Move one workflow step
   hypo module-git ID REV PATH [ID REV PATH ...]  Observe local checkouts together, never fetch
   hypo module-csl [BIBLIOGRAPHY [BASIS]]  Export publications or a reading list as CSL JSON
+  hypo research|research-json [BASIS]    Review evidence, references and manuscripts
+  hypo refs-import csl|bib FILE [TOKEN]  Preview first, then repeat with the review token
+  hypo refs-export csl|bib [all|BIBLIOGRAPHY|MANUSCRIPT [BASIS]]
+  hypo manuscript|manuscript-draft ID [BASIS]   Read Org or save a private draft
+  hypo manuscript-pdf ID NEW.pdf [BASIS]        Render a reading copy with Typst
   hypo consult-quote CARD REV CLIENT UNITS TITLE   Create a proposal at a captured rate
   hypo consult-start PROPOSAL REV [PROJECT]        Plan an accepted engagement
   hypo consult-document ID [BASIS] | consult-draft ID [BASIS]   Preview Org or save a private draft
@@ -606,6 +611,25 @@ HYPO_KEY_FILE opens an encrypted book. HYPO_BACKUP_KEY_FILE selects an archive k
                      (gethash "revision" r) (gethash "through" r))))
           ((cmd "portal-revoke" 1) (portal-revoke book (number-arg a)) (write-line "Access revoked."))
           ((cmd "portal-withdraw" 1) (portal-withdraw book (number-arg a)) (write-line "Release withdrawn."))
+          ((or (cmd "research" 0 1) (cmd "research-json" 0 1))
+           (let ((data (hypomnema::read-research book (and a (number-arg a)))))
+             (if (equal op "research-json") (write-line (json data))
+                 (dolist (line (hypomnema::research-lines data)) (write-line (safe-text line))))))
+          ((cmd "refs-import" 2 3)
+           (let ((review (hypomnema::reference-import book a b c)))
+             (loop for message across (gethash "messages" review) do (write-line (safe-text message)))
+             (format t "~D ~A~%" (gethash "count" review) (if c "imported" "to import"))
+             (unless c (format t "Review token: ~A~%" (gethash "token" review)))))
+          ((cmd "refs-export" 1 3)
+           (write-line (hypomnema::research-export book a (and b (not (equal b "all")) (number-arg b))
+                                                   (and c (number-arg c)))))
+          ((cmd "manuscript" 1 2)
+           (write-string (hypomnema::manuscript-org (hypomnema::manuscript-document book (number-arg a)
+                                                                                     (and b (number-arg b))))))
+          ((cmd "manuscript-draft" 1 2)
+           (display-row (hypomnema::manuscript-draft book (number-arg a) (and b (number-arg b)))))
+          ((cmd "manuscript-pdf" 2 3)
+           (format t "Exported draft b~D~%" (hypomnema::manuscript-pdf book (number-arg a) b (and c (number-arg c)))))
           ((or (cmd "finance" 0 5) (cmd "finance-json" 0 5) (cmd "finance-actuals" 2))
            (let ((data (hypomnema::read-finance book
                          :scenario (and a (not (equal a "all")) (number-arg a)) :at b

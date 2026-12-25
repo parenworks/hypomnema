@@ -8,6 +8,7 @@ test:
 	python3 tests/planning.py
 	python3 tests/portfolio.py
 	python3 tests/finance.py
+	python3 tests/research.py
 	python3 tests/billing.py
 	python3 tests/migration.py
 
