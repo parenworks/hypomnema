@@ -18,7 +18,8 @@
                (:file "src/specialists") (:file "src/billing") (:file "src/consultancy") (:file "src/forecast")
                (:file "src/capacity") (:file "src/portfolio") (:file "src/finance") (:file "src/protection")
                (:file "src/consult-pdf") (:file "src/editions") (:file "src/references") (:file "src/research")
-               (:file "src/dashboard")
+               (:file "src/dashboard") (:file "src/review") (:file "src/publishing")
+               (:static-file "src/report.typ")
                (:static-file "src/consultancy.typ") (:static-file "src/manuscript.typ")))
 
 (asdf:defsystem "hypomnema/tui"

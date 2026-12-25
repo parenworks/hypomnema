@@ -864,6 +864,27 @@
       (is (not (search "Open question" data)))
       (is (search "Survey estimate" data)))))
 
+(test reporting-windows
+  (with-notebook (book)
+    (let* ((day (today)) (end (shift-day day 6))
+           (event (set-plan book (create-note book "Daily tide")
+                            (format nil "~A 09:30 daily !~A ~~15" day (shift-day day 9))))
+           (weekly (report-definition "Next seven days" '("agenda") :period "week"))
+           (current (preview-report book weekly)))
+      (flet ((section (snapshot)
+               (aref (gethash "sections" (aref (gethash "sources" snapshot) 0)) 0)))
+        (is (= 7 (gethash "count" (section current))))
+        (is (equal (loop for i below 7 collect (shift-day day i))
+                   (sort (loop for row across (gethash "rows" (section current))
+                               collect (gethash "date" row)) #'string<)))
+        (is (equal (json current) (json (preview-report book weekly))))
+        (hypomnema::toggle-occurrence book event end)
+        (is (= 6 (gethash "count" (section (preview-report book weekly)))))
+        (signals stale-edit (hypomnema::checked-preview book weekly (gethash "token" current) nil))
+        (signals error (report-definition "Wrong order" '("agenda") :period "range" :from end :through day))
+        (signals error (report-definition "Too long" '("agenda") :period "range"
+                                         :from day :through (shift-day day 366)))))))
+
 (test personal-plan
   (with-notebook (book)
     (let* ((now (hypomnema::alarm-time "2030-04-02" "10:00"))

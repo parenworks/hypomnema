@@ -25,6 +25,7 @@
         <file>Portfolio.qml</file>
         <file>RequestInbox.qml</file>
         <file>ReportBook.qml</file>
+        <file>ReportStudio.qml</file>
         <file>GuestAccess.qml</file>
         <file>Applications.qml</file>
         <file>SpecialistReview.qml</file>

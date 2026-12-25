@@ -743,6 +743,32 @@
           "grids" (map 'vector (lambda (event) (hypomnema::application-grid event rows (today) notes))
                        (hypomnema::active-modules events))))
 
+(defun studio-command (book op request)
+  (let ((spec (gethash "definition" request)) (include (gethash "include" request))
+        (key (gethash "edition" request)) (expected (gethash "expected" request))
+        (recipient (gethash "recipient" request)) (token (gethash "token" request)))
+    (cond
+      ((equal op "studio-preview")
+       (let ((data (preview-report book spec :include include)))
+         (object "preview" data "org" (report-org data))))
+      ((equal op "studio-read")
+       (hypomnema::with-store (writer view book)
+         (let ((payload (hypomnema::edition-payload view (hypomnema::current-edition view key expected))))
+           (object "org" (gethash "org" payload) "edition" key))))
+      ((member op '("studio-export" "studio-copy") :test #'equal)
+       (let ((path (local-path request)))
+         (unless (string-equal (pathname-type path) (gethash "format" request)) (error "Check the extension."))
+         (if (equal op "studio-copy")
+             (report-copy book key expected path recipient)
+             (export-report book spec token path :include include))
+         (object "savedFile" 1)))
+      (t
+       (cond ((equal op "studio-save") (hypomnema::save-report-definition book spec))
+             ((equal op "studio-review") (retain-report book spec token :include include))
+             ((equal op "studio-transition") (advance-report book key expected (gethash "action" request) recipient))
+             ((not (equal op "studio-library")) (error "Unknown report operation.")))
+       (object "library" (hypomnema::report-library book) "operation" op)))))
+
 (defun serve-window (book draft split-draft)
   ;; One private child per window. Only JSON records go to the parent pipe.
   (let ((out *standard-output*) (*standard-output* *error-output*) notes rows events (initial t))
@@ -871,6 +897,8 @@
                         (unless (eql basis (gethash "basis" data)) (error 'stale-edit))
                         (save-forecast book data (format nil "Baseline / ~A / b~D" (gethash "scope" data) basis))
                         (multiple-value-setq (notes rows events) (library-snapshot book))))
+                     ((uiop:string-prefix-p "studio-" op)
+                      (return-from dispatch (object "panel" (object "studio" (studio-command book op request)))))
                      ((equal op "report")
                       (let ((scope (gethash "scope" request)))
                         (return-from dispatch

@@ -10,6 +10,7 @@ test:
 	python3 tests/finance.py
 	python3 tests/research.py
 	python3 tests/billing.py
+	python3 tests/publishing.py
 	python3 tests/migration.py
 
 test-web:

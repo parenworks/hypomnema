@@ -176,11 +176,15 @@ overlap. An initial capability is not completion of the whole phase.
     selected notebook snapshots, filter by attention, date and area,
     and open the source item. Include the planning, project, request,
     pipeline, development, consultancy, finance and research queues.
-    20.2 Next: repeatable report definitions with sections, scope, date range, comparison basis
-    and audience. Preview the selected data and explicit exclusions.
-    Render Org and Typst from one snapshot. Follow with tables,
-    figures, reusable layouts and approved editions retained with their
-    source revision. Keep preparation separate from delivery.
+    20.2 Report studio: saved definitions, ordered sections, explicit
+    notebook selection, project scope, date windows, audience and preview.
+    20.3 Org and Typst output, review and brief layouts, business
+    letterhead, tables and attention bars.
+    20.4 Career, development, consultancy, financial and research reviews.
+    20.5 Date and basis comparisons, additions, changes, departures
+    from selection and retained source snapshots.
+    20.6 Owner approval, issue, withdrawal and supersession. Exact PDF
+    retrieval, unsent MIME and a manual distribution register.
 21. Inspection scheduling and engineering specialisation are deferred.
     Retain existing local readiness checks.
 

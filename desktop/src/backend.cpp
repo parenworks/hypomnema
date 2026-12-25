@@ -343,6 +343,11 @@ void Backend::receiveReply(const QJsonObject &data) {
         else emit previewReady(document);
     } else if (op == "reload-extensions" && data.contains("error")) {
         m_error = tr("Could not reload extensions. Check your Lisp file.");
+    } else if (op.startsWith("studio-")) {
+        m_error = data.value("error") == "stale" ? tr("Report changed. Refresh and review again.")
+                : op == "studio-preview" ? tr("Check report scope, dates, notebooks and letterhead.")
+                : op == "studio-review" ? tr("Check Typst and the layout. Combined editions require an encrypted notebook.")
+                : tr("Check the edition, recipient or output filename.");
     } else if (data.value("error") == "stale") {
         if (op == "split-save") m_splitConflict = true;
         else if (op == "save") m_conflict = true;
@@ -414,7 +419,8 @@ void Backend::browse(const QString &section, const QString &query, qint64 id) {
 void Backend::refresh() {
     if (m_editing || m_stopping)
         return;
-    if (busy()) {
+    // A watcher reload must not occupy the worker when a file chooser replies.
+    if (busy() || !m_requestPath.isEmpty()) {
         m_reload.start();
         return;
     }

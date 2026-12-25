@@ -65,6 +65,21 @@ current notebook.
 
 [[file:desktop/share/dashboard.png]]
 
+* Report studio
+
+Press Ctrl-Alt-Z or open *Reports* and choose *Report studio*. Start
+with a management review, the week ahead or a specialist report. Choose
+sections and notebooks, preview the selection and compare with a date
+or an earlier Kairos revision. Save the definition to run it again.
+
+[[file:desktop/share/report-studio.png]]
+
+Export a draft as Org or PDF, or retain an exact edition for approval.
+Issuing an edition does not send it. Use *Editions* to retrieve the
+original, prepare unsent mail or log a manual distribution. PDF output
+requires Typst. Exports are plaintext even from an encrypted notebook.
+See [[file:GUIDE.org::*Report studio][Report studio]] for definitions, snapshots and the CLI.
+
 * Plan today
 
 Press Ctrl-Alt-T or run =hypo desktop --today=. Review outstanding

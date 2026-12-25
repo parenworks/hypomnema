@@ -76,6 +76,7 @@ public:
     Q_INVOKABLE void chooseOrg(bool exporting);
     Q_INVOKABLE void chooseAttachment(qint64 id, qint64 revision, const QString &name);
     Q_INVOKABLE void chooseConsultPdf(qint64 record, qint64 revision);
+    Q_INVOKABLE void chooseReport(const QString &format, const QVariantMap &fields);
     Q_INVOKABLE void chooseResearch(const QString &format, qint64 record, qint64 basis);
     Q_INVOKABLE void chooseEdition(qint64 record, qint64 revision, const QString &recipient);
     void setImportFile(const QString &path);

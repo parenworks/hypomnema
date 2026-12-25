@@ -1602,6 +1602,55 @@ private slots:
         });
     }
 
+    void reportStudio() {
+        withWindow([](QQuickWindow *window, Backend &backend, const QString &) {
+            auto find = [&](const QString &name) { return item(window->contentItem(), name); };
+            auto press = [&](const QString &name) {
+                QTRY_VERIFY(find(name) && find(name)->isVisible() && find(name)->isEnabled() && !backend.busy());
+                auto *button = find(name);
+                QTest::mouseClick(window, Qt::LeftButton, {}, button->mapToScene(button->boundingRect().center()).toPoint());
+            };
+            backend.command("create", {{"title", "Survey"}, {"source", "- [ ] Inspect pier"}});
+            QTRY_VERIFY(!backend.busy());
+            QTest::keyClick(window, Qt::Key_Z, Qt::ControlModifier | Qt::AltModifier);
+            auto *studio = window->findChild<QObject *>("reportStudio");
+            QVERIFY(studio);
+            QTRY_VERIFY(studio->property("opened").toBool());
+            auto count = [&] { return find("studioResults")->property("count").toInt(); };
+            QTRY_VERIFY(find("studioResults"));
+            QTRY_COMPARE(count(), 10);
+            press("reportArea:agenda");
+            QTRY_COMPARE(count(), 0);
+            QVERIFY(!find("studioRetain")->isEnabled());
+            press("studioPreview");
+            QTRY_COMPARE(count(), 8);
+            press("reportArea:agenda");
+            press("studioSave");
+            QTRY_COMPARE(find("studioPreset")->property("count").toInt(), 11);
+            press("studioPreview");
+            QTRY_COMPARE(count(), 10);
+            if (!QStandardPaths::findExecutable("typst").isEmpty()) {
+                press("studioRetain");
+                QTRY_VERIFY_WITH_TIMEOUT(studio->property("frozen").toString().contains("Inspect pier"), 10000);
+                press("edition:approve");
+                QCOMPARE(studio->property("confirm").toString(), "approve");
+                press("edition:approve");
+                QTRY_VERIFY(find("edition:issue") && find("edition:issue")->isVisible());
+                press("edition:issue");
+                press("edition:issue");
+                QTRY_VERIFY(find("reportRecipient")->isVisible());
+                find("reportRecipient")->forceActiveFocus();
+                for (char c : QByteArray("office")) QTest::keyClick(window, c);
+                press("edition:distribute");
+                press("edition:distribute");
+                QTRY_VERIFY(find("retainedReport")->property("text").toString().contains("office"));
+            }
+            QTest::keyClick(window, Qt::Key_Escape);
+            QTRY_VERIFY(!studio->property("visible").toBool());
+            QVERIFY(studio->property("frozen").toString().isEmpty());
+        });
+    }
+
     void requestsAndReports() {
         withWindow([](QQuickWindow *window, Backend &backend, const QString &) {
             auto find = [&](const QString &name) { return item(window->contentItem(), name); };

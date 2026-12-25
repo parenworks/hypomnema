@@ -143,6 +143,18 @@
   hypo request-approve ID REVISION [COMMENT] | request-decline ID REVISION REASON
   hypo request-revise ID REVISION SUBJECT CATEGORY [DUE]
   hypo report|report-json [all|SCOPE [AT [COMPARE]]]  Use now, YYYY-MM-DD or bN
+  hypo report-library             Presets, saved definitions and edition events as JSON
+  hypo report-save SPEC           Save a reusable definition in this notebook
+  hypo report-preview SPEC [BOOK ...]  JSON preview with review token
+  hypo report-org SPEC [BOOK ...]      Human-readable Org preview
+  hypo report-export SPEC TOKEN NEW.org|NEW.pdf [BOOK ...]
+  hypo report-review SPEC TOKEN [BOOK ...]   Retain exact Org and PDF for approval
+  hypo report-history [EDITION]   Edition history as JSON
+  hypo report-edition EDITION REV approve|withdraw|issue|supersede
+  hypo report-edition EDITION REV distribute RECIPIENT   Log manual distribution only
+  hypo report-copy EDITION REV NEW.pdf|NEW.org|NEW.json
+  hypo report-mail EDITION REV TO NEW.eml    Prepare unsent email for issued edition
+  SPEC: preset, saved:N, JSON file or - for stdin. BOOK: managed folder or Personal.
   hypo follow-up ID ACTION DATE [HH:MM] [MINUTES]
   hypo pipeline | follow-ups     Opportunities or outstanding actions, earliest first
   hypo history ID                See previous revisions
@@ -524,6 +536,18 @@ HYPO_KEY_FILE opens an encrypted book. HYPO_BACKUP_KEY_FILE selects an archive k
               (if (equal op "portfolio-json") (write-line (json report))
                   (dolist (line (hypomnema::portfolio-lines report)) (write-line (safe-text line))))))))))
 
+(defun read-definition (book name)
+  (or (gethash name (report-presets))
+      (if (uiop:string-prefix-p "saved:" name)
+          (let* ((saved (gethash "saved" (hypomnema::report-library book)))
+                 (entry (find (number-arg (subseq name 6)) saved :key (lambda (row) (gethash "revision" row)))))
+            (unless entry (error "Unknown saved report."))
+            (gethash "definition" entry))
+          (with-input-from-string (stream (input-file name))
+            (let ((data (yason:parse stream :json-nulls-as-keyword t :json-arrays-as-vectors t)))
+              (when (peek-char t stream nil) (error "Unexpected text after report definition."))
+              (hypomnema::checked-definition data))))))
+
 (defun main (args)
   (let ((op (first args)) (a (second args)) (b (third args)) (c (fourth args)))
     (when (member op '("help" "--help" "-h") :test #'equal)
@@ -540,6 +564,23 @@ HYPO_KEY_FILE opens an encrypted book. HYPO_BACKUP_KEY_FILE selects an archive k
           ((or (member op '("modules" "home" "dev-scan") :test #'equal) (uiop:string-prefix-p "module-" op))
            (application-command book args))
           ((equal op "dev-run") (run-command book args))
+          ((cmd "report-library" 0) (write-line (json (hypomnema::report-library book))))
+          ((cmd "report-save" 1)
+           (write-line (json (hypomnema::save-report-definition book (read-definition book a)))))
+          ((or (cmd "report-preview" 1 64) (cmd "report-org" 1 64))
+           (let ((data (preview-report book (read-definition book a) :include (cddr args))))
+             (if (equal op "report-org") (write-string (report-org data))
+                 (write-line (json data)))))
+          ((cmd "report-export" 3 66)
+           (export-report book (read-definition book a) b c :include (cddddr args)))
+          ((cmd "report-review" 2 65)
+           (write-line (json (retain-report book (read-definition book a) b :include (cdddr args)))))
+          ((cmd "report-history" 0 1) (write-line (json (report-register book (and a (number-arg a))))))
+          ((cmd "report-edition" 3 4)
+           (unless (eq (equal c "distribute") (not (null (fifth args)))) (error "Specify a recipient only for distribution."))
+           (write-line (json (advance-report book (number-arg a) (number-arg b) c (fifth args)))))
+          ((cmd "report-copy" 3) (report-copy book (number-arg a) (number-arg b) c))
+          ((cmd "report-mail" 4) (report-copy book (number-arg a) (number-arg b) (fifth args) c))
           ((cmd "consult-quote" 5)
            (display-record (hypomnema::quote-rate book (number-arg a) (number-arg b) c
                                                   (number-arg (fifth args)) (sixth args)) t))

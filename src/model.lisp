@@ -24,6 +24,8 @@
            #:read-capacity #:capacity-lines
            #:propose-request #:review-request #:request-stage #:request-work #:requests
            #:read-report #:snapshot-report #:report-lines #:read-dashboard
+           #:report-definition #:report-presets #:preview-report #:report-org #:export-report
+           #:retain-report #:report-register #:advance-report #:report-copy
            #:portal-grant #:portal-share #:portal-revoke #:portal-withdraw
            #:portal-register #:portal-view #:portal-review #:portal-denied
            #:topics #:ensure-topic #:topic-key #:topic-members #:topic-p #:topic-for

@@ -83,7 +83,7 @@
   "Write an unsent MIME message, never invoke an editor or mail transport."
   (let* ((row (find-record book key)) (profile (business-profile))
          (from (mail-address (gethash "from" profile))) (to (mail-address recipient))
-         (ref (property row "consultancy/number")) (boundary "hypomnema.client.copy")
+         (ref (property row "consultancy/number"))
          (signature (business-file "signature")))
     (unless (eql expected (revision row)) (error 'stale-edit))
     (unless (and (equal (property row "consultancy/status") "issued")
@@ -95,8 +95,12 @@
            (body (format nil "Hello,~%~%Please find attached ~A ~A: ~A.~%~%~A~%"
                          (string-downcase label) ref (second (second (gethash "fields" snapshot)))
                          (if (probe-file signature)
-                             (babel:octets-to-string (file-bytes signature 8192) :encoding :utf-8) "")))
-           (message
+                             (babel:octets-to-string (file-bytes signature 8192) :encoding :utf-8) ""))))
+      (write-pdf-mail path from to label ref body pdf))))
+
+(defun write-pdf-mail (path from to label ref body pdf)
+  (let* ((boundary "hypomnema.client.copy")
+         (message
              (with-output-to-string (out)
                (labels ((line (text) (write-string text out) (write-char #\Return out) (write-char #\Newline out))
                         (encoded (bytes)
@@ -120,4 +124,4 @@
                  (line (format nil "Content-Disposition: attachment; filename=\"~A.pdf\"" ref))
                  (encoded pdf)
                  (line (format nil "--~A--" boundary))))))
-      (write-new-bytes path (babel:string-to-octets message :encoding :utf-8)))))
+    (write-new-bytes path (babel:string-to-octets message :encoding :utf-8))))

@@ -435,6 +435,7 @@ counts for this book only. Applications opens the module catalogue.
 | Ctrl-Alt-T           | Open the personal day plan                   |
 | Ctrl-Alt-R           | Requests, or one occurrence in a series form  |
 | Ctrl-Alt-L           | Reports and comparisons                       |
+| Ctrl-Alt-Z           | Report studio and retained editions           |
 | Ctrl-Alt-G           | Guest access and review responses             |
 | Ctrl-Alt-V           | Cycle filters in Calendar                     |
 | Ctrl-Alt-N           | Create an event in Calendar                   |
@@ -2273,6 +2274,165 @@ against an old revision fails. Read the request again before retrying.
 In the terminal palette select Requests for pending messages. In the
 browser choose Requests to read the message and log. Decisions belong
 in the desktop or CLI.
+
+* Report studio
+
+Press Ctrl-Alt-Z, select *Report studio* from the app navigator or
+open it from *Reports*. Ctrl-Alt-L still opens the live work report.
+Alt-1 selects Compose, Alt-2 selects Editions. Ctrl-R refreshes.
+
+** First report
+
+1. Start in the notebook that will own the definition and any
+   retained edition. For a private combined review, start in Career
+   or another encrypted book.
+2. Pick a definition. For a weekly review select *Week ahead*. To
+   include undated items such as opportunities, use *Open review*.
+   Edit the title and click sections to remove or append them.
+3. Select additional notebooks explicitly. Changing definitions or
+   reopening the studio clears the extra selection. Neither Dashboard
+   nor Today chooses report sources. Save definition stores a new,
+   numbered version in the active notebook, without other book names.
+4. Choose Review, Brief or Letterhead. *Private* includes item details.
+   *Totals only* removes all item rows and free-text breakdowns,
+   including earlier rows. It keeps the title, source names, dates,
+   scope, revisions and counts. Review those before sharing.
+5. Click Preview. Check the sources, selected rows and counts excluded
+   by date or attention within each selected section. An unavailable
+   book stops the report. A disabled application is marked explicitly.
+6. Export a draft as Org or PDF to a new file, or retain an edition
+   for review. Exports are not encrypted. A stale preview must be
+   regenerated. Closing the studio does not discard saved definitions
+   or editions.
+
+** Selection and time
+
+- *Open review* uses the dashboard agenda horizon, together with open
+  project work, pending requests and the chosen specialist reviews.
+  It is an operational view, not a list of every historical record.
+- *Week ahead* covers the reporting day through six days later.
+  *Calendar month* covers the month containing the reporting day.
+  *Date range* uses inclusive dates, up to 366 days. These are due
+  or occurrence dates, not edit dates. Undated rows are excluded.
+  A scheduled commitment and its reminder count only once.
+- *Needs attention* further narrows the selection. A project, programme
+  or portfolio scope supports work, linked agenda items, requests and
+  pipeline in one notebook. Use All work for other sections.
+- *As of* and *Compare with* accept =YYYY-MM-DD= (local end of day),
+  =b123= (transaction) or =now=. Leave blank for live data without
+  comparison. A future due range is fine, a future snapshot is not.
+  Use dates for multiple sources. Each book has its own timeline.
+- Comparisons show earlier totals and mark added and changed rows.
+  *Left selection* can mean completed, rescheduled, disabled or outside
+  the window, not necessarily deleted. The original revisions are not
+  changed. A retained edition is the exact record of a previously
+  rendered report, independent of later formatting changes.
+
+** Presets and specialist sections
+
+The management preset selects all eight sections. Each can also be
+used on its own. Explicit specialist sections include enabled modules
+even if hidden from Home. The desktop controls are translated; built-in
+document labels and generated specialist descriptions are English.
+
+| Key         | Contents                                                         |
+|-------------+------------------------------------------------------------------|
+| agenda      | Timetable, deadlines and checklist items                         |
+| projects    | Unfinished tasks, milestones, blockers and owning projects        |
+| requests    | Pending request subjects and dates, not the inbound messages      |
+| career      | Stage counts, explicit closures, missing next actions, follow-ups |
+| development | Recorded branch, Git divergence, build and test signals           |
+| consultancy | Proposals, fees, engagement checks and invoice balances           |
+| finance     | Scenario opening, closing, floor, low point and income-free months |
+| research    | Active investigations, reading, evidence and publication review   |
+
+Career stages are entered by the owner. Only explicit Closed evidence
+counts as closed. Follow-ups are separate commitments, not additional
+applications. Development never fetches or builds. Amounts remain in
+the recorded currencies; forecasts are not bank balances.
+
+Review and Brief use the bundled Typst layout. Letterhead uses the
+same trusted local =letterhead.typ= as consultancy, under
+=$XDG_DATA_HOME/hypomnema/= (normally =~/.local/share/hypomnema/=).
+It must export =letterhead(body)= and =masthead()=. Install only
+trusted local Typst code. Definitions cannot specify a template path.
+
+** Edition control
+
+*Retain for review* freezes the selected projection, settings, template
+identity, Org and exact PDF. This requires Typst. A combined edition
+requires an encrypted destination. It deliberately copies the selected
+data into that notebook's immutable history, not just links. Revoking
+access to another source cannot recall an already retained copy.
+
+Select an edition to inspect its text, revision history and PDF digest.
+Retrieve the exact PDF before approval. Confirm *Approve*, then *Issue*.
+Withdraw an unissued review or approval, or supersede an issued
+edition. For a correction, prepare a new edition. Retained copies are
+always available to the owner for audit, including withdrawn copies.
+The register, not the PDF contents, carries the current status.
+
+An issued report can produce a new, unsent =.eml= with its exact PDF
+attached. Set the =from= address in the existing =business.json=
+profile. No mail client is launched. After distributing a copy yourself,
+enter the recipient and confirm *Log distribution*. This records an
+owner statement, not proof of receipt. No action transmits the report.
+Use encrypted notebook backups to preserve definitions and editions.
+The general plain library export is not an edition archive.
+
+** Terminal and Lisp
+
+#+begin_src sh
+hypo report-library
+hypo report-org career
+hypo report-org management career   # additional managed folder, exact spelling
+hypo report-preview weekly
+#+end_src
+
+An example =review.json=:
+
+#+begin_src json
+{
+  "title": "Delivery review",
+  "sections": ["projects", "requests", "consultancy"],
+  "period": "all",
+  "filter": "attention",
+  "layout": "brief",
+  "audience": "private"
+}
+#+end_src
+
+Sections are ordered. Set =scope= to a project ID where applicable,
+=at= and =compare= to reporting points. Use =period= of =all=, =week=,
+=month= or =range= with =from= and =through=. Filter is =all= or
+=attention=, layout =review=, =brief= or =letterhead=, audience
+=private= or =summary=. Unknown settings are rejected.
+
+#+begin_src sh
+hypo report-save review.json
+hypo report-preview saved:42
+hypo report-export saved:42 TOKEN review.org
+hypo report-review saved:42 TOKEN
+hypo report-history
+hypo report-copy 43 43 review.pdf
+hypo report-edition 43 43 approve
+hypo report-edition 43 44 issue
+hypo report-mail 43 45 office@example.org review.eml
+hypo report-edition 43 45 distribute "Records office"
+#+end_src
+
+Use the actual saved revision, preview token, edition and latest event
+revision returned by the commands. Repeat the same optional notebook
+arguments for preview, export and retention. Use a new =.json= filename
+with =report-copy= to inspect the original snapshot. Use =-= instead of
+a definition file to read JSON from standard input.
+
+#+begin_src lisp
+(let* ((spec (hypomnema:report-definition "Weekly review" '("agenda" "projects")
+                                           :period "week" :layout "brief"))
+       (snapshot (hypomnema:preview-report book spec)))
+  (hypomnema:report-org snapshot))
+#+end_src
 
 * Reports and comparisons
 

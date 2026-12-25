@@ -43,6 +43,14 @@ void Backend::chooseAttachment(qint64 id, qint64 revision, const QString &name) 
     chooseFile(name.isEmpty() ? tr("Attach file") : tr("Save attachment"), QFileInfo(name).fileName(), data);
 }
 
+void Backend::chooseReport(const QString &format, const QVariantMap &fields) {
+    if (format != "pdf" && format != "org" && format != "eml" && format != "json") return;
+    auto data = QJsonObject::fromVariantMap(fields);
+    data.insert("op", fields.contains("edition") ? "studio-copy" : "studio-export");
+    data.insert("format", format);
+    chooseFile(format == "eml" ? tr("Save unsent email") : tr("Save report"), "report." + format, data);
+}
+
 void Backend::chooseConsultPdf(qint64 record, qint64 revision) {
     chooseFile(tr("Export draft PDF"), "draft.pdf",
                {{"op", "consult-pdf"}, {"record", record}, {"basis", revision}});

@@ -290,6 +290,34 @@ Historical rows are not editable. A Fluxion session keeps a requested
 snapshot separate from its live catalogue until the user returns to
 live results. The terminal palette reads both points on demand.
 
+* Report definitions and controlled editions
+
+=report-definition= validates a closed vocabulary. Only the caller can
+supply additional managed source names. Definitions contain neither
+paths nor executable forms. =preview-report= reads each source separately,
+using one Kairos view for both endpoints per source. Dates resolve
+locally, not against another book's basis. Selection uses the existing
+planner and review functions. Comparisons match by section, document
+and block, plus occurrence date where appropriate. Summary mode removes
+rows before comparison, serialization, template processing and storage.
+
+The review token covers the normalized definition, projection, individual
+bases and layout and letterhead fingerprints. It detects changes, not
+authority. Export recomputes the projection. Retention verifies it again
+after Typst finishes and checks the destination basis under the writer
+lock. This is not a distributed transaction. The immutable evidence is
+the reviewed projection and output, not a guarantee that no other book
+has changed since its read.
+
+Three separate kinds of Kairos entries store definitions, edition
+events and payloads. The first event and payload commit together.
+Later transitions require the latest event revision and verify both
+payload and PDF. Approving or issuing never renders again. An edition
+belongs to its source notebook's owner; this is not third-party signing
+or separation of duties. Nothing is added to the note library, guest
+releases or automatic mail delivery. The complete encrypted backup
+preserves all entries; a selective current-state copy does not.
+
 * Guest access boundary
 
 The owner controls the notebook file, extensions and normal interfaces.

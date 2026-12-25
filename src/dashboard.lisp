@@ -15,14 +15,20 @@
                    "overdue" (if late 1 0) "today" (if today 1 0) "soon" (if soon 1 0)
                    "rank" (cond (late 0) (today 1) (attention 2) (soon 3) (due 4) (t 5)))))
 
-(defun dashboard-agenda (notes day now)
+(defun dashboard-agenda (notes day now &optional from through)
   ;; An alarm and its occurrence describe one commitment. Retain the alarm
   ;; flag and keep separate dates in a recurring series distinct.
   (let ((seen (make-hash-table :test #'equal)) (rows nil)
-        (week (loop for offset from 1 to 7 for date = (shift-day day offset)
+        (week (loop for date = (or from (shift-day day 1)) then (shift-day date 1)
+                    while (string<= date (or through (shift-day day 7)))
                     append (loop for note in (day-events notes date)
-                                 unless (completed-on-p note date) collect (list :scheduled note date)))))
-    (loop for (group note date block) in (append (day-plan notes now) week)
+                                 unless (completed-on-p note date) collect (list :scheduled note date))))
+        (tasks (when from
+                 (loop for note in notes append
+                   (loop for block in (blocks note)
+                         when (and (typep block 'check-item) (not (checked-p block)) (item-day note block))
+                           collect (list :task note (item-day note block) block))))))
+    (loop for (group note date block) in (append (day-plan notes now) week tasks)
           for key = (list (id note) date (and block (id block)))
           for follow = (and (not block) (property note "follow-up"))
           unless (gethash key seen) do
@@ -37,8 +43,8 @@
                     :attention (eq group :alert)) rows))
     rows))
 
-(defun dashboard-core (notes records day now)
-  (let ((items (dashboard-agenda notes day now))
+(defun dashboard-core (notes records day now &key scope from through)
+  (let ((items (dashboard-agenda notes day now from through))
         (actions (follow-ups notes)))
     (dolist (note (requests notes t))
       (push (dashboard-item note day "requests" "approval" :attention t
@@ -49,7 +55,7 @@
         (let ((missing (not (next-action note actions))))
           (push (dashboard-item note day "pipeline" (if missing "no-action" "opportunity")
                                 :detail (property note "stage") :attention missing) items))))
-    (loop for item in (work-plan records nil day)
+    (loop for item in (work-plan records scope day)
           for lane = (getf item :lane)
           unless (equal lane "done") do
             (push (dashboard-item (getf item :row) day "projects" lane
@@ -74,7 +80,7 @@
           ((plusp (gethash "attention" card)) "review")
           (t "current"))))
 
-(defun dashboard-review (area rows index day)
+(defun dashboard-review (area rows index day &key report)
   (let* ((owned (remove-if-not (lambda (r) (equal area (property r "module"))) rows))
          (review (if (equal area "finance")
                      (finance-review (financial-context rows day) owned)
@@ -85,13 +91,29 @@
           for plan = (gethash "plan" card)
           for attention = (or (plusp (gethash "attention" card)) (< (gethash "priority" card 8) 8))
           for reason = (dashboard-reason card)
-          when (or attention git plan)
+          when (or attention git plan
+                   (and report (member (record-kind row) '("engagement" "invoice" "proposal") :test #'equal)))
             collect (let ((item (dashboard-item row day area reason :attention attention
                                   :due (when (member reason '("invoice" "proposal") :test #'equal)
                                          (gethash "due" card))
                                   :detail (cond (git (gethash "observed" card))
                                                 (plan (gethash "closing" plan))))))
                       (when plan (setf (gethash "runway" item) (gethash "runway" plan)))
+                      (when report
+                        (setf (gethash "context" item)
+                              (cond (git (format nil "~A / Git: ~A / Build: ~A / Tests: ~A"
+                                                 (or (gethash "branch" card) "?") git
+                                                 (gethash "buildStatus" card) (gethash "testStatus" card)))
+                                    (plan (format nil "~D months from ~A / opening ~A / low ~A / reserve floor ~A~@[ / minimum rate ~A~]"
+                                                  (gethash "months" plan) (gethash "start" plan)
+                                                  (gethash "opening" plan) (gethash "low" plan)
+                                                  (gethash "buffer" plan) (gethash "minimum" plan)))
+                                    ((equal area "consultancy")
+                                     (format nil "~A~@[ / ~A~]~@[ / ~A~]"
+                                             (gethash "status" card) (gethash "number" card)
+                                             (if (equal "invoice" (record-kind row))
+                                                 (gethash "summary" card) (gethash "fee" card))))
+                                    (t (gethash "status" card)))))
                       item))))
 
 (defun dashboard-research (rows index day enabled home)

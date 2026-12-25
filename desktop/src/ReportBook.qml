@@ -11,6 +11,7 @@ Basic.Popup {
     required property var adapter
     required property var editor
     signal review(int key)
+    signal publish()
     property var result: null
     property int scope: 0
     property int filter: 0
@@ -71,6 +72,8 @@ Basic.Popup {
             Label { text: qsTr("Reports"); font.family: panel.host.displayFace; font.pixelSize: 26 }
             Label { Layout.fillWidth: false; color: panel.host.mint; font.family: panel.host.mono
                 text: panel.result ? (panel.live ? qsTr("Live") : qsTr("Snapshot")) + "   " + panel.result.day + "   b" + panel.result.basis : "" }
+            Button { glyph: "journal"; text: qsTr("Report studio"); enabled: panel.host.canSwitch
+                onClicked: { panel.close(); panel.publish() } }
             Button { glyph: "close"; hint: qsTr("Close panel"); onClicked: panel.close() }
         }
         RowLayout {

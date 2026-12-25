@@ -145,7 +145,7 @@ FocusScope {
     property var tabs: []
     property var marked: []
     property var pendingMenu: null
-    readonly property bool noteDialog: actions.visible || details.visible || bookSearch.visible || dashboard.visible
+    readonly property bool noteDialog: actions.visible || details.visible || bookSearch.visible || dashboard.visible || studio.visible
     function showActions(row, point): void {
         if (!navigating || !canSwitch || !row.id) return
         if (row.id === note.id) actions.show(point)
@@ -478,6 +478,7 @@ FocusScope {
             else if (document.trash) { if (trash.visible) trash.rows = document.trash }
             else if (document.runs) apps.receiveRuns(document)
             else if (document.guests) guests.receive(document)
+            else if (document.studio) studio.receive(document.studio)
             else if (document.report) reports.result = document.report
             else if (document.forecast) projects.receiveForecast(document.forecast)
             else if (document.capacity) projects.receiveCapacity(document.capacity)
@@ -618,7 +619,7 @@ FocusScope {
     Shortcut { sequence: "Ctrl+Shift+X"; enabled: win.navigating && win.canSwitch; onActivated: trash.browse() }
     Shortcut { sequence: "Ctrl+W"; enabled: trash.visible; onActivated: trash.close() }
     Shortcut { sequence: "Ctrl+W"; enabled: win.noteDialog
-        onActivated: dashboard.visible ? dashboard.close() : actions.visible ? actions.close() : details.visible ? details.close() : bookSearch.close() }
+        onActivated: studio.visible ? studio.close() : dashboard.visible ? dashboard.close() : actions.visible ? actions.close() : details.visible ? details.close() : bookSearch.close() }
     Shortcut { sequence: "Ctrl+W"; enabled: !win.noteDialog && !trash.visible && !board.visible && !board.editing
         onActivated: navigator.visible ? navigator.close() : guests.visible ? guests.close() : recordBook.visible ? recordBook.close() : apps.visible ? apps.close() : reports.visible ? reports.close() : inbox.visible ? inbox.close() : projects.visible ? projects.close() : development.visible ? development.close() : dayPlan.visible ? dayPlan.close() : win.close() }
     Shortcut { sequence: "Ctrl+Shift+B"; enabled: win.canSwitch && (win.navigating || !backend.state.section)
@@ -642,6 +643,7 @@ FocusScope {
     Shortcut { sequence: "Ctrl+Alt+J"; enabled: win.navigating; onActivated: projects.openCapacity(6) }
     Shortcut { sequence: "Ctrl+Alt+R"; enabled: win.navigating; onActivated: inbox.open() }
     Shortcut { sequence: "Ctrl+Alt+L"; enabled: win.navigating; onActivated: reports.open() }
+    Shortcut { sequence: "Ctrl+Alt+Z"; enabled: win.navigating && win.canSwitch; onActivated: studio.open() }
     Shortcut { sequence: "Ctrl+Alt+G"; enabled: win.navigating; onActivated: guests.open() }
     Shortcut { sequence: "Ctrl+Alt+M"; enabled: win.navigating; onActivated: apps.open() }
     Shortcut { sequence: "Ctrl+Alt+K"; enabled: win.navigating; onActivated: apps.openCentre() }
@@ -712,7 +714,7 @@ FocusScope {
     Shortcut { sequence: "Ctrl+K"; enabled: win.reading && !win.noteDialog; onActivated: { win.focused = false; search.forceActiveFocus(); search.selectAll() } }
     Shortcut { sequence: "Ctrl+Down"; enabled: win.reading && !win.noteDialog && !splitDraft.typing; onActivated: win.seek(1) }
     Shortcut { sequence: "Ctrl+Up"; enabled: win.reading && !win.noteDialog && !splitDraft.typing; onActivated: win.seek(-1) }
-    Shortcut { sequence: "Ctrl+R"; enabled: win.reading; onActivated: dashboard.visible ? dashboard.reload() : backend.refresh() }
+    Shortcut { sequence: "Ctrl+R"; enabled: win.reading; onActivated: studio.visible ? studio.reload() : dashboard.visible ? dashboard.reload() : backend.refresh() }
     Shortcut { sequence: "F6"; onActivated: win.shell.appearance = win.light ? 2 : 1 }
     Shortcut { sequence: "F5"; onActivated: win.focused = !win.focused }
     Shortcut { sequence: "F1"; onActivated: help.opened ? help.close() : help.open() }
@@ -781,6 +783,8 @@ FocusScope {
             {key: "research", label: qsTr("Research centre"), icon: "books", shortcut: "Ctrl+Alt+Q", invoke: () => apps.openResearch()},
             {key: "requests", label: qsTr("Requests"), icon: "check", shortcut: "Ctrl+Alt+R", invoke: () => inbox.open()},
             {key: "reports", label: qsTr("Reports"), icon: "journal", shortcut: "Ctrl+Alt+L", invoke: () => reports.open()},
+            {key: "studio", label: qsTr("Report studio"), icon: "journal", shortcut: "Ctrl+Alt+Z",
+                invoke: () => { if (win.canSwitch) studio.open() }},
             {key: "guests", label: qsTr("Guest access"), icon: "lock", shortcut: "Ctrl+Alt+G", invoke: () => guests.open()},
             {key: "records", label: qsTr("Records"), icon: "all", shortcut: "Ctrl+Alt+E", invoke: () => recordBook.open()},
             {key: "apps", label: qsTr("Applications"), icon: "apps", shortcut: "Ctrl+Alt+M", invoke: () => { apps.select(""); apps.open() }},
@@ -1778,7 +1782,9 @@ FocusScope {
     GuestAccess { id: guests; host: win; adapter: backend }
     Applications { id: apps; host: win; adapter: backend; editor: recordBook }
     RequestInbox { id: inbox; host: win; adapter: backend; editor: recordBook }
+    ReportStudio { id: studio; host: win; adapter: backend; reasons: dashboard.reasons }
     ReportBook { id: reports; host: win; adapter: backend; editor: recordBook
+        onPublish: studio.open()
         onReview: key => inbox.showRequest(key) }
     RecordBook { id: recordBook; host: win; adapter: backend }
     DevelopmentLinks { id: development; host: win; adapter: backend }
@@ -2239,6 +2245,7 @@ FocusScope {
                     ["Ctrl+Alt+K", qsTr("Development command centre")],
                     ["Ctrl+Alt+U", qsTr("Consultancy")],
                     ["Ctrl+Alt+H", qsTr("Financial planning")], ["Ctrl+Shift+D", qsTr("Management dashboard")],
+                    ["Ctrl+Alt+Z", qsTr("Report studio")],
                     ["Ctrl+Shift+B", qsTr("Notebooks")], ["Ctrl+Shift+A", qsTr("App navigator")],
                     ["Ctrl+Del", qsTr("Delete note")], ["Ctrl+Shift+X", qsTr("Trash")],
                     ["Shift+F10", qsTr("Note actions")], ["F2", qsTr("Rename and organize")],
