@@ -1,4 +1,9 @@
 {
+  "Needs attention": "Needs attention",
+  "Check Git": "Check Git",
+  "Choose a trusted local checkout. No fetch. The path is not saved.": "Choose a trusted local checkout. No fetch. The path is not saved.",
+  "Absolute checkout path": "Absolute checkout path",
+  "Record status": "Record status",
   "Hierarchy": "Hierarchy",
   "Grid": "Grid",
   "Stage conditions": "Stage conditions",

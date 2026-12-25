@@ -11,6 +11,12 @@ stages, a shared dashboard and historical reports. This does not
 mean every profession has its own finished application. The examples
 below distinguish specialist behaviour from starter registers.
 
+Development, Research, Inspections and Consultancy have specialist
+reviews. Press Alt-2 in an enabled application, expand its section
+in the owner browser, or run =hypo module-review NAME [BASIS]=.
+Each review evaluates linked records at one notebook revision. Its
+recommendations are advisory, separate from required workflow gates.
+
 * Development and research
 
 | ID          | What to try |
@@ -45,8 +51,12 @@ An engagement can refer to an existing project. Link the customer's
 CRM note with the document role. Link work logs and expense records
 to an invoice. Set the invoice amount yourself. Totals include all
 stages and separate each record type, field and unit, so invoiced
-value and payments are not automatically netted. This is not a ledger
-or a tax calculation.
+value and payments are not automatically netted in register totals.
+The invoice review shows the remaining balance per invoice. A payment
+for two invoices needs an explicit split into separate records before
+it can count towards either. Shared time or expense lines are likewise
+excluded from the line comparison. This is not a ledger or a tax
+calculation.
 
 Amounts use exact decimals and a three-letter upper case code. The
 default is two decimal places. JOD, BHD, KWD, OMR, TND, IQD and LYD

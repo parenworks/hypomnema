@@ -29,26 +29,16 @@
                   (format nil "~{#~D~^, ~}" (mapcar #'second (record-links row key)))))))
    :simple-calls t))
 
-(defun repository-advice (row)
-  (let ((ahead (record-value row "ahead")) (behind (record-value row "behind")))
-    (cond ((record-value row "dirty") "Review edits")
-          ((or (not (record-value row "upstream")) (null ahead) (null behind)
-               (minusp ahead) (minusp behind)) "Check upstream")
-          ((and (plusp ahead) (plusp behind)) "Diverged")
-          ((plusp behind) "Update")
-          ((plusp ahead) "Publish")
-          ((not (equal (record-value row "tests") "pass")) "Verify tests")
-          ((and (record-value row "installed") (record-value row "deployed")
-                (not (equal (record-value row "installed") (record-value row "deployed"))))
-           "Check deployment")
-          (t "Current at last check"))))
-
-(defun billable-time (row)
+(defun time-value (row)
   (when (and (record-value row "rate") (record-value row "minutes"))
     (multiple-value-bind (amount currency) (module-amount (record-value row "rate") :money)
       (let* ((places (currency-places currency)) (scale (expt 10 places))
              (fee (/ (round (* amount scale (record-value row "minutes")) 60) scale)))
-        (format nil "Time value ~A ~A" (decimal-text fee places) currency)))))
+        (values fee currency places)))))
+
+(defun billable-time (row)
+  (multiple-value-bind (fee currency places) (time-value row)
+    (when fee (format nil "Time value ~A ~A" (decimal-text fee places) currency))))
 
 (defun module-item (app row index day)
   (let* ((kind (record-kind row)) (entity (module-entity app kind))
@@ -61,7 +51,7 @@
                                 (gethash id index)))))
          (advice
            (cond ((and (equal kind "repository") (equal (property row "module") "development"))
-                  (repository-advice row))
+                  (or (first (repository-issues day row)) "Current at last check"))
                  ((and (equal kind "claim") (equal (property row "module") "research"))
                   (format nil "Support ~D / Contrary ~D / Qualified ~D"
                           (length (record-links row "supports")) (length (record-links row "contradicts"))
@@ -142,7 +132,8 @@
     (hierarchy-order owned items)
     (module-map "id" key "label" (gethash "label" app) "total" (length items) "open" open
                 "late" (count 1 items :key (lambda (item) (gethash "late" item)))
-                "totals" (module-totals owned) "items" items)))
+                "totals" (module-totals owned) "items" items
+                "review" (specialist-review key owned index day))))
 
 (defun application-home (events rows day &optional key notes)
   (coerce (loop for event in (active-modules events)
@@ -157,18 +148,31 @@
       (module-map "basis" (tx:basis-tx-id snapshot) "day" day
                   "apps" (application-home events (snapshot-items snapshot t) day key (snapshot-items snapshot nil))))))
 
-(defun module-report (workspace)
+(defun write-review (out review)
+  (format out "** ~A~%~D of ~D need attention~%" (gethash "title" review)
+          (gethash "attention" review) (length (gethash "cards" review)))
+  (loop for card across (gethash "cards" review) do
+    (format out "*** ~A / ~A #~D / b~D~%   ~A~%" (gethash "status" card)
+            (gethash "title" card) (gethash "id" card) (gethash "revision" card)
+            (gethash "summary" card))
+    (loop for line across (gethash "details" card) do (format out "- ~A~%" line))))
+
+(defun module-report (workspace &key review-only)
   (with-output-to-string (out)
     (format out "#+title: Applications / ~A / b~D~%~%" (gethash "day" workspace) (gethash "basis" workspace))
     (loop for app across (gethash "apps" workspace) do
       (format out "* ~A~%~D records, ~D open, ~D overdue~%" (gethash "label" app)
               (gethash "total" app) (gethash "open" app) (gethash "late" app))
-      (loop for total across (gethash "totals" app) do (format out "- ~A~%" total))
-      (loop for item across (gethash "items" app) do
-        (format out "** ~A #~D / b~D / ~A~%   ~A~%   ~A~%" (gethash "kind" item)
-                (gethash "id" item) (gethash "revision" item) (gethash "state" item)
-                (gethash "line" item) (gethash "advice" item))
-        (loop for link across (gethash "links" item) do (format out "- ~A~%" link))))))
+      (unless review-only
+        (loop for total across (gethash "totals" app) do (format out "- ~A~%" total))
+        (loop for item across (gethash "items" app) do
+          (format out "** ~A #~D / b~D / ~A~%   ~A~%   ~A~%" (gethash "kind" item)
+                  (gethash "id" item) (gethash "revision" item) (gethash "state" item)
+                  (gethash "line" item) (gethash "advice" item))
+          (loop for link across (gethash "links" item) do (format out "- ~A~%" link))))
+      (let ((review (gethash "review" app)))
+        (cond (review (write-review out review))
+              (review-only (error "No specialist review for this application.")))))))
 
 (defun draft-module-report (book key &optional basis)
   (let ((data (module-workspace book key basis)))
@@ -196,31 +200,67 @@
               (list "dirty" (if (some (lambda (line) (and (plusp (length line)) (char/= #\# (char line 0))))
                                       lines) "true" "false")))))))
 
-(defun observe-repository (book row path)
-  (unless (and (equal "development" (property row "module")) (equal "repository" (record-kind row)))
-    (error "Choose a Development repository."))
-  (let ((fields (git-observation path)))
-    (change-record book row
-      (lambda (current view)
-        (declare (ignore view))
-        (unless (equal (record-value current "commit") (second (assoc "commit" fields :test #'equal)))
-          (push '("tests" nil) fields))
-        (property-changes (id current) (properties current)
-                          (loop for (name text) in fields collect (scalar-change "repository" name text)))))))
+(defun repository-facts (row fields)
+  (let ((key (id row)))
+    (unless (equal (record-value row "commit") (second (assoc "commit" fields :test #'equal)))
+      (push '("tests" nil) fields))
+    (property-changes key (properties row)
+      (cons (list "development/observed" (today))
+            (loop for (name text) in fields collect (scalar-change "repository" name text))))))
 
-(defun publication-csl (book)
-  (coerce (loop for row in (records book)
-                when (and (equal "research" (property row "module")) (equal "publication" (record-kind row)))
-                  collect
-                  (let ((entry (module-map "id" (princ-to-string (id row)) "type" "article-journal"
-                                           "title" (title row))))
-                    (dolist (pair '(("doi" "DOI") ("journal" "container-title")))
-                      (when (record-value row (first pair))
-                        (setf (gethash (second pair) entry) (record-value row (first pair)))))
-                    (when (record-value row "year")
-                      (setf (gethash "issued" entry)
-                            (module-map "date-parts" (vector (vector (record-value row "year"))))))
-                    (when (record-value row "authors")
-                      (setf (gethash "author" entry)
-                            (vector (module-map "literal" (record-value row "authors")))))
-                    entry)) 'vector))
+(defun observe-repositories (book selections)
+  "Read explicitly supplied checkouts outside the writer lock. Commit the whole batch or none."
+  (let ((ids (mapcar #'first selections)))
+    (unless (and ids (= (length ids) (length (remove-duplicates ids))))
+      (error "Choose each repository once."))
+    (labels ((check-rows (view)
+               (unless (equal "development" (nth-value 1 (module-owner view "repository")))
+                 (error "Enable Development first."))
+               (loop for (key expected) in selections for row = (materialize view key t) do
+                 (unless (and (equal "development" (property row "module")) (equal "repository" (record-kind row)))
+                   (error "Choose a Development repository."))
+                 (unless (eql (revision row) expected) (error 'stale-edit))
+                 collect row)))
+      (with-store (writer view book) (check-rows view))
+      (let ((observations (loop for (nil nil path) in selections collect (git-observation path))))
+        (with-store (writer view book)
+          (let* ((rows (check-rows view))
+                 (hypomnema.extensions::*registry* (module-schemas (module-events view)))
+                 (facts (loop for row in rows for fields in observations
+                              for changes = (repository-facts row fields)
+                              when changes append
+                                (list* (d:make-datom (id row) :note/previous (revision row))
+                                       (d:make-datom (id row) :note/revision (1+ (tx:basis-tx-id view)))
+                                       changes)))
+                 (next (if facts (tx:transact writer facts) view)))
+            (loop for key in ids collect (materialize next key t))))))))
+
+(defun citation-entry (row index)
+  (let* ((book-p (equal "book" (record-kind row)))
+         (entry (module-map "id" (princ-to-string (id row)) "title" (title row)
+                            "type" (if book-p "book" "article-journal")))
+         (authors (if (record-value row "authors") (list (record-value row "authors"))
+                      (loop for (nil id) in (record-links row "author") collect (title (gethash id index))))))
+    (dolist (pair '(("doi" "DOI") ("journal" "container-title") ("isbn" "ISBN") ("edition" "edition")))
+      (when (record-value row (first pair))
+        (setf (gethash (second pair) entry) (record-value row (first pair)))))
+    (when (record-value row "year")
+      (setf (gethash "issued" entry) (module-map "date-parts" (vector (vector (record-value row "year"))))))
+    (when authors
+      (setf (gethash "author" entry) (map 'vector (lambda (name) (module-map "literal" name)) authors)))
+    entry))
+
+(defun publication-csl (book &optional bibliography basis)
+  (let ((rows (records book :basis basis)) (index (make-hash-table)))
+    (dolist (row rows) (setf (gethash (id row) index) row))
+    (let ((selection (when bibliography
+                       (let ((ref (gethash bibliography index)))
+                         (unless (and ref (equal "research" (property ref "module"))
+                                      (equal "bibliography" (record-kind ref)))
+                           (error "Choose a Research bibliography."))
+                         (append (record-links ref "includes") (record-links ref "book"))))))
+      (coerce (loop for row in rows
+                    when (if bibliography (find (id row) selection :key #'second)
+                             (and (equal "research" (property row "module"))
+                                  (equal "publication" (record-kind row))))
+                      collect (citation-entry row index)) 'vector))))

@@ -114,6 +114,14 @@ The notebook should remain useful without any project or business modules.
     against publications. Design new registers as data or load a
     trusted Lisp system. See the [[file:APPLICATIONS.org][catalogue and boundaries]].
 
+* Specialist reviews
+
+The first working views cover repository and release readiness,
+research evidence and reading lists, inspection qualifications and
+findings, and consultancy delivery and invoice balances. Their
+historical projections are available across clients. Review findings
+do not confer approval or change underlying workflow stages.
+
 * Further specialist work
 
 The catalogue supplies working starter registers. Domain-specific

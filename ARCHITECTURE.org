@@ -121,6 +121,21 @@ application has no module actions or catalogue. No report, gate or
 definition changes a guest grant. Full backups preserve events.
 Current-state copies start with a new baseline of current definitions.
 
+The four specialist reviews in [[file:src/specialists.lisp][specialists.lisp]] are read-only
+projections of that same snapshot. The reverse index groups records
+by target, role and source type. Each review card carries the subject
+ID and revision plus explicit links, not executable actions. A
+historical review applies today's review logic to historical data and
+the historical report day. Keep a report draft for its exact wording.
+
+Git observation is an explicit owner command. Validate IDs, owners
+and expected revisions, release the notebook lock while reading the
+local checkouts, then validate again before a single transaction.
+Only changed rows gain revision links. The observation day belongs
+to the record, not the current desktop session. No path is taken from
+notebook data. Git reads are sequential, not an atomic snapshot of
+the filesystem or an enquiry to a remote.
+
 All clients retry short writer-lock collisions only while opening a
 store. No command, edit callback or transaction is replayed by this
 retry. The notebook remains the sole store for application records.

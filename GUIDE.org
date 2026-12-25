@@ -1653,7 +1653,8 @@ The notebook starts with an empty Home. Pin to Home or Hide from Home
 changes the shared dashboard, not access rights or the saved window
 layouts available on Ctrl-Alt-W.
 
-Choose an enabled application. *Open work* counts records not in
+Choose an enabled application. If it opens in Review, choose
+Register or press Alt-2. *Open work* counts records not in
 their final stage, including records without deadlines. Overdue means
 open and due before the report day. Choose a type, then New record.
 With All records selected, the first type is the default. Give it a
@@ -1681,6 +1682,55 @@ The owner's browser has an Applications section with Home, application
 tabs, record creation and forward steps. Open a title to see fields
 and linked notes. Use the desktop or CLI for lifecycle changes and
 the full property and relationship editor.
+
+** Specialist reviews
+
+Development, Research, Inspections and Consultancy each have a
+Review view. Select the application in Ctrl-Alt-M and use Alt-2
+to switch views. An application with review cards opens in Review.
+Home puts applications with the most flagged cards first. The count
+is not a count of all records. For example, a release can have five
+checks on one card.
+
+Use *Needs attention* to hide clear cards. Filter by title, record
+number, state, issue or linked name. Return opens the first match.
+Select a linked name to edit that record, or Edit for the subject of
+the card. Use the type selector next to New record to add another
+item. A review never advances a workflow by itself.
+
+In the owner's browser, expand the review heading in Applications.
+The terminal's Application home includes the review after the register.
+Use =hypo module-review NAME= for just the review and append a basis
+such as =b42= to repeat it at a past revision. In =module-json=, see
+=apps=, then =review=, then =cards=. Draft report includes this extra
+material. Check quotations, author names, financial details and
+linked records before sharing any draft.
+
+- *Development:* Look for Update, Diverged, Review edits and outgoing
+  commits. Review displays the last observation day, open sessions,
+  next actions, unverified defects and differences between installed
+  and deployed values. A release follows dependencies recursively.
+  A clean checkout alone does not mean a release has passed its tests.
+- *Research:* Open a claim to check source roles and related questions.
+  A quotation needs a source or book of its own, even when its claim
+  has a supporting paper. Review shows the excerpt and page. It flags
+  an unread source, conflicting roles on the same paper and mixed
+  evidence without a recorded conclusion. These checks do not judge
+  the quality of the evidence.
+- *Inspections:* Link each inspector and the relevant qualifications
+  to the inspection. Each person needs a linked qualification whose
+  holder matches, whose stage is authorised and whose due date covers
+  both the report day and planned visit. This is a planning check,
+  not a historical certification of competence. Review also lists open
+  findings, corrective work, report revisions and certificate expiry.
+- *Consultancy:* Check outstanding deliverables by engagement. For
+  an invoice, link time and expense lines from the invoice, then link
+  each payment back to it. Review compares the face value with the
+  included lines and with payments separately. It counts received and
+  reconciled payments once each. Shared or incomplete amounts and
+  currency mismatches are excluded and flagged. A displayed balance
+  is provisional when allocations need review. Choose the invoice
+  stage yourself after checking the evidence.
 
 ** Try Development and Research
 
@@ -1715,7 +1765,19 @@ contradict or qualify a claim using =contradicts= or =qualifies=.
 The evidence counts are links, not votes or a calculated conclusion.
 For a quotation, supply the excerpt and page and link the original
 publication or book. The CSL JSON export uses the publication's
-authors field as a literal name. It is not a bibliography formatter.
+authors field as a literal name, falling back to linked authors.
+It is not a bibliography formatter. With no argument it exports all
+publications. To export only the papers and books selected for one
+bibliography, continue in the same shell:
+
+#+begin_src sh
+refs=$(hypo record-new bibliography "Estuary reading" | awk '{print $1}')
+hypo record-link "$refs" includes "$paper"
+hypo module-csl "$refs"
+#+end_src
+
+Use the =book= relationship for books. Append a basis to that last
+command to retrieve the selection and metadata at the same revision.
 
 To check an existing trusted checkout, run the following *from that
 checkout*. Git must be installed. The notebook stores the branch,
@@ -1727,8 +1789,25 @@ Set =tests= to =pass= only after checking that version yourself.
 #+begin_src sh
 rev=$(hypo record "$repo" | awk 'NR==1 {print $2}')
 hypo module-git "$repo" "$rev" "$PWD"
-hypo module-report development
+hypo module-review development
 #+end_src
+
+From the desktop, choose *Check Git* in Review, enter the absolute
+checkout path and choose *Record status*. Refresh alone reloads the
+notebook, not the checkout. A check is due again on the next day.
+Changing the recorded Git fields by hand clears the observation date.
+
+To compare multiple checkouts at once, repeat the three arguments.
+For example, given two repository records and their current revisions:
+
+#+begin_src sh
+hypo module-git 12 b85 "$HOME/src/charts" 19 b91 "$HOME/src/soundings"
+#+end_src
+
+Replace both IDs, revisions and paths with your own. An invalid
+checkout, duplicate ID or stale revision cancels the whole batch.
+All changed observations share a single notebook revision. An
+unchanged checkout checked twice on the same day needs no new entry.
 
 Update means behind the locally known upstream, Publish means ahead,
 and Diverged means both. Review edits takes priority. Check upstream
@@ -1817,8 +1896,9 @@ also owns =station=, so try it in a separate book.
   false and minutes as nonnegative whole numbers.
 - Use =amount:money= with =12.50 GBP= or =depth:quantity= with
   =0.125 m=. Totals group by record type, field and literal unit.
-  There is no exchange rate, automatic unit conversion or balance
-  reconciliation. See [[file:APPLICATIONS.org][the catalogue]] for precision limits.
+  There is no exchange rate or automatic unit conversion. Only the
+  Consultancy review compares invoices and payment allocations.
+  See [[file:APPLICATIONS.org][the catalogue]] for precision limits.
 - Use =site:@site= for a relationship. Targets must be built in, part
   of the definition or declared by a direct dependency. The roles
   =parent=, =broader= and =depends= reject circular paths.

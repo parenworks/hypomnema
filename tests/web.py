@@ -406,6 +406,17 @@ def check_browser(driver, link, cli):
         click('[data-param-op=app-step]')
         wait('q("[data-app=research] small")?.textContent.includes("reading")')
         assert "Sediment layers" in cli("module-report", "research")
+        publication = cli("records", "publication").split()[0]
+        claim = cli("record-new", "claim", "Flow <b>test</b>").split()[0]
+        cli("record-link", claim, "supports", publication)
+        wait('q(".specialist")?.textContent.includes("Supports: Sediment layers")')
+        click(".specialist summary")
+        wait('q(".specialist")?.innerText.includes("Flow <b>test</b>")')
+        assert not js('return !!q(".specialist b")')
+        click(f'.specialist button[data-param-arg="record/{publication[1:]}"]')
+        wait('q(".record-summary")?.innerText.includes("publication")')
+        click('nav [data-param-arg="Applications"]')
+        wait('!!q("[data-app=research]")')
         cli("module-disable", "research")
         wait('!q("[data-app=research]") && !q("#app-new")')
         print("PASS: live application lifecycle, private Home, creation and workflow")

@@ -66,12 +66,97 @@ def exercise(root):
     assert "Publish" in cli("module-report", "development", saved.split()[1])
     for private in ("private.txt", str(repo), "Do not store this"):
         assert private not in cli("module-json")
+    second, v2 = cli("record-new", "repository", "Shared toolkit").split()[:2]
+    v1 = cli("record-link", row, "depends", second).split()[1]
+    git("commit", "--allow-empty", "-m", "Next build")
+    before = cli("module-json", "development")
+    cli("module-git", row, v1, repo, second, v2, root / "missing", fail=True)
+    cli("module-git", row, v1, repo, second, revision, repo, fail=True)
+    assert before == cli("module-json", "development")
+    cli("module-git", row, v1, repo, second, v2, repo)
+    assert cli("record", row).split()[1] == cli("record", second).split()[1]
+    session = cli("record-new", "session", "Plotting", "next=Check scale").split()[0]
+    cli("record-link", session, "repository", row)
+    assert "Resume Plotting / Check scale" in cli("module-review", "development")
+    release = cli("record-new", "release", "Winter", "version=1.0", "tests=pass").split()[0]
+    cli("record-link", release, "repository", row)
+    defect = cli("record-new", "defect", "Bad units").split()[0]
+    point = cli("record-link", defect, "repository", second).split()[1]
+    review = cli("module-review", "development")
+    assert "2 repositories / 1 unverified defect" in review and "Verify defect: Bad units" in review
+    for stage in ("reproduced", "fixed", "verified"):
+        cli("record-set", defect, "state", stage)
+    assert "Verify defect" not in cli("module-review", "development")
+    assert "Verify defect" in cli("module-review", "development", point)
+    cli("record-set", row, "tests", "pass")
+    cli("record-set", row, "commit", "manual")
+    assert "tests (text)" not in cli("record", row)
     cli("module-enable", "research")
     pub = cli("record-new", "publication", "Estuary", "year=2026", "authors=Lee").split()[0]
     claim = cli("record-new", "claim", "Salinity").split()[0]
     cli("record-link", claim, "contradicts", pub)
     assert json.loads(cli("module-csl"))[0]["issued"]["date-parts"] == [[2026]]
     assert "Contrary 1" in cli("module-report", "research")
+    book = cli("record-new", "book", "Water atlas", "isbn=123").split()[0]
+    author = cli("record-new", "author", "Sam Lee").split()[0]
+    cli("record-link", book, "author", author)
+    bib = cli("record-new", "bibliography", "Survey sources").split()[0]
+    assert json.loads(cli("module-csl", bib)) == []
+    first_list = cli("record-link", bib, "book", book).split()[1]
+    cli("record-link", bib, "includes", pub)
+    cli("module-csl", claim, fail=True)
+    assert {c["type"] for c in json.loads(cli("module-csl", bib))} == {"article-journal", "book"}
+    earlier = json.loads(cli("module-csl", bib, first_list))
+    assert len(earlier) == 1 and earlier[0]["author"] == [{"literal": "Sam Lee"}]
+    quote = cli("record-new", "quotation", "Core sample", "excerpt=Salt crystals", "page=17").split()[0]
+    cli("record-link", quote, "claim", claim)
+    assert "Unattributed quotation" in cli("module-review", "research")
+    cli("record-link", quote, "source", pub)
+    assert "p. 17: Salt crystals" in cli("module-review", "research")
+    cli("record-link", claim, "supports", pub)
+    assert "Check source roles" in cli("module-review", "research")
+    cli("module-enable", "inspections")
+    inspection = cli("record-new", "inspection", "Bay", "due=2099-01-01").split()[0]
+    person = cli("record-new", "person", "Inspector").split()[0]
+    cert = cli("record-new", "qualification", "Marine", "due=2098-12-31").split()[0]
+    cli("record-link", cert, "holder", person)
+    for stage in ("assessed", "authorised"):
+        cli("record-set", cert, "state", stage)
+    cli("record-link", inspection, "inspector", person)
+    cli("record-link", inspection, "qualification", cert)
+    assert "no linked authorisation" in cli("module-review", "inspections")
+    cli("record-set", cert, "due", "2099-01-01")
+    assert "no linked authorisation" not in cli("module-review", "inspections")
+    issue = cli("record-new", "finding", "Loose rail", "severity=high", "due=2001-05-05").split()[0]
+    cli("record-link", issue, "inspection", inspection)
+    check = cli("module-review", "inspections")
+    assert "1 of 1 findings open" in check and "Loose rail" in check and "(overdue)" in check
+    cli("record-set", issue, "responsible", "Operator")
+    cli("record-set", issue, "action", "Repair")
+    cli("record-set", issue, "evidence", "Visit note")
+    for stage in ("assigned", "corrected", "verified"):
+        cli("record-set", issue, "state", stage)
+    assert "0 of 1 findings open" in cli("module-review", "inspections")
+    cli("module-enable", "consultancy")
+    invoice = cli("record-new", "invoice", "Visit", "amount=100.00 GBP", "due=2001-01-01").split()[0]
+    cli("record-set", invoice, "state", "issued")
+    time = cli("record-new", "time-entry", "Survey", "minutes=90", "rate=12.25 GBP").split()[0]
+    cli("record-link", invoice, "time", time)
+    paid = cli("record-new", "payment", "Deposit", "amount=30.20 GBP").split()[0]
+    original = cli("record-link", paid, "invoice", invoice).split()[1]
+    check = cli("module-review", "consultancy")
+    assert "Overdue" in check and "balance 69.80 GBP" in check and "Included lines 18.38 GBP" in check
+    cli("record-set", invoice, "state", "paid")
+    assert "Paid status mismatch" in cli("module-review", "consultancy")
+    cli("record-set", paid, "amount", "100.00 EUR")
+    assert "Currency mismatch" in cli("module-review", "consultancy")
+    cli("record-set", paid, "amount", "100.00 GBP")
+    assert "Settled" in cli("module-review", "consultancy")
+    second_invoice = cli("record-new", "invoice", "Other", "amount=12.00 GBP").split()[0]
+    cli("record-link", paid, "invoice", second_invoice)
+    check = cli("module-review", "consultancy")
+    assert check.count("Shared payment excluded") == 2 and "received 100.00 GBP" not in check
+    assert "balance 69.80 GBP" in cli("module-review", "consultancy", original)
     cli("module-hide", "research")
     assert "Salinity" not in cli("home")
     local = root / "lab.json"
@@ -100,10 +185,12 @@ def exercise(root):
     assert "Station at 0.35 m" in cli("home", HYPO_DB=str(root / "subset/book.log"))
     archive = cli("backup", root).strip().removeprefix("Verified ")
     cli("restore-copy", archive, root / "recovered")
+    assert cli("module-review", "consultancy", original, HYPO_DB=str(root / "recovered/book.log")) == cli(
+        "module-review", "consultancy", original)
     assert cli("module-history") == cli("module-history", HYPO_DB=str(root / "recovered/book.log"))
     cli("module-enable", "water", HYPO_DB=str(root / "recovered/book.log"))
     assert "Station at 0.35 m" in cli("home", HYPO_DB=str(root / "recovered/book.log"))
-    print("PASS: local Git observations, evidence, designer definitions, export, subset and encrypted recovery")
+    print("PASS: batch Git, releases, evidence, bibliography, inspections, invoices, designer, export and recovery")
 
 
 if __name__ == "__main__":

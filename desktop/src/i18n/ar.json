@@ -1,4 +1,9 @@
 {
+  "Needs attention": "يتطلب الانتباه",
+  "Check Git": "فحص Git",
+  "Choose a trusted local checkout. No fetch. The path is not saved.": "اختر نسخة محلية موثوقة. لن يتم الجلب أو حفظ المسار.",
+  "Absolute checkout path": "المسار المطلق للنسخة المحلية",
+  "Record status": "تسجيل الحالة",
   "Hierarchy": "التسلسل الهرمي",
   "Grid": "جدول",
   "Stage conditions": "شروط المرحلة",

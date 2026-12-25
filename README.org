@@ -67,15 +67,21 @@ a working example for a reading collection.
 
 Press Ctrl-Alt-M and enable Development. The register shows which
 checkouts need attention, which releases are waiting and what to work
-on next. The Git command compares one checkout with its local tracking
-branch. It never fetches, pulls or pushes.
+on next. Choose *Check Git* on a repository in Review to compare it
+with its local tracking branch. It never fetches, pulls or pushes.
 
-[[file:desktop/share/applications.png]]
+[[file:desktop/share/release-review.png]]
 
 Enable Research to put papers, questions and claims beside the same
 projects. Link supporting and contrary evidence separately. Home
 summarises the applications you pin to it. A blank notebook starts
 with none enabled.
+
+Press Alt-2 to switch between the register and a specialist review.
+Development follows release dependencies, Research connects claims to
+sources, Inspections checks visit readiness and Consultancy compares
+invoices with recorded payments. The same reviews are available with
+=hypo module-review NAME=.
 
 The [[file:APPLICATIONS.org][catalogue]] contains 56 optional definitions, not 56 finished
 specialist products. They share a record editor, workflow rules and

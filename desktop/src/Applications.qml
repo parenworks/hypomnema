@@ -15,6 +15,8 @@ Basic.Popup {
     property bool designing: false
     property var drafts: []
     property string createdKey: ""
+    property bool reviewing: false
+    readonly property bool inReview: reviewing && !!grid?.review
     readonly property var catalogue: dataSet.catalogue || []
     readonly property var cards: catalogue.filter(c => c.definition.label.toLowerCase().includes(filter.text.toLowerCase())
         || c.definition.id.includes(filter.text.toLowerCase())).sort((a,b) =>
@@ -23,6 +25,7 @@ Basic.Popup {
     readonly property var app: selected?.definition
     readonly property var grid: dataSet.grids?.find(g => g.id === key)
     readonly property var pinned: (dataSet.grids || []).filter(g => catalogue.some(c => c.definition.id === g.id && c.home))
+        .sort((a, b) => (b.review?.attention || 0) - (a.review?.attention || 0))
     readonly property var types: app?.entities.map(e => e.kind) || []
     readonly property var schema: app?.entities[Math.max(0, kind.currentIndex - 1)]
     readonly property var columns: (schema?.fields || "").split(/[ ,]+/).filter(Boolean)
@@ -47,6 +50,7 @@ Basic.Popup {
     function select(id) {
         key = id
         designing = false
+        reviewing = !!grid?.review?.cards.length
         kind.currentIndex = 0
         mode.currentIndex = 0
         search.clear()
@@ -81,6 +85,8 @@ Basic.Popup {
     Shortcut { sequence: "Ctrl+N"; enabled: panel.visible && !panel.editor.visible && !panel.designing; onActivated: panel.design() }
     Shortcut { sequence: "Alt+1"; enabled: panel.visible && !panel.editor.visible && !panel.designing && panel.cards.length > 0
         onActivated: panel.select(panel.cards[0].definition.id) }
+    Shortcut { sequence: "Alt+2"; enabled: panel.visible && !panel.editor.visible && !panel.designing && !!panel.grid?.review
+        onActivated: panel.reviewing = !panel.reviewing }
     Connections {
         target: panel.editor
         function onClosed() { if (panel.visible) panel.load() }
@@ -179,6 +185,9 @@ Basic.Popup {
                 Layout.fillWidth: true; Layout.fillHeight: true; spacing: 9
                 RowLayout {
                     Label { text: panel.app?.label || qsTr("Home"); font.family: panel.host.displayFace; font.pixelSize: 21 }
+                    Button { visible: !!panel.grid?.review; objectName: "reviewToggle"
+                        text: panel.inReview ? qsTr("Register") : qsTr("Review") + " (" + (panel.grid?.review?.attention || 0) + ")"
+                        fill: panel.host.chosen; onClicked: panel.reviewing = !panel.reviewing }
                     Button { visible: !!panel.grid; text: panel.selected?.home ? qsTr("Hide from Home") : qsTr("Pin to Home")
                         onClicked: panel.change(panel.selected.home ? "hide" : "pin") }
                     Button { visible: !!panel.app; objectName: "appToggle"; fill: panel.host.chosen
@@ -210,6 +219,9 @@ Basic.Popup {
                             }
                             Label { text: card.modelData.items.slice(0,3).map(i => i.title).join("   /   ")
                                 color: panel.host.muted; visible: !!text; maximumLineCount: 2; elide: Text.ElideRight }
+                            Label { visible: !!text; color: panel.host.gold
+                                text: card.modelData.review?.attention ? qsTr("Needs attention") + ": " + card.modelData.review.attention +
+                                    "   /   " + card.modelData.review.cards[0].status : "" }
                             Label { text: card.modelData.totals.join("   /   "); visible: !!text; color: panel.host.mint }
                         }
                     }
@@ -231,24 +243,30 @@ Basic.Popup {
                     }
                 }
                 RowLayout {
-                    visible: !!panel.grid; spacing: 8
+                    visible: !!panel.grid && !panel.inReview; spacing: 8
                     Metric { caption: qsTr("Records"); amount: panel.grid?.total || 0 }
                     Metric { caption: qsTr("Open work"); amount: panel.grid?.open || 0 }
                     Metric { caption: qsTr("Overdue"); amount: panel.grid?.late || 0; tone: panel.host.gold }
                 }
-                Label { text: panel.grid?.totals.join("   /   ") || ""; visible: !!text; maximumLineCount: 2
+                Label { text: panel.grid?.totals.join("   /   ") || ""; visible: !!text && !panel.inReview; maximumLineCount: 2
                     elide: Text.ElideRight; color: panel.host.muted }
                 RowLayout {
-                    visible: !!panel.grid
+                    visible: !!panel.grid && !panel.inReview
                     Pick { id: kind; objectName: "appKind"; Accessible.name: qsTr("Type"); model: [qsTr("All records")].concat(panel.types) }
                     Pick { id: mode; objectName: "appView"; Accessible.name: qsTr("View")
                         model: [qsTr("Register"), qsTr("Schedule"), qsTr("By stage"), qsTr("Relationships"), qsTr("Grid"), qsTr("Hierarchy")]
                         onActivated: if (currentIndex === 4 && !kind.currentIndex) kind.currentIndex = 1 }
                     Field { id: search; placeholderText: qsTr("Filter") }
                 }
+                SpecialistReview {
+                    visible: panel.inReview
+                    Layout.fillWidth: true; Layout.fillHeight: true
+                    host: panel.host; adapter: panel.adapter; editor: panel.editor
+                    review: panel.inReview ? panel.grid.review : null
+                }
                 Controls.ScrollView {
                     id: sheet
-                    visible: !!panel.grid && mode.currentIndex === 4
+                    visible: !!panel.grid && !panel.inReview && mode.currentIndex === 4
                     Layout.fillWidth: true; Layout.fillHeight: true; clip: true
                     contentWidth: 202 + 145 * (panel.columns.length + 1)
                     contentHeight: table.implicitHeight
@@ -290,7 +308,7 @@ Basic.Popup {
                 }
                 ListView {
                     id: items
-                    visible: !!panel.grid && !sheet.visible; Layout.fillHeight: true; Layout.fillWidth: true; clip: true; spacing: 6
+                    visible: !!panel.grid && !panel.inReview && !sheet.visible; Layout.fillHeight: true; Layout.fillWidth: true; clip: true; spacing: 6
                     model: panel.rows
                     Controls.ScrollBar.vertical: Controls.ScrollBar {}
                     Label { anchors.centerIn: parent; visible: !items.count; text: qsTr("No records"); color: panel.host.muted }
@@ -328,8 +346,11 @@ Basic.Popup {
                     Button { text: qsTr("Draft report"); objectName: "appReport"
                         onClicked: panel.adapter.command("module-draft", {module: panel.key}) }
                     Item { Layout.fillWidth: true }
+                    Pick { id: newKind; visible: panel.inReview; model: panel.types
+                        Accessible.name: qsTr("Record type"); Layout.maximumWidth: 185 }
                     Button { text: qsTr("New record"); objectName: "appNew"; fill: panel.host.chosen
-                        onClicked: panel.editor.createKind(panel.types[Math.max(0, kind.currentIndex - 1)]) }
+                        onClicked: panel.editor.createKind(panel.inReview ? newKind.currentText :
+                                                          panel.types[Math.max(0, kind.currentIndex - 1)]) }
                 }
             }
         }

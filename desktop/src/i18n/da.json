@@ -1,4 +1,9 @@
 {
+  "Needs attention": "Kræver tilsyn",
+  "Check Git": "Tjek Git",
+  "Choose a trusted local checkout. No fetch. The path is not saved.": "Vælg en lokal Git-mappe, du stoler på. Intet hentes. Stien gemmes ikke.",
+  "Absolute checkout path": "Absolut sti til Git-mappe",
+  "Record status": "Gem status",
   "Hierarchy": "Hierarki",
   "Grid": "Tabel",
   "Stage conditions": "Betingelser for trin",

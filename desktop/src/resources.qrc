@@ -18,6 +18,7 @@
         <file>ReportBook.qml</file>
         <file>GuestAccess.qml</file>
         <file>Applications.qml</file>
+        <file>SpecialistReview.qml</file>
         <file>DevelopmentLinks.qml</file>
         <file>CalendarEntry.qml</file>
         <file>WeekGrid.qml</file>

@@ -535,6 +535,23 @@
            (:h2 (string-capitalize heading) " / " (length entries))
            (dolist (item entries) (:raw (work-card item))))))))))
 
+(defun review-html (review)
+  (spinneret:with-html-string
+    (:details :class "specialist"
+     (:summary (format nil "~A / ~D need attention" (gethash "title" review) (gethash "attention" review)))
+     (loop for card across (gethash "cards" review) do
+       (:article :class "work-card" :data-attention (gethash "attention" card)
+        (:div :class "work-end"
+         (:button :data-on-click "/act" :data-param-op "section"
+                  :data-param-arg (format nil "record/~D" (gethash "id" card)) (gethash "title" card))
+         (:strong (gethash "status" card)))
+        (:p (gethash "summary" card))
+        (loop for line across (gethash "details" card) do (:p line))
+        (:div :class "work-end"
+         (loop for ref across (gethash "related" card) do
+           (:button :data-on-click "/act" :data-param-op "section"
+                    :data-param-arg (format nil "record/~D" (gethash "id" ref)) (gethash "label" ref)))))))))
+
 (defun applications-html (view)
   (let* ((events (view-app-events view)) (active (hypomnema::active-modules events))
          (key (view-app-key view)) (selected (find key active :test #'equal :key #'hypomnema::module-key))
@@ -560,6 +577,8 @@
          (:section :class "app-grid" :data-app (gethash "id" app)
           (:div :class "work-end" (:h2 (gethash "label" app))
            (:span (format nil "~D open / ~D overdue" (gethash "open" app) (gethash "late" app))))
+          (let ((review (gethash "review" app)))
+            (when (and review (plusp (length (gethash "cards" review)))) (:raw (review-html review))))
           (loop for total across (gethash "totals" app) do (:p total))
           (loop for item across (gethash "items" app) do
             (:div :class "work-card"

@@ -15,10 +15,11 @@
   hypo module-pin NAME | module-hide NAME | module-remove NAME
   hypo module-preview FILE | module-install FILE     Review or apply a JSON definition
   hypo home | module-report NAME [BASIS] | module-json [NAME [BASIS]]
+  hypo module-review NAME [BASIS]  Show the specialist review queue
   hypo module-draft NAME [BASIS]   Save an Org report as a private note
   hypo module-move ID REV STAGE    Move one workflow step
-  hypo module-git ID REV PATH     Observe one local checkout, never fetch
-  hypo module-csl                 Export research publications as CSL JSON
+  hypo module-git ID REV PATH [ID REV PATH ...]  Observe local checkouts together, never fetch
+  hypo module-csl [BIBLIOGRAPHY [BASIS]]  Export publications or a reading list as CSL JSON
   hypo portal-grant PERSON ORG reader|reviewer THROUGH
   hypo portal-preview NOTE        Check the exact text and revision before sharing
   hypo portal-share GUEST NOTE REVISION THROUGH
@@ -408,6 +409,14 @@ HYPO_KEY_FILE opens an encrypted book. HYPO_BACKUP_KEY_FILE selects an archive k
 
 (defun application-command (book args)
   (hypomnema.extensions:load-extensions)
+  (when (equal (first args) "module-git")
+    (unless (and (rest args) (zerop (mod (length (rest args)) 3)))
+      (error "Supply one or more ID REV PATH triples."))
+    (return-from application-command
+      (dolist (row (hypomnema::observe-repositories book
+                     (loop for (key rev path) on (rest args) by #'cdddr
+                           collect (list (number-arg key) (number-arg rev) path))))
+        (display-record row t))))
   (destructuring-bind (op &optional a b c) args
     (flet ((cmd (name n &optional (max n)) (and (equal name op) (<= n (1- (length args)) max))))
       (cond
@@ -431,19 +440,20 @@ HYPO_KEY_FILE opens an encrypted book. HYPO_BACKUP_KEY_FILE selects an archive k
          (let* ((check (equal op "module-check"))
                 (changes (if check (module-plan book "enable" a) (module-change book (subseq op 7) a))))
            (if changes (mapc #'show-module changes) (write-line "Already enabled."))))
-        ((or (cmd "module-move" 3) (cmd "module-git" 3))
+        ((cmd "module-move" 3)
          (let ((row (find-record book (number-arg a))))
            (unless (= (number-arg b) (revision row)) (error 'stale-edit))
            (unless (property row "module") (error "Choose an application record."))
-           (display-record (if (equal op "module-git") (hypomnema::observe-repository book row c)
-                               (set-record-value book row "state" c)) t)))
-        ((cmd "module-csl" 0) (write-line (json (hypomnema::publication-csl book))))
+           (display-record (set-record-value book row "state" c) t)))
+        ((cmd "module-csl" 0 2)
+         (write-line (json (hypomnema::publication-csl book (and a (number-arg a)) (and b (number-arg b))))))
         ((cmd "module-draft" 1 2)
          (display-row (hypomnema::draft-module-report book a (and b (number-arg b)))))
-        ((or (cmd "home" 0) (cmd "module-report" 1 2) (cmd "module-json" 0 2))
+        ((or (cmd "home" 0) (cmd "module-report" 1 2) (cmd "module-json" 0 2) (cmd "module-review" 1 2))
          (let ((data (module-workspace book a (and b (number-arg b)))))
            (cond ((equal op "module-json") (write-line (json data)))
-                 (t (dolist (line (hypomnema::lines (module-report data))) (write-line (safe-text line)))))))
+                 (t (dolist (line (hypomnema::lines (module-report data :review-only (equal op "module-review"))))
+                      (write-line (safe-text line)))))))
         (t (error "Check the module command and arguments with hypo help."))))))
 
 (defun main (args)

@@ -648,6 +648,63 @@ private slots:
         });
     }
 
+    void developmentReview() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const auto db = dir.filePath("lab.log");
+        QProcess cli;
+        auto env = QProcessEnvironment::systemEnvironment();
+        env.insert("HYPO_DB", db);
+        env.remove("HYPO_KEY_FILE");
+        env.remove("HYPO_EXTENSIONS");
+        env.insert("GIT_CONFIG_GLOBAL", "/dev/null");
+        env.insert("GIT_CONFIG_NOSYSTEM", "1");
+        cli.setProcessEnvironment(env);
+        const auto checkout = dir.filePath("local checkout");
+        cli.start("git", {"init", "-b", "main", checkout});
+        QVERIFY(cli.waitForFinished());
+        QCOMPARE(cli.exitCode(), 0);
+        cli.start(QFINDTESTDATA("../../bin/hypo"), {"module-enable", "development"});
+        QVERIFY(cli.waitForFinished());
+        QCOMPARE(cli.exitCode(), 0);
+        cli.readAllStandardOutput();
+        cli.start(QFINDTESTDATA("../../bin/hypo"), {"record-new", "repository", "Estuary"});
+        QVERIFY(cli.waitForFinished());
+        QCOMPARE(cli.exitCode(), 0);
+        const auto key = QString::fromUtf8(cli.readAllStandardOutput()).section(' ', 0, 0).mid(1);
+        withWindow([&](QQuickWindow *window, Backend &backend, const QString &) {
+            auto *panel = window->findChild<QObject *>("applications");
+            QVERIFY(panel);
+            auto find = [&](const QString &name) { return item(window->contentItem(), name); };
+            auto press = [&](const QString &name) {
+                QTRY_VERIFY(find(name) && find(name)->isVisible() && find(name)->isEnabled());
+                find(name)->forceActiveFocus();
+                QTest::keyClick(window, Qt::Key_Space);
+                QTRY_VERIFY(!backend.busy());
+                QVERIFY2(backend.error().isEmpty(), qPrintable(backend.error()));
+            };
+            QTest::keyClick(window, Qt::Key_M, Qt::ControlModifier | Qt::AltModifier);
+            QTRY_VERIFY(panel->property("opened").toBool() && !backend.busy());
+            QTest::keyClick(window, Qt::Key_1, Qt::AltModifier);
+            QTRY_VERIFY(panel->property("inReview").toBool());
+            press("observe:" + key);
+            QVERIFY(find("checkout:" + key));
+            find("checkout:" + key)->setProperty("text", checkout);
+            press("recordGit:" + key);
+            const auto review = panel->property("grid").toMap()["review"].toMap();
+            const auto card = review["cards"].toList().value(0).toMap();
+            QVERIFY(card["summary"].toString().startsWith("main /"));
+            QCOMPARE(card["status"].toString(), "Check upstream");
+            QVERIFY(!QJsonDocument::fromVariant(backend.state()).toJson().contains(checkout.toUtf8()));
+            QTest::keyClick(window, Qt::Key_2, Qt::AltModifier);
+            QTRY_VERIFY(!panel->property("inReview").toBool());
+            press("reviewToggle");
+            press("reviewEdit:" + key);
+            QTRY_VERIFY(find("recordName") && find("recordName")->isVisible());
+            QCOMPARE(find("recordName")->property("text").toString(), "Estuary");
+        }, {}, db);
+    }
+
     void applicationDesigner() {
         withWindow([](QQuickWindow *window, Backend &backend, const QString &) {
             auto *panel = window->findChild<QObject *>("applications");
