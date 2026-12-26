@@ -1,0 +1,117 @@
+<a class="skip" href="#main">Skip to content</a>
+<header class="wrap">
+  <a class="brand" href="/"><img src="/mark.svg" alt="" width="49" height="40">Hypomnema</a>
+  <nav aria-label="Main">
+    <a href="#notebook">Sample notebook</a>
+    <a href="#application">The application</a>
+    <a href="#start">Get started</a>
+  </nav>
+  <a class="github" href="https://github.com/parenworks/hypomnema">GitHub <span aria-hidden="true">&#8599;</span></a>
+</header>
+<main id="main">
+  <section class="hero wrap">
+    <div>
+      <p class="label">A local notebook for Linux</p>
+      <h1>Your knowledge.<br>Your machine.<br><em>Your rules.</em></h1>
+      <p class="lead">Write, connect sources and plan your next steps in one programmable notebook. Your work stays on your computer, with no subscription or cloud account.</p>
+      <div class="actions">
+        <a class="button" href="#notebook">Try the notebook <span aria-hidden="true">&#8595;</span></a>
+        <a class="link" href="https://github.com/parenworks/hypomnema/blob/main/GUIDE.org">Read the guide &#8599;</a>
+      </div>
+    </div>
+    <figure><img fetchpriority="high" src="/fieldbook.webp" width="1840" height="1680" alt="A clothbound field notebook with an embossed golden fern, a pencil and a specimen sheet"></figure>
+  </section>
+  <section id="notebook" class="band">
+    <div class="section wrap">
+      <p class="label">Sample notebook</p>
+      <div class="heading">
+        <h2>From a field note<br>to a <em>plan.</em></h2>
+        <p>Use the observation below or write an example of your own. Create a note, link it to a project and put a checklist item on the calendar.</p>
+      </div>
+      <div class="demo">
+        <div class="bookbar">
+          <img src="/mark.svg" alt="" width="32" height="28">
+          <strong>Fieldwork</strong><span>/</span><span>Sample notebook</span>
+          <button class="reset" type="button">Start over</button>
+        </div>
+        <div class="pages">
+          <form id="draft" action="/sample" method="post" autocomplete="off" aria-describedby="privacy">
+            <h3 id="step">New note</h3>
+            <p class="caption" id="privacy">Use fictional details only. This preview sends your example to the server, processes it in memory and saves nothing. Refresh to clear it.</p>
+            <label for="title">Title</label>
+            <input id="title" name="title" maxlength="80" value="Ferns along the west bank" required>
+            <label for="body">Observation</label>
+            <textarea id="body" name="body" rows="4" maxlength="800" required>Common polypody grows on the old stone bridge. The fronds on the shaded side are almost twice as long.</textarea>
+            <fieldset hidden id="planning">
+              <label for="project">Link to a project</label>
+              <select id="project" name="project">
+                <option value="">No project</option>
+                <!-- projects -->
+              </select>
+              <div class="check-heading">
+                <h4>Checklist <small>(up to 6)</small></h4>
+                <button type="button" id="add">+ Add item</button>
+              </div>
+              <div id="items"></div>
+            </fieldset>
+            <button class="button" id="save" type="submit">Create note</button>
+            <p id="status" role="status"></p>
+          </form>
+          <section class="reader" aria-label="Notebook preview" aria-live="polite">
+            <div id="result">
+              <p class="label">Notebook preview</p>
+              <h3>Your first page</h3>
+              <p>Once you create the note, its project and dated tasks will appear here.</p>
+              <div class="empty" aria-hidden="true"></div>
+            </div>
+          </section>
+        </div>
+      </div>
+      <template id="item">
+        <div class="item">
+          <label class="check"><input type="checkbox" aria-label="Mark complete"></label>
+          <input type="text" required maxlength="100" placeholder="What needs doing?" aria-label="Checklist item">
+          <label class="schedule">Schedule <input type="date" aria-label="Schedule task" min="1900-01-01" max="9999-12-31"></label>
+          <button type="button" aria-label="Remove item" class="remove">&#215;</button>
+        </div>
+      </template>
+      <noscript>Enable JavaScript to try the example notebook.</noscript>
+      <p class="caption">This example uses Fluxion and a temporary Kairos database. It cannot send reminders or change your calendar.</p>
+    </div>
+  </section>
+  <section class="section wrap" id="application">
+    <p class="label">The application</p>
+    <h2>One notebook, <em>three ways in.</em></h2>
+    <div class="tour">
+      <figure>
+        <a href="/notebook.png"><img loading="lazy" width="1360" height="850" src="/notebook.webp" alt="Hypomnema on Linux showing linked research notes, a reading list and the next steps in a writing project"></a>
+        <figcaption><a class="link" href="/notebook.png">View the desktop screenshot &#8599;</a></figcaption>
+      </figure>
+      <div>
+        <article><h3>At your desk</h3><p>Draft a chapter, trace a reference back to the passage that cited it, or compare revisions. The native desktop app opens without a browser.</p></article>
+        <article><h3>In the terminal</h3><p>Capture a thought without leaving your editor. Use the keyboard to work through an outline, or call the command line from your own scripts.</p></article>
+        <article><h3>In your browser</h3><p>Open the local web client to plan a week, reschedule an appointment or work through a checklist. The notes stay in the same notebook.</p></article>
+      </div>
+    </div>
+  </section>
+  <section id="start">
+    <div class="wrap section">
+      <p class="label">Get started</p>
+      <div class="heading">
+        <h2>Keep the <em>original.</em></h2>
+        <p>Hypomnema stores your writing as Org source with revision history in Kairos. Export plain text when you need it. This is a development build: start with a sample book and read the backup and encryption guidance before using it for private work.</p>
+      </div>
+      <div class="actions">
+        <a class="button" href="https://github.com/parenworks/hypomnema/blob/main/README.org">Linux setup &#8599;</a>
+        <a class="link" href="https://github.com/parenworks/hypomnema/blob/main/GUIDE.org">Notebook guide &#8599;</a>
+      </div>
+    </div>
+  </section>
+</main>
+<footer class="wrap">
+  <a class="brand" href="/"><img src="/mark.svg" alt="" width="36" height="32">Hypomnema</a>
+  <a href="https://github.com/parenworks/hypomnema/blob/main/LICENSE">AGPL-3.0-or-later</a>
+  <a href="https://fluxion.paren.works/">Fluxion</a>
+  <a href="https://kairos.paren.works/">Kairos</a>
+  <a href="https://paren.works/projects">Paren.Works &#8599;</a>
+</footer>

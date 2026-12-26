@@ -1,0 +1,42 @@
+#+title: Hypomnema public website
+
+* Local preview
+
+This is a separate application, not the personal =hypo web= listener. Run
+from =site/= with SBCL, Quicklisp and sibling =Fluxion= and =kairos=
+checkouts. Set =FLUXION_ROOT= and =KAIROS_ROOT= to absolute directories
+to override them. Tested with Fluxion =a615ea9= and Kairos =c5346fd=.
+
+#+begin_src sh
+PORT=25416 sbcl --noinform --non-interactive --load server.lisp
+#+end_src
+
+Open http://127.0.0.1:25416/. The default listener is loopback port
+5316. Set =HYPO_SITE_BUILD= to an absolute filename when loading the
+server to build an executable. Run the executable from =site/= with the
+assets listed in =*assets*= available in their checkout locations.
+Rebuild after HTML or Lisp changes. Newsreader Italic is bundled under
+the SIL Open Font License; the other fonts use the application's existing
+notices in [[file:../NOTICES.org][NOTICES.org]].
+
+* Isolation
+
+The example models one note, one optional project and up to six tasks.
+Each submission sends the complete form to =/sample=. A new Kairos
+transactor without a WAL builds a view for this request. The view links
+the note to its project and retrieves tasks through a reverse reference.
+Open, dated tasks appear in chronological order. No transactor or visitor
+state is retained across requests. Only the browser tab holds the draft.
+
+The sample does not load Hypomnema's personal notebook, web listener,
+modules or reminder services. It is an illustrative workflow, not a
+private notebook. Do not enter real information. Do not enable body
+logging or point a public reverse proxy at the personal web listener.
+
+* Browser checks
+
+With Chromium installed, run against the local preview:
+
+#+begin_src sh
+uv run --no-project --with playwright python check.py http://127.0.0.1:25416
+#+end_src
