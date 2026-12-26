@@ -1,0 +1,20 @@
+[Unit]
+Description=Hypomnema Personal workspace behind Tailscale Serve
+
+[Service]
+Type=exec
+WorkingDirectory=%h/SourceCode/hypomnema
+Environment=HYPO_DB=%h/.local/share/hypomnema/book.log
+Environment=HYPO_PORT=5231
+Environment=HYPO_WEB_DOCUMENTS=%h/.config/hypomnema/web-documents.sha256
+EnvironmentFile=%h/.config/hypomnema/tailnet.env
+UnsetEnvironment=HYPO_KEY_FILE HYPO_EXTENSIONS
+ExecStart=%h/.local/bin/hypo web --tailnet
+UMask=0077
+NoNewPrivileges=yes
+Restart=on-failure
+RestartSec=15
+TimeoutStopSec=45
+
+[Install]
+WantedBy=default.target

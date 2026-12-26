@@ -18,6 +18,12 @@ void Backend::setImportFile(const QString &path) {
     m_importFile = QFileInfo(path).absoluteFilePath();
 }
 
+QString Backend::localMessage(const QUrl &url) const {
+    if (!url.isLocalFile() || !url.host().isEmpty()) return {};
+    const auto path = url.toLocalFile();
+    return path.endsWith(".eml", Qt::CaseInsensitive) ? path : QString();
+}
+
 void Backend::portalError() {
     if (!m_requestPath.isEmpty())
         QDBusConnection::sessionBus().disconnect(service, m_requestPath, request, "Response",

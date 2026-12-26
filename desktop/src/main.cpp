@@ -1,4 +1,6 @@
 #include <QFontDatabase>
+#include <QFile>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QIcon>
 #include <QKeySequence>
@@ -19,19 +21,42 @@
 #include "writing.h"
 
 int main(int argc, char *argv[]) {
+    const bool mail = argc == 3 && !std::strcmp(argv[1], "--mail");
+    const bool eml = argc == 2 && QString::fromLocal8Bit(argv[1]).endsWith(".eml", Qt::CaseInsensitive);
     if (argc > 1) {
         if (!std::strcmp(argv[1], "--version")) {
             std::puts("Hypomnema Desktop 0.1.0");
             return 0;
         }
         if (!std::strcmp(argv[1], "--help")) {
-            std::puts("hypomnema [--dashboard | --today | --capture | FILE.org]");
+            std::puts("hypomnema [--dashboard | --today | --capture | FILE.org | FILE.eml | --mail correspondence|note|task|project]");
             return 0;
         }
-        if (argc != 2 || (std::strcmp(argv[1], "--capture") && std::strcmp(argv[1], "--today")
+        if (!mail && !eml && (argc != 2 || (std::strcmp(argv[1], "--capture") && std::strcmp(argv[1], "--today")
                           && std::strcmp(argv[1], "--dashboard")
-                          && !QString::fromLocal8Bit(argv[1]).endsWith(".org", Qt::CaseInsensitive)))
+                          && !QString::fromLocal8Bit(argv[1]).endsWith(".org", Qt::CaseInsensitive))))
             return 1;
+    }
+    QVariantMap mailInput;
+    if (mail) {
+        const auto mode = QString::fromLocal8Bit(argv[2]);
+        if (!QStringList{"correspondence", "note", "task", "project"}.contains(mode)) return 1;
+        QFile input;
+        if (!input.open(stdin, QIODevice::ReadOnly)) return 1;
+        constexpr int limit = 4 * 1024 * 1024;
+        QByteArray bytes;
+        while (bytes.size() <= limit) {
+            auto chunk = input.read(qMin(qsizetype(65536), limit + 1 - bytes.size()));
+            if (chunk.isEmpty()) break;
+            bytes.append(chunk);
+        }
+        if (input.error() != QFileDevice::NoError || bytes.isEmpty() || bytes.size() > limit || bytes.startsWith("From ")) {
+            std::fputs("Choose one message up to 4 MiB.\n", stderr);
+            return 1;
+        }
+        mailInput = {{"kind", mode}, {"message", QString::fromLatin1(bytes.toBase64())}};
+    } else if (eml) {
+        mailInput = {{"path", QFileInfo(QString::fromLocal8Bit(argv[1])).absoluteFilePath()}};
     }
     QGuiApplication app(argc, argv);
     app.setApplicationName("hypomnema");
@@ -58,7 +83,7 @@ int main(int argc, char *argv[]) {
     const bool capture = argc == 2 && !std::strcmp(argv[1], "--capture");
     const bool today = argc == 2 && !std::strcmp(argv[1], "--today");
     const bool dashboard = argc == 2 && !std::strcmp(argv[1], "--dashboard");
-    if (argc == 2 && !capture && !today && !dashboard) backend.setImportFile(QString::fromLocal8Bit(argv[1]));
+    if (argc == 2 && !capture && !today && !dashboard && !eml) backend.setImportFile(QString::fromLocal8Bit(argv[1]));
     app.setQuitOnLastWindowClosed(false);
     QObject::connect(&app, &QGuiApplication::lastWindowClosed, &backend, &Backend::shutdown);
     // Closing was already confirmed, or the offscreen harness finished.
@@ -75,6 +100,7 @@ int main(int argc, char *argv[]) {
     const auto writing = qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT") ? QVariantMap{} : Writing::load(prefs);
     QVariantMap initial = writing;
     initial["capture"] = capture;
+    initial["mailInput"] = mailInput;
     initial["startToday"] = today;
     initial["startDashboard"] = dashboard;
     if (remember || ((today || dashboard) && !qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT")))

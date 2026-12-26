@@ -1,4 +1,13 @@
 {
+  "Check the message, date and selections. Choose one .eml up to 4 MiB.": "Kontroller beskeden, datoen og valgene. Vælg én .eml på højst 4 MiB.",
+  "Import correspondence": "Importér korrespondance",
+  "Correspondence": "Korrespondance",
+  "Already captured in note #%1": "Allerede gemt i note #%1",
+  "Proposed task": "Foreslået opgave",
+  "Unspecified": "Ikke angivet",
+  "Incoming": "Indgående",
+  "Outgoing": "Udgående",
+  "Save with original .eml": "Gem med original .eml",
   "Use one notebook and only projects, requests, agenda or pipeline for a project scope.": "Vælg én notesbog og kun projekter, forespørgsler, dagsorden eller muligheder ved projektafgrænsning.",
   "%1 selected, %2 need attention, %3 overdue, %4 excluded": "%1 valgt, %2 kræver tilsyn, %3 forfaldne, %4 udeladt",
   "Audience": "Målgruppe",

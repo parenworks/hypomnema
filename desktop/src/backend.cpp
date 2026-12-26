@@ -354,6 +354,9 @@ void Backend::receiveReply(const QJsonObject &data) {
         const auto document = data.value("preview").toObject().toVariantMap();
         if (op == "split-preview") emit splitPreviewReady(document);
         else emit previewReady(document);
+    } else if (op.startsWith("mail-") && data.contains("error")) {
+        m_error = data.value("error") == "stale" ? tr("Changed elsewhere. Refresh before trying again.")
+            : tr("Check the message, date and selections. Choose one .eml up to 4 MiB.");
     } else if (op == "reload-extensions" && data.contains("error")) {
         m_error = tr("Could not reload extensions. Check your Lisp file.");
     } else if (op.startsWith("studio-")) {

@@ -6,6 +6,7 @@ import QtQuick.Controls.Material
 ApplicationWindow {
     id: frame
     property bool capture: false
+    property var mailInput: ({})
     property bool startToday: false
     property bool startDashboard: false
     property int appearance: 0

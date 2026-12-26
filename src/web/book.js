@@ -22,9 +22,82 @@ new MutationObserver(syncAppearance).observe(document.documentElement, {
 });
 syncAppearance();
 
+function inspectFile(button) {
+  const {path, copy} = button.dataset;
+  const dialog = document.createElement("dialog");
+  dialog.className = "link-dialog file-dialog";
+  dialog.setAttribute("aria-labelledby", "file-title");
+  dialog.innerHTML = `<h3 id="file-title"></h3>
+    <p class="file-path" dir="ltr"></p><p role="status"></p><pre hidden></pre>
+    <footer><button type="button" class="copy-path">Copy path</button>
+    <a hidden>Download copy</a><button type="button" class="primary">Close</button></footer>`;
+  dialog.querySelector("h3").textContent = button.textContent;
+  const location = dialog.querySelector(".file-path");
+  location.textContent = path;
+  const status = dialog.querySelector("[role=status]");
+  const download = dialog.querySelector("a");
+  const controller = new AbortController();
+  dialog.querySelector(".copy-path").onclick = async event => {
+    const control = event.currentTarget;
+    try {
+      await navigator.clipboard.writeText(path);
+      control.textContent = "Copied";
+    } catch {
+      window.getSelection().selectAllChildren(location);
+      control.textContent = "Path selected";
+    }
+  };
+  dialog.querySelector(".primary").onclick = () => dialog.close();
+  dialog.onclose = () => {
+    controller.abort();
+    if (download.hasAttribute("href")) URL.revokeObjectURL(download.href);
+    dialog.remove();
+  };
+  document.body.append(dialog);
+  dialog.showModal();
+  if (!copy) {
+    status.textContent = "This file is on the workstation. Open it in Hypomnema Desktop or attach a copy to this note.";
+    return;
+  }
+  status.textContent = "Loading saved copy…";
+  fetch(copy, {signal: controller.signal}).then(async response => {
+    if (!response.ok) throw new Error();
+    const binary = atob(await response.text());
+    if (!dialog.open) return;
+    const bytes = Uint8Array.from(binary, c => c.charCodeAt(0));
+    download.href = URL.createObjectURL(new Blob([bytes], {type: "application/octet-stream"}));
+    download.download = path.split("/").pop();
+    download.hidden = false;
+    status.textContent = copy.startsWith("/attachment/") ? "Same-name attachment from this note" : "Pinned workstation copy";
+    if (bytes.length > 512 * 1024 || bytes.includes(0)) return;
+    const preview = dialog.querySelector("pre");
+    try {
+      preview.textContent = new TextDecoder("utf-8", {fatal: true}).decode(bytes);
+      preview.hidden = false;
+    } catch { /* Binary attachments are download-only. */ }
+  }).catch(() => { status.textContent = "This copy is unavailable. Refresh the note and try again."; });
+}
+
+let passage;
+function followPassage() {
+  if (!passage) return;
+  const article = document.getElementById("reading-" + passage.note);
+  if (!article) return;
+  const target = article.querySelector(`[data-block="${passage.block}"]`);
+  passage = null;
+  target?.scrollIntoView({block: "center"});
+}
+new MutationObserver(followPassage).observe(workspace, {childList: true, subtree: true});
+
 workspace.addEventListener("click", event => {
+  const file = event.target.closest(".file-link");
+  if (file) return inspectFile(file);
+  const link = event.target.closest(".note-link");
+  passage = link && Number(link.dataset.anchor)
+    ? {note: link.dataset.paramArg, block: Number(link.dataset.anchor)} : null;
+  if (passage) followPassage();
   const label = event.target.closest(".task-label");
-  if (label && !event.target.closest("a") && !window.getSelection().toString())
+  if (label && !event.target.closest("a,button") && !window.getSelection().toString())
     label.previousElementSibling.click();
   const mark = event.target.closest("[data-mark]")?.dataset.mark;
   if (mark) formatSelection(mark);

@@ -11,6 +11,7 @@
   hypo desktop --dashboard       Open the management dashboard
   hypo dashboard | dashboard-json   Operational review for this notebook
   hypo web                       Start private loopback web workspace
+  hypo web --tailnet             Owner workspace behind Tailscale Serve
   hypo modules | module-info NAME | module-history [NAME]
   hypo module-check NAME | module-enable NAME | module-disable NAME
   hypo module-check NAME upgrade | module-upgrade NAME
@@ -137,6 +138,10 @@
   hypo crm ID | crm-project PROJECT_OR_PROGRAMME_ID
   hypo crm-review ID EVIDENCE DATE SOURCE RELEVANCE NEXT   Use empty strings to clear
   hypo log-contact ID TEXT       Record correspondence without sending it
+  hypo correspondence list [PROJECT]
+  hypo correspondence import FILE.eml|- [--project ID] [--contact ID] [--organisation ID]
+       [--kind correspondence|note|project|task] [--direction incoming|outgoing]
+       [--follow-up YYYY-MM-DD] [--confirm TOKEN]   Preview first, then repeat to import
   hypo request-new PROJECT FROM SUBJECT [CATEGORY [DUE [STEPS [CONTACT]]]]  Read text on stdin
   hypo request-mail PROJECT [CATEGORY [DUE [STEPS [CONTACT]]]]  Read plain mail on stdin
   hypo requests [all] | request ID [BASIS]
@@ -548,6 +553,45 @@ HYPO_KEY_FILE opens an encrypted book. HYPO_BACKUP_KEY_FILE selects an archive k
               (when (peek-char t stream nil) (error "Unexpected text after report definition."))
               (hypomnema::checked-definition data))))))
 
+(defun message-input (name)
+  (if (equal name "-")
+      (let ((buffer (make-array (1+ hypomnema::+mail-limit+) :element-type '(unsigned-byte 8)))
+            (stream (sb-sys:make-fd-stream 0 :input t :element-type '(unsigned-byte 8) :auto-close nil)))
+        (subseq buffer 0 (read-sequence buffer stream)))
+      (hypomnema::mail-file (uiop:parse-native-namestring name))))
+
+(defun mail-command (book args)
+  (cond
+    ((and (equal (first args) "list") (<= (length args) 2))
+     (multiple-value-bind (notes rows) (library-snapshot book)
+       (when (second args)
+         (let ((project (find (number-arg (second args)) rows :key #'id)))
+           (unless (and project (equal "project" (record-kind project))) (error "Choose a project."))
+           (setf notes (record-documents project notes))))
+       (dolist (note notes)
+         (when (property note "mail/metadata")
+           (let ((data (yason:parse (property note "mail/metadata"))))
+             (format t "#~D  ~A  ~A  ~A~{  ~A~}~%" (id note) (property note "mail/direction")
+                     (safe-text (gethash "date" data)) (safe-text (title note))
+                     (loop for part in (gethash "files" data)
+                           append (loop for item in (gethash "editions" part) collect (gethash "reference" item)))))))))
+    ((and (equal (first args) "import") (second args))
+     (let ((options (hypomnema::report-fields)))
+       (loop for (flag value) on (cddr args) by #'cddr do
+         (unless value (error "Missing correspondence option value."))
+         (cond ((member flag '("--project" "--contact" "--organisation") :test #'equal)
+                (setf (gethash (subseq flag 2) options) (number-arg value)))
+               ((member flag '("--kind" "--direction") :test #'equal)
+                (setf (gethash (subseq flag 2) options) value))
+               ((equal flag "--follow-up") (setf (gethash "followUp" options) value))
+               ((equal flag "--confirm") (setf (gethash "token" options) value))
+               (t (error "Unknown correspondence option."))))
+       (let ((result (hypomnema::correspondence book (message-input (second args)) options)))
+         (if (typep result 'document)
+             (format t "#~D  b~D  ~A~%" (id result) (revision result) (safe-text (title result)))
+             (write-line (json result))))))
+    (t (error "Use correspondence list or correspondence import FILE.eml."))))
+
 (defun main (args)
   (let ((op (first args)) (a (second args)) (b (third args)) (c (fourth args)))
     (when (member op '("help" "--help" "-h") :test #'equal)
@@ -564,6 +608,7 @@ HYPO_KEY_FILE opens an encrypted book. HYPO_BACKUP_KEY_FILE selects an archive k
           ((or (member op '("modules" "home" "dev-scan") :test #'equal) (uiop:string-prefix-p "module-" op))
            (application-command book args))
           ((equal op "dev-run") (run-command book args))
+          ((equal op "correspondence") (mail-command book (rest args)))
           ((cmd "report-library" 0) (write-line (json (hypomnema::report-library book))))
           ((cmd "report-save" 1)
            (write-line (json (hypomnema::save-report-definition book (read-definition book a)))))

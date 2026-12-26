@@ -28,6 +28,7 @@
 }
 #v(4pt)
 #text(size: if brief { 18pt } else { 24pt }, weight: "bold", fill: ink, spec.title)
+#if standalone { v(15pt) }
 #if spec.scope != 0 and not standalone [ #label("Scope " + str(spec.scope)) ]
 #for source in report.sources {
   if not standalone {

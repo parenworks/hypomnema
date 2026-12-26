@@ -5,6 +5,7 @@
 #include <QProcess>
 #include <QQuickTextDocument>
 #include <QTimer>
+#include <QUrl>
 #include <QVariantMap>
 
 #include "notebooks.h"
@@ -74,6 +75,7 @@ public:
     Q_INVOKABLE QVariantMap schedulePreview(const QString &date, const QString &time, const QString &duration,
                                             const QString &lead, const QString &deadline) const;
     Q_INVOKABLE void chooseOrg(bool exporting);
+    Q_INVOKABLE QString localMessage(const QUrl &url) const;
     Q_INVOKABLE void chooseAttachment(qint64 id, qint64 revision, const QString &name);
     Q_INVOKABLE void chooseConsultPdf(qint64 record, qint64 revision);
     Q_INVOKABLE void chooseReport(const QString &format, const QVariantMap &fields);

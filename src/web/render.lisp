@@ -98,13 +98,9 @@
               (:raw (icon :folder)) name))))
        (:footer (:raw (icon :lock)) "Private notebook")))))
 
-(defun note-preview (note)
+(defun note-preview (note notes)
   (let* ((first (find-if (lambda (s) (plusp (length s))) (blocks note) :key #'source))
-         (text (typecase first
-                 (heading (subseq (source first) (1+ (depth first))))
-                 (check-item (subseq (source first) (+ 2 (hypomnema::marker first))))
-                 (text-block (source first))
-                 (t "Empty note"))))
+         (text (if first (hypomnema.presentation:preview-line first notes) "Empty note")))
     (subseq text 0 (min 100 (length text)))))
 
 (defun reminder-label (lead)
@@ -160,7 +156,7 @@
                  (let ((lead (property note "reminder")))
                    (format nil "~A~@[ / ~A~]" (or (hypomnema::event-range note) "All day")
                            (when lead (reminder-label lead))))
-                 (note-preview note)))
+                 (note-preview note (view-notes view))))
             (when (or (checklist-p note) (scheduled note) (property note "favorite"))
               (:small
                (multiple-value-bind (done total) (progress note)
@@ -174,47 +170,97 @@
              :data-on-click "/act" :data-param-op op :data-param-id (id note) :data-param-rev (revision note)
       (:raw (icon glyph)) (when (equal op "edit") "Edit"))))
 
-(defgeneric block-html (block note))
+(defvar *web-documents* nil)
 
-(defmethod block-html :around ((block text-block) note)
-  (let ((*print-pretty* nil)) (call-next-method)))
+(defun file-copy-url (path note)
+  (let* ((name (subseq path (1+ (or (position #\/ path :from-end t) -1))))
+         (entry (assoc (concatenate 'string "attachment/" name) (properties note) :test #'equal))
+         (document (assoc path *web-documents* :test #'equal)))
+    (cond (entry (format nil "/attachment/~D/~D/~D" (id note) (revision note) (third entry)))
+          (document (format nil "/document/~A" (second document))))))
 
-(defun inline-html (block)
+(defun run-html (run note)
+  (let* ((kind (gethash "kind" run)) (text (gethash "text" run)) (url (gethash "url" run))
+         (html (spinneret:with-html-string
+                 (cond
+                   ((equal kind "link")
+                    (:a :href url :title url :target "_blank" :rel "noopener noreferrer"
+                        :referrerpolicy "no-referrer" text))
+                   ((equal kind "wiki")
+                    (:button :type "button" :class "note-link" :title url :data-on-click "/act"
+                             :data-param-op "open" :data-param-arg (gethash "target" run)
+                             :data-anchor (gethash "anchor" run) text))
+                   ((equal kind "file")
+                    (:button :type "button" :class "file-link" :title url :data-path url
+                             :data-copy (file-copy-url url note) :aria-haspopup "dialog" text))
+                   ((equal kind "code") (:code text))
+                   (t (:span text))))))
+    (loop for mark across (gethash "marks" run "") do
+      (setf html (spinneret:with-html-string
+                   (ecase mark
+                     (#\* (:strong (:raw html))) (#\/ (:em (:raw html))) (#\+ (:s (:raw html)))))))
+    html))
+
+(defun runs-html (runs note)
   (let ((spinneret:*suppress-inserted-spaces* t) (*print-pretty* nil))
     (with-output-to-string (out)
-      (loop for run in (inline-runs block) for text = (run-text run) do
-        (write-string
-         (ecase (run-kind run)
-           (:link (spinneret:with-html-string
-                    (:a :href (run-url run) :title (run-url run) :target "_blank"
-                        :rel "noopener noreferrer" :referrerpolicy "no-referrer" text)))
-           (:bold (spinneret:with-html-string (:strong text)))
-           (:italic (spinneret:with-html-string (:em text)))
-           (:strike (spinneret:with-html-string (:s text)))
-           (:code (spinneret:with-html-string (:code text)))
-           (:plain (spinneret:with-html-string (:span text))))
-         out)))))
+      (loop for run across runs do (write-string (run-html run note) out)))))
 
-(defmethod block-html ((block text-block) note)
-  (declare (ignore note))
-  (spinneret:with-html-string (:div :class "line" (:raw (inline-html block)))))
-
-(defmethod block-html ((block heading) note)
-  (declare (ignore note))
-  (spinneret:with-html-string
-    (:h3 :class (when (> (depth block) 1) "sub") (:raw (inline-html block)))))
-
-(defmethod block-html ((block check-item) note)
-  (let ((done (checked-p block)))
+(defun block-html (row block note)
+  (let* ((runs (gethash "runs" row))
+         (html (if runs (runs-html runs note)
+                   (spinneret:with-html-string (:span (gethash "text" row)))))
+         (key (id block)))
     (spinneret:with-html-string
-      (:div :class (if done "task checked" "task")
-       (:button :class "item" :role "checkbox" :aria-label (block-content block)
-               :aria-checked (if done "true" "false")
-               :data-on-click "/act" :data-param-op "toggle" :data-param-arg (id block)
-               :data-param-id (id note) :data-param-rev (revision note)
-        (:span (when done (:raw (icon :check)))))
-       (:div :class "task-label" (:raw (inline-html block))
-        (when (item-day note block) (:small (format nil "   /   ~A" (item-day note block)))))))))
+      (typecase block
+        (heading (:h3 :data-block key :class (when (> (depth block) 1) "sub") (:raw html)))
+        (check-item
+         (let ((done (checked-p block)))
+           (:div :class (if done "task checked" "task") :data-block key
+            (:button :class "item" :role "checkbox" :aria-label (block-content block)
+                     :aria-checked (if done "true" "false")
+                     :data-on-click "/act" :data-param-op "toggle" :data-param-arg key
+                     :data-param-id (id note) :data-param-rev (revision note)
+             (:span (when done (:raw (icon :check)))))
+            (:div :class "task-label" (:raw html)
+             (when (item-day note block) (:small (format nil "   /   ~A" (item-day note block))))))))
+        (t (:div :class "line" :data-block key (:raw html)))))))
+
+(defun table-row-html (row note ruled)
+  (let ((cells (gethash "cells" row)) (header (gethash "tableHeader" row)))
+    (spinneret:with-html-string
+      (:tr :class (when ruled "ruled") :data-block (gethash "id" row)
+       (loop for i below (length (gethash "columns" row))
+             for html = (if (< i (length cells)) (runs-html (aref cells i) note) "") do
+               (if header (:th :scope "col" (:raw html)) (:td (:raw html))))))))
+
+(defun table-html (rows start end note)
+  (spinneret:with-html-string
+    (:div :class "org-table" :tabindex "0" :role "region" :aria-label "Table"
+     (:table
+      (when (gethash "tableHeader" (aref rows start))
+        (:thead
+         (loop for i from start below end for row = (aref rows i)
+               while (gethash "tableHeader" row) do (:raw (table-row-html row note nil)))))
+      (:tbody
+       (loop for i from start below end for row = (aref rows i)
+             when (and (gethash "cells" row) (not (gethash "tableHeader" row))) do
+               (:raw (table-row-html row note (and (> i start) (gethash "tableRule" (aref rows (1- i))))))))))))
+
+(defun note-body-html (note notes)
+  (let* ((*print-pretty* nil)
+         (blocks (coerce (blocks note) 'vector))
+         (rows (hypomnema.presentation:presentation-blocks blocks notes)))
+    (flet ((table-p (row) (or (gethash "cells" row) (gethash "tableRule" row))))
+      (with-output-to-string (out)
+        (loop with i = 0 while (< i (length rows)) for row = (aref rows i) do
+          (if (table-p row)
+              (let ((end (or (position-if-not #'table-p rows :start i) (length rows))))
+                (write-string (table-html rows i end note) out)
+                (setf i end))
+              (progn
+                (write-string (block-html row (aref blocks i) note) out)
+                (incf i))))))))
 
 (defun schedule-label (note)
   (let ((lead (property note "reminder")))
@@ -326,7 +372,7 @@
                      :data-param-rev (revision note) :data-param-arg (topic-key page)
                      :aria-pressed (if (in-topic-p note page) "true" "false")
              (:raw (icon (if (in-topic-p note page) :check :plus))) (title page)))))
-       (dolist (block (blocks note)) (:raw (block-html block note)))
+       (:raw (note-body-html note all))
        (when (topic-p note)
          (:h3 "Linked documents")
          (dolist (member (topic-members all note))

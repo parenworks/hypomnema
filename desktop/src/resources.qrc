@@ -24,6 +24,7 @@
         <file>Capacity.qml</file>
         <file>Portfolio.qml</file>
         <file>RequestInbox.qml</file>
+        <file>Correspondence.qml</file>
         <file>ReportBook.qml</file>
         <file>ReportStudio.qml</file>
         <file>GuestAccess.qml</file>

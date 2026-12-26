@@ -11,10 +11,12 @@ test:
 	python3 tests/research.py
 	python3 tests/billing.py
 	python3 tests/publishing.py
+	python3 tests/correspondence.py
 	python3 tests/migration.py
 
 test-web:
 	python3 tests/web.py
+	python3 tests/tailnet.py
 	python3 tests/portal.py
 
 image:

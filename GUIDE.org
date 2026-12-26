@@ -169,9 +169,28 @@ has no original file directory. A link does not attach or synchronise a
 file. Executables, desktop launchers and symbolic links cannot be opened
 from this prompt.
 
+The web reader shows the same labels. Click an internal link to visit its
+note, or a dotted file link to inspect and copy the workstation path.
+If this note has an attachment with the same filename, the dialog offers
+that saved copy, not the live file. UTF-8 text up to 512 KiB opens as
+plain text; use *Download copy* for the original bytes. Other paths are
+copy-only unless explicitly pinned. The server never opens a filesystem
+path supplied by a browser or by the text of a note.
+
+To pin a specific version of a working file for the owner workspace,
+set =HYPO_WEB_DOCUMENTS= to a private manifest of =sha256sum= lines
+using absolute paths. The tailnet service uses
+=~/.config/hypomnema/web-documents.sha256=. Review the list locally:
+all pinned contents are available to the owner workspace. Restart the
+web service after changing the list. Each start loads only regular files
+up to 4 MiB whose checksums still match. Until restart the pinned copies
+stay in memory, even if the originals change. Nothing is added to the
+notebook or guest portal.
+
 Write tables in Source, using pipes between cells and a rule such as
-=|---+---|= below the headings. The desktop reader and Preview align
-columns and wrap long cells. Examples inside literal blocks stay literal.
+=|---+---|= below the headings. The desktop reader, Preview and web reader
+align columns and wrap long cells. On a phone, scroll a wide table sideways
+without moving the page. Examples inside literal blocks stay literal.
 
 In the terminal workspace, press =W= on a note to append a link. Press
 =L=, select a destination and press Enter to open it with =xdg-open=.
@@ -1244,12 +1263,37 @@ browser. Press Ctrl-C in the terminal to stop it. Use =HYPO_PORT= to
 choose a different port from 5230. Web dependencies load on demand and
 are not part of the terminal executable.
 
-The server binds only to 127.0.0.1. The link grants editing access for
+The default server binds only to 127.0.0.1. The link grants editing access for
 that run. Keep it private, do not proxy the listener or share the link.
 This is a single-user workspace, not a multi-user or remote service.
 The responsive layout works in a narrow browser, but a phone on another
 device cannot reach this listener. Tabs in the same browser profile share
 one Fluxion session; use one editing tab at a time.
+
+For owner access from other devices, use the separate =hypo web --tailnet=
+mode on a trusted single-user host. This is an editing workspace, not the
+guest portal. Only Tailscale Serve may proxy its loopback backend. Local
+processes are trusted: they can supply the same headers. Do not use a
+shared host, public proxy, Funnel or a port forward to the backend.
+
+1. Check =tailscale serve status= for a free HTTPS port. Configure
+   =~/.config/hypomnema/tailnet.env= (mode 0600) with the exact public
+   authority, e.g. =HYPO_TAILNET_HOST=machine.example.ts.net:8443= and
+   =HYPO_TAILNET_LOGIN=owner@example.org=, your exact Tailscale login.
+2. With the standard checkout and launcher, run
+   =systemctl --user enable --now "$PWD/systemd/hypomnema-tailnet.service"=
+   from the repository root. This selects Personal only, not the active
+   desktop notebook. The service runs with your user manager.
+3. Run =tailscale serve --bg --https=8443 http://127.0.0.1:5231= and
+   open the resulting HTTPS address from your own Tailscale devices.
+   HTTPS certificate issuance can publish the machine DNS name.
+   Restrict access with tailnet policy. All devices on the allowed login
+   with network access have owner rights. Remove a lost device in Tailscale.
+   Fluxion expires idle sessions after an hour; on reload Serve authenticates
+   you again. A browser session is not an independent account.
+4. To disable, run =tailscale serve --https=8443 off= and
+   =systemctl --user disable --now hypomnema-tailnet.service=. Stop the
+   service to close active streams. Do not reset unrelated Serve routes.
 
 Use the same =HYPO_DB= and =HYPO_KEY_FILE= settings as the terminal
 notebook. To try a disposable notebook instead:
@@ -2201,6 +2245,55 @@ payments and continuing costs but no new work after the horizon.
   to compare the old plan with today's linked transactions. Use
   =hypo finance ID b42= for the original figures and actuals as known
   then. Ordinary forecasts never post payments or move funds.
+
+* Correspondence
+
+Choose *Import correspondence* in the desktop navigator. Pick one or
+more local =.eml= files, drop them on the reading workspace or use
+*Open with Hypomnema*. In Thunderbird, Ctrl-S saves a message as =.eml=.
+Review each file separately. Skip advances without saving; Cancel leaves
+the remaining files untouched. Confirm the displayed notebook, direction,
+contact, organisation and project. The suggested direction uses
+=HYPO_MAIL_ADDRESS= or the business profile From address, not proof of
+identity. A dated follow-up is optional and reminds you at 09:00 local
+time. A proposed task requires a project and waits in Requests until
+reviewed. Neither a note nor correspondence creates a commitment.
+
+For aerc, add these bindings in both =[messages]= and =[view]=. Use
+=:reload -B= and select exactly one message. The background pipe opens a
+desktop review window. No mailbox password or new mail connection is needed.
+
+#+begin_example
+hc = :pipe -bm $HOME/.local/bin/hypomnema --mail correspondence<Enter>
+hp = :pipe -bm $HOME/.local/bin/hypomnema --mail project<Enter>
+hn = :pipe -bm $HOME/.local/bin/hypomnema --mail note<Enter>
+ht = :pipe -bm $HOME/.local/bin/hypomnema --mail task<Enter>
+#+end_example
+
+For terminal use, review the JSON first. Repeat with its token to save
+in the same notebook. Use =-= for stdin and provide the same bytes on
+both calls. Changes to the notebook or source invalidate the preview.
+
+#+begin_src sh
+hypo correspondence import saved.eml --project 18 --contact 42
+hypo correspondence import saved.eml --project 18 --contact 42 --confirm TOKEN
+hypo correspondence list 18
+hypo extract NOTE_ID message.eml recovered.eml
+cmp saved.eml recovered.eml
+#+end_src
+
+The original is an ordinary notebook attachment, not a link to the mail
+folder. It is encrypted at rest only in an encrypted notebook. The limit
+is 4 MiB for the whole message, 100000 decoded text characters, 5000
+newlines and 128 attachments. The decoder requires Python 3. It prefers
+plain text and reduces HTML to text without loading external resources.
+The searchable note shows safe text, not executable HTML. Preserve the
+original for exact syntax, headers and attachments. Treat mail as private
+when sharing or including notes in reports. The importer refuses duplicate
+Message-IDs or identical originals and links to an earlier captured parent
+when References or In-Reply-To match. It recognises retained PDFs by
+SHA-256 and verifies the stored edition. Importing does not issue,
+approve, distribute or send anything.
 
 * Requests and approvals
 

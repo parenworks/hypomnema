@@ -1,5 +1,6 @@
 """Exercise the real Fluxion client against a disposable notebook using ChromeDriver."""
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -36,7 +37,7 @@ def driver_call(url, data=None, method=None):
         return json.load(stream)["value"]
 
 
-def check_browser(driver, link, cli):
+def check_browser(driver, link, cli, pinned):
     def ready():
         try:
             return driver_call(driver + "/status")["ready"]
@@ -122,13 +123,47 @@ def check_browser(driver, link, cli):
         js('q("[name=address]").value="https://example.org/p?a=1&b=2";'
            'q(".link-dialog form").requestSubmit()')
         wait('q("textarea").value.endsWith("[[https://example.org/p?a=1&b=2][paper]]")')
-        js('q("textarea").value+="\\nSee https://example.org/end. [[file:/tmp/x][ignore]] <img>\\n'
-           '#+begin_src\\nhttps://example.org/literal\\n#+end_src";q(".editor").requestSubmit()')
+        example = ("\nSee https://example.org/end. [[file:/tmp/x][Local file]] <img>\n"
+                   "| Host | Notes | Price | File |\n|---+---+---+---|\n"
+                   f"| A | [[hypo:1][Groceries]] | 15 | [[file:{pinned}][Providers.org]] |\n"
+                   "| B | | -3 | [[file:../lab.txt][Lab]] |\n| C | =code= |\n"
+                   "#+begin_src\n| [[file:/tmp/literal]] |\nhttps://example.org/literal\n#+end_src")
+        js('q("textarea").value+=' + json.dumps(example) + ';q(".editor").requestSubmit()')
         wait('q(".task-label a")?.innerText==="paper"')
         assert js('return document.querySelectorAll(".writing a").length') == 2
         assert js('return q(".task-label a").href') == "https://example.org/p?a=1&b=2"
         assert js('return q(".line a").href') == "https://example.org/end"
-        assert js('return q(".line").innerText') == "See https://example.org/end. [[file:/tmp/x][ignore]] <img>"
+        assert js('return q(".line").innerText') == "See https://example.org/end. Local file <img>"
+        assert js('return q(".org-table thead tr").cells.length') == 4
+        assert js('return [...q(".org-table tbody").rows].map(r=>[...r.cells].map(c=>c.innerText))') == [
+            ["A", "Groceries", "15", "Providers.org"], ["B", "", "-3", "Lab"], ["C", "code", "", ""]]
+        assert js('return q(".org-table code").innerText === "code" && q(".note-link").dataset.paramArg==="1"')
+        assert js('return q(".writing").innerText.includes("| [[file:/tmp/literal]] |")')
+        assert js('return document.querySelectorAll(".org-table").length') == 1
+        click(".line .file-link")
+        wait('q(".file-dialog[open] .file-path")?.textContent==="/tmp/x"')
+        assert js('return !q(".file-dialog a").hasAttribute("href")')
+        click(".file-dialog .primary")
+        wait('!q(".file-dialog")')
+        click(".org-table .file-link")
+        wait('q(".file-dialog pre")?.textContent==="Pinned <img> A & B"')
+        assert not js('return !!q(".file-dialog img")')
+        click(".file-dialog .primary")
+        wait('!q(".file-dialog")')
+        # The earlier conflict made a new note; attach evidence to that copy.
+        current = js('return q("article").id.split("-")[1]')
+        cli("attach", current, str(pinned.parent / "lab.txt"))
+        wait('q(".org-table tbody tr:nth-child(2) .file-link")?.dataset.copy')
+        click(".org-table tbody tr:nth-child(2) .file-link")
+        wait('q(".file-dialog pre")?.textContent==="Archived evidence"')
+        click(".file-dialog .primary")
+        wait('!q(".file-dialog")')
+        click("[data-param-op=edit]")
+        wait('q("textarea")')
+        assert js('return q("textarea").value').endswith(example)
+        click("[data-param-op=cancel]")
+        wait('q(".org-table")')
+        print("PASS: semantic Org tables, wiki links, pinned files, saved copies and untouched editor source")
         assert js('return q(".line a").target==="_blank" && q(".line a").rel.includes("noreferrer")')
         js('q(".task-label a").addEventListener("click",e=>e.preventDefault());q(".task-label a").click()')
         assert js('return q(".task .item").getAttribute("aria-checked")==="false"')
@@ -463,11 +498,18 @@ def run(root):
 (define-record-view reading "Reading projects" (rows)
   (remove-if-not (lambda (row) (equal "Reading" (record-value row "status"))) rows))''')
     env.update(HYPO_EXTENSIONS=str(tools))
+    pinned = root / "VPS providers #1.org"
+    pinned.write_text("Pinned <img> A & B")
+    manifest = root / "web-documents.sha256"
+    manifest.write_text(f"{hashlib.sha256(pinned.read_bytes()).hexdigest()}  {pinned}\n")
+    env.update(HYPO_WEB_DOCUMENTS=str(manifest))
 
     def cli(*args, stdin=None):
         return subprocess.check_output([APP, *args], env=env, text=True, input=stdin, timeout=30)
 
     cli("note", "Groceries", "\n- [ ] Coffee")
+    saved = root / "lab.txt"
+    saved.write_text("Archived evidence")
     base = "http://127.0.0.1:" + env["HYPO_PORT"]
     log = root / "web.log"
     with log.open("w") as output, subprocess.Popen([APP, "web"], env=env, stdout=output) as server:
@@ -477,7 +519,7 @@ def run(root):
                 return next((line for line in log.read_text().splitlines() if line.startswith(base + "/enter#")), None)
 
             link = until(startup, 40)
-            for path in ("/", "/sse"):
+            for path in ("/", "/sse", "/attachment/1/2/3", "/document/" + hashlib.sha256(pinned.read_bytes()).hexdigest()):
                 try:
                     urlopen(base + path, timeout=3)
                 except HTTPError as error:
@@ -488,7 +530,7 @@ def run(root):
             with subprocess.Popen(["chromedriver", f"--port={number}", "--log-level=WARNING"],
                                   stdout=subprocess.DEVNULL) as driver:
                 try:
-                    check_browser(f"http://127.0.0.1:{number}", link, cli)
+                    check_browser(f"http://127.0.0.1:{number}", link, cli, pinned)
                 finally:
                     driver.terminate()
         finally:

@@ -127,8 +127,19 @@ progress::-webkit-progress-value {background:var(--green)}
 .line {white-space:pre-wrap;line-height:1.8;font-size:1.06rem;min-height:1em}
 h3 {font-size:1.48rem;letter-spacing:-.03em;margin:1.15em 0 .52em;color:var(--heading)}
 h3.sub {font-size:1.2rem}
-.writing a {color:var(--green);text-underline-offset:3px;overflow-wrap:anywhere}
-.writing a:hover {color:var(--accent)}
+.writing .note-link,.writing .file-link {display:inline;padding:0;border-radius:2px;text-decoration:underline;white-space:inherit}
+.writing .file-link {text-decoration-style:dotted}
+.writing a,.writing .note-link,.writing .file-link {color:var(--green);text-underline-offset:3px;overflow-wrap:anywhere}
+.writing a:hover,.writing .note-link:hover,.writing .file-link:hover {color:var(--accent)}
+.org-table {margin:1em 0;max-width:100%;overflow:auto;border:1px solid var(--stroke);border-radius:9px;scrollbar-width:thin}
+.org-table table {width:100%;border-collapse:collapse;text-align:start;font-size:.94rem;line-height:1.55;font-variant-numeric:tabular-nums}
+.org-table th,.org-table td {min-width:7.5rem;padding:10px 14px;vertical-align:top;text-align:start;white-space:pre-wrap}
+.org-table tr>*+* {border-inline-start:1px solid var(--edge)}
+.org-table th {color:var(--heading);background:var(--selected);font-weight:700}
+.org-table tbody tr:nth-child(even) {background:var(--wash)}
+.org-table tr+tr {border-top:1px solid var(--edge)}
+.org-table tr.ruled {border-top:2px solid var(--selected-edge)}
+.org-table tbody tr:hover {background:var(--hover)}
 .writing code {font:400 .92em var(--mono);color:var(--accent);background:var(--field);padding:1px 4px}
 .task {display:flex;align-items:center;gap:5px;min-height:45px;cursor:pointer}
 .task:hover {background:var(--hover)}
@@ -147,6 +158,15 @@ h3.sub {font-size:1.2rem}
 .link-dialog label {display:grid;gap:6px;margin-bottom:15px}
 .link-dialog input {min-width:0;width:100%;padding:10px;border:1px solid var(--stroke);border-radius:6px;background:var(--field)}
 .link-dialog footer {justify-content:end}
+.file-dialog {width:min(820px,94vw);overflow-wrap:anywhere}
+.file-dialog h3 {margin:0 0 .5em}
+.file-dialog .file-path,.file-dialog pre {font:.9rem/1.6 var(--mono);white-space:pre-wrap;user-select:text}
+.file-dialog .file-path {color:var(--green)}
+.file-dialog [role=status] {margin:1em 0;color:var(--muted)}
+.file-dialog pre {max-height:50dvh;overflow:auto;padding:14px;background:var(--wash);border-radius:8px}
+.file-dialog a:not([hidden]) {align-self:center;padding:8px;color:var(--green);text-underline-offset:3px}
+.file-dialog .copy-path {margin-right:auto}
+@media(max-width:850px){.file-dialog footer {display:flex}.org-table th,.org-table td {min-width:6.5rem;padding:8px 10px}}
 .append {margin-top:23px;padding:3px 5px 3px 14px}
 .append button {color:var(--green)}
 .empty {text-align:center;margin:auto;padding:2rem;overflow:auto;isolation:isolate;

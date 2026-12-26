@@ -16,10 +16,11 @@
                (uiop:symbol-call :hypomnema.web :start-portal
                                  (uiop:symbol-call :hypomnema :open-notebook)
                                  (parse-integer (second args))))
-              ((equal args '("web"))
+              ((or (equal args '("web")) (equal args '("web" "--tailnet")))
                (ql:quickload :hypomnema/web :silent t)
                (uiop:symbol-call :hypomnema.web :start
-                                 (uiop:symbol-call :hypomnema :open-notebook)))
+                                 (uiop:symbol-call :hypomnema :open-notebook)
+                                 :tailnet (second args)))
               ((and (not image-p) (equal args '("test")))
                (ql:quickload :hypomnema/tests :silent t)
                (asdf:test-system :hypomnema))

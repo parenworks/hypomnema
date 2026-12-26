@@ -1,4 +1,13 @@
 {
+  "Check the message, date and selections. Choose one .eml up to 4 MiB.": "تحقق من الرسالة والتاريخ والاختيارات. اختر ملف ‎.eml واحدًا لا يتجاوز 4 MiB.",
+  "Import correspondence": "استيراد المراسلات",
+  "Correspondence": "المراسلات",
+  "Already captured in note #%1": "محفوظة بالفعل في الملاحظة رقم %1",
+  "Proposed task": "مهمة مقترحة",
+  "Unspecified": "غير محدد",
+  "Incoming": "وارد",
+  "Outgoing": "صادر",
+  "Save with original .eml": "حفظ مع ملف ‎.eml الأصلي",
   "Use one notebook and only projects, requests, agenda or pipeline for a project scope.": "لنطاق مشروع محدد، اختر دفترًا واحدًا وأقسام المشاريع أو الطلبات أو جدول الأعمال أو الفرص فقط.",
   "%1 selected, %2 need attention, %3 overdue, %4 excluded": "المحدد: %1، يحتاج للمراجعة: %2، المتأخر: %3، المستبعد: %4",
   "Audience": "الجمهور",

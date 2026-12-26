@@ -588,13 +588,17 @@ The web client escapes link text and suppresses the referrer. Native
 styled text uses run indices, never raw user markup. The preview uses
 the same block classifier without creating a revision.
 
-Only the desktop adapter projects Org file links into labelled runs.
+The shared presentation layer projects Org file links into labelled runs.
 The destination remains separate from the label and the original Org
-spelling. Reading a note does not access the filesystem. The file prompt
-shows the path before an explicit open action, separate from web URLs.
-Table rows retain their block IDs, including separator rows. The adapter
-computes column weights over the entire table, so scrolling individual
-rows into view does not change their alignment.
+spelling. The desktop prompt can open a document on the local machine.
+The web reader offers a path and, when available, a saved copy. Only the
+authenticated workspace can fetch a current note's attachment by note,
+revision and property ID, or a digest-pinned copy loaded at startup from
+the operator's manifest. No request supplies a filesystem path. The browser
+uses plain text or a download, never active markup. Guest routes are separate.
+Table rows retain their block IDs, including separator rows. The shared
+projection computes column weights for desktop virtualisation. The browser
+groups cells into semantic tables, with a header before the first rule.
 
 The source buffer owns the draft. The desktop adapter uses Organon
 inside emphasis spans to identify nested styles. The rich surface keeps
@@ -703,4 +707,9 @@ The local entry link uses a fresh random fragment per launch. The entry
 page removes the fragment and exchanges it for an HttpOnly SameSite cookie.
 Loopback host and origin checks, a fixed asset allowlist and Fluxion CSRF
 validation protect the workspace. This assumes trusted local processes.
-No reverse proxy, network listener beyond loopback or service is installed.
+The optional owner-only =web --tailnet= service uses a distinct loopback
+port behind Tailscale Serve. It requires the configured Serve login, HTTPS
+and exact host and origin on the allowed workspace routes. It rejects
+Funnel, uses a Secure host cookie and has no local link exchange. It trusts
+local processes and Serve to strip inbound identity headers. This mode does
+not change the default link-based workspace or the guest portal.

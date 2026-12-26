@@ -145,7 +145,7 @@ FocusScope {
     property var tabs: []
     property var marked: []
     property var pendingMenu: null
-    readonly property bool noteDialog: actions.visible || details.visible || bookSearch.visible || dashboard.visible || studio.visible || localFile.visible
+    readonly property bool noteDialog: actions.visible || details.visible || bookSearch.visible || dashboard.visible || studio.visible || localFile.visible || mail.visible
     function showActions(row, point): void {
         if (!navigating || !canSwitch || !row.id) return
         if (row.id === note.id) actions.show(point)
@@ -404,6 +404,14 @@ FocusScope {
         function onReferencesExported() { exported.show(qsTr("References saved")) }
         function onEditionExported(mail) { exported.show(mail ? qsTr("Unsent email saved") : qsTr("Retained PDF saved")) }
         function onWorkspaceUpdated(op) {
+            if (op === "mail-import") {
+                search.clear()
+                mail.next()
+            } else if (win.reading && (win.shell.mailInput?.message || win.shell.mailInput?.path)) {
+                const source = win.shell.mailInput
+                win.shell.mailInput = {}
+                mail.review([source])
+            }
             details.saved(op)
             if (op === "duplicate") search.clear()
             if (op === "move-collection") exported.show(qsTr("Collection updated"))
@@ -482,6 +490,7 @@ FocusScope {
             else if (document.trash) { if (trash.visible) trash.rows = document.trash }
             else if (document.runs) apps.receiveRuns(document)
             else if (document.guests) guests.receive(document)
+            else if (document.mail) mail.receive(document.mail)
             else if (document.studio) studio.receive(document.studio)
             else if (document.report) reports.result = document.report
             else if (document.forecast) projects.receiveForecast(document.forecast)
@@ -623,7 +632,7 @@ FocusScope {
     Shortcut { sequence: "Ctrl+Shift+X"; enabled: win.navigating && win.canSwitch; onActivated: trash.browse() }
     Shortcut { sequence: "Ctrl+W"; enabled: trash.visible; onActivated: trash.close() }
     Shortcut { sequence: "Ctrl+W"; enabled: win.noteDialog
-        onActivated: localFile.visible ? localFile.close() : studio.visible ? studio.close() : dashboard.visible ? dashboard.close() : actions.visible ? actions.close() : details.visible ? details.close() : bookSearch.close() }
+        onActivated: mail.visible ? mail.close() : localFile.visible ? localFile.close() : studio.visible ? studio.close() : dashboard.visible ? dashboard.close() : actions.visible ? actions.close() : details.visible ? details.close() : bookSearch.close() }
     Shortcut { sequence: "Ctrl+W"; enabled: !win.noteDialog && !trash.visible && !board.visible && !board.editing
         onActivated: navigator.visible ? navigator.close() : guests.visible ? guests.close() : recordBook.visible ? recordBook.close() : apps.visible ? apps.close() : reports.visible ? reports.close() : inbox.visible ? inbox.close() : projects.visible ? projects.close() : development.visible ? development.close() : dayPlan.visible ? dayPlan.close() : win.close() }
     Shortcut { sequence: "Ctrl+Shift+B"; enabled: win.canSwitch && (win.navigating || !backend.state.section)
@@ -834,6 +843,7 @@ FocusScope {
             {key: "finance", label: qsTr("Financial planning"), icon: "agenda", shortcut: "Ctrl+Alt+H", invoke: () => apps.openFinance()},
             {key: "research", label: qsTr("Research centre"), icon: "books", shortcut: "Ctrl+Alt+Q", invoke: () => apps.openResearch()},
             {key: "requests", label: qsTr("Requests"), icon: "check", shortcut: "Ctrl+Alt+R", invoke: () => inbox.open()},
+            {key: "correspondence", label: qsTr("Import correspondence"), icon: "clip", shortcut: ".eml", invoke: () => mail.choose()},
             {key: "reports", label: qsTr("Reports"), icon: "journal", shortcut: "Ctrl+Alt+L", invoke: () => reports.open()},
             {key: "studio", label: qsTr("Report studio"), icon: "journal", shortcut: "Ctrl+Alt+Z",
                 invoke: () => { if (win.canSwitch) studio.open() }},
@@ -1842,6 +1852,13 @@ FocusScope {
     GuestAccess { id: guests; host: win; adapter: backend }
     Applications { id: apps; host: win; adapter: backend; editor: recordBook }
     RequestInbox { id: inbox; host: win; adapter: backend; editor: recordBook }
+    Correspondence { id: mail; host: win; adapter: backend }
+    DropArea {
+        anchors.fill: parent
+        enabled: win.navigating && win.canSwitch
+        onEntered: drag => { drag.accepted = drag.hasUrls && drag.urls.every(u => !!backend.localMessage(u)) }
+        onDropped: drop => { if (mail.files(drop.urls)) drop.acceptProposedAction() }
+    }
     ReportStudio { id: studio; host: win; adapter: backend; reasons: dashboard.reasons }
     ReportBook { id: reports; host: win; adapter: backend; editor: recordBook
         onPublish: studio.open()

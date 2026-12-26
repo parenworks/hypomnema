@@ -36,7 +36,12 @@ with Ctrl-Shift-X to restore it.
 - *Terminal* offers a keyboard driven editor, outline, command palette,
   journal, checklists and calendar. Use the CLI in shell scripts.
 - *Web* runs locally on Fluxion. Plan a week, drag an appointment to
-  another day or edit a note. Opening the web client is optional.
+  another day or edit a note. For your own devices, see =hypo web --tailnet=
+  in [[file:GUIDE.org][the guide]]. Never proxy the default private-link listener.
+- *Correspondence* keeps selected mail, not a mailbox. Open a saved
+  =.eml= in Hypomnema or pipe one message from aerc to
+  =hypomnema --mail correspondence=. Review the message, links and exact
+  report matches before saving. MIME decoding uses Python 3's standard library.
 
 * Plan your week
 
