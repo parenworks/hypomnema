@@ -83,3 +83,38 @@
     }
   });
 })();
+
+(() => {
+  const days = document.querySelector(".days");
+  const snapshot = document.querySelector("#snapshot");
+  const error = document.querySelector("#history-error");
+  let current = days.querySelector(":checked");
+  let pending;
+
+  days.addEventListener("change", async event => {
+    const choice = event.target;
+    pending?.abort();
+    const request = new AbortController();
+    pending = request;
+    const timeout = setTimeout(() => request.abort(), 10000);
+    error.textContent = "";
+    snapshot.setAttribute("aria-busy", "true");
+    try {
+      const response = await fetch(`/history/${choice.value}`, {
+        credentials: "omit", signal: request.signal
+      });
+      if (!response.ok) throw new Error("History unavailable");
+      const page = await response.text();
+      if (pending !== request) return;
+      snapshot.innerHTML = page;
+      current = choice;
+    } catch {
+      if (pending !== request) return;
+      current.checked = true;
+      error.textContent = `Could not load ${choice.value}. Still showing ${current.value}. Please try again.`;
+    } finally {
+      clearTimeout(timeout);
+      if (pending === request) snapshot.setAttribute("aria-busy", "false");
+    }
+  });
+})();

@@ -2,8 +2,10 @@
 <header class="wrap">
   <a class="brand" href="/"><img src="/mark.svg" alt="" width="49" height="40">Hypomnema</a>
   <nav aria-label="Main">
-    <a href="#notebook">Sample notebook</a>
-    <a href="#application">The application</a>
+    <a href="#notebook">Notebook</a>
+    <a href="#workflows">In practice</a>
+    <a href="#history">History</a>
+    <a href="#ownership">Ownership</a>
     <a href="#start">Get started</a>
   </nav>
   <a class="github" href="https://github.com/parenworks/hypomnema">GitHub <span aria-hidden="true">&#8599;</span></a>
@@ -79,6 +81,52 @@
       <p class="caption">This example uses Fluxion and a temporary Kairos database. It cannot send reminders or change your calendar.</p>
     </div>
   </section>
+  <section class="section wrap" id="workflows">
+    <p class="label">Hypomnema in practice</p>
+    <h2>Three desks <em>by the harbour.</em></h2>
+    <div class="plates">
+      <article>
+        <img loading="lazy" src="/tides.webp" alt="A brass magnifier over two tide curves" width="1180" height="740">
+        <p class="plate">01 / Research</p>
+        <h3>When does the tide turn?</h3>
+        <p>The current at the west pier reversed twelve minutes after high water. Does that hold at the river mouth? Link the gauge readings to the exact page in a paper, record conflicting evidence and check citations before submitting the chapter.</p>
+        <a class="link" href="/research.png">See the research centre &#8599;</a>
+      </article>
+      <article>
+        <img loading="lazy" src="/plan.webp" alt="A release plan with one dependency marked in red" width="1180" height="740">
+        <p class="plate">02 / Development &amp; projects</p>
+        <h3>What holds up the release?</h3>
+        <p>The chart library is four commits behind its local tracking branch. Check which builds depend on it, link a failed test to the milestone it blocks and plan the update. You decide when to fetch or pull.</p>
+        <a class="link" href="/release-review.png">See the release review &#8599;</a>
+      </article>
+      <article>
+        <img loading="lazy" src="/letter.webp" alt="A letter of engagement in a green envelope beside a fountain pen" width="1180" height="740">
+        <p class="plate">03 / Independent practice</p>
+        <h3>Can you take the work?</h3>
+        <p>The ferry partnership wants an independent survey review. Check capacity before quoting, keep the client&rsquo;s reply with the proposal and carry the agreed terms into the engagement. Track the report, invoice and payment together.</p>
+        <a class="link" href="/consultancy.png">See the consultancy desk &#8599;</a>
+      </article>
+    </div>
+  </section>
+  <section id="history" class="band">
+    <div class="section wrap">
+      <p class="label">Project history</p>
+      <div class="heading">
+        <h2>What did you know <em>last Thursday?</em></h2>
+        <p>The ferry crew needs a new tide chart. Why was the release held back? Choose a day to read the project as it stood then, without the benefit of Friday&rsquo;s findings.</p>
+      </div>
+      <div class="ledger">
+        <div class="ledger-title">
+          <h3>Harbour tide chart</h3>
+          <span>Project log &nbsp; / &nbsp; Week 01</span>
+        </div>
+        <!-- timeline -->
+        <p id="history-error" role="alert"></p>
+        <noscript>Enable JavaScript to move between days.</noscript>
+      </div>
+      <p class="caption">This fictional project has five revisions in <a class="link" href="https://kairos.paren.works/">Kairos</a>. Each selection reads the notes, decision and tasks at that revision. Looking back never changes the latest version.</p>
+    </div>
+  </section>
   <section class="section wrap" id="application">
     <p class="label">The application</p>
     <h2>One notebook, <em>three ways in.</em></h2>
@@ -94,16 +142,29 @@
       </div>
     </div>
   </section>
-  <section id="start">
+  <section id="ownership">
     <div class="wrap section">
-      <p class="label">Get started</p>
-      <div class="heading">
-        <h2>Keep the <em>original.</em></h2>
-        <p>Hypomnema stores your writing as Org source with revision history in Kairos. Export plain text when you need it. This is a development build: start with a sample book and read the backup and encryption guidance before using it for private work.</p>
+      <p class="label">Ownership</p>
+      <div class="principles">
+        <div>
+          <h2>Software you own.<br><em>Knowledge you keep.</em></h2>
+          <p class="lead">Your notes should outlive the application that created them.</p>
+        </div>
+        <dl>
+          <dt>Choose where you keep it</dt>
+          <dd>Keep separate notebooks for personal and client work on your own machine. No account, subscription or hosted service is required.</dd>
+          <dt>Take your words with you</dt>
+          <dd>Hypomnema keeps Org source and revisions in Kairos. Export a note as plain text to read it in another editor. Use a verified backup to preserve the whole notebook, including its history.</dd>
+          <dt>Make your own tools</dt>
+          <dd>Write a Common Lisp command to capture a research question or add a reading queue to the sidebar. Extensions run with your permissions, so load only code you trust.</dd>
+        </dl>
       </div>
-      <div class="actions">
-        <a class="button" href="https://github.com/parenworks/hypomnema/blob/main/README.org">Linux setup &#8599;</a>
-        <a class="link" href="https://github.com/parenworks/hypomnema/blob/main/GUIDE.org">Notebook guide &#8599;</a>
+      <div id="start">
+        <p><strong>Start with a sample notebook.</strong> This is a development build. The default notebook is not encrypted. Read the backup and encryption guidance before using it for private work.</p>
+        <div class="actions">
+          <a class="button" href="https://github.com/parenworks/hypomnema/blob/main/README.org">Linux setup &#8599;</a>
+          <a class="link" href="https://github.com/parenworks/hypomnema/blob/main/GUIDE.org">Notebook guide &#8599;</a>
+        </div>
       </div>
     </div>
   </section>

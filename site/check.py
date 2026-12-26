@@ -15,12 +15,52 @@ def add_task(page, text, day):
 def check_width(page):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     assert page.locator(".pages").evaluate("el => el.scrollWidth <= el.clientWidth")
+    assert page.locator("nav a:visible").evaluate_all(
+        "links => links.every(a => a.offsetHeight <= parseFloat(getComputedStyle(a).lineHeight) + 1)"
+    )
+
+
+def check_history(page):
+    page.get_by_role("link", name="History", exact=True).click()
+    snapshot = page.locator("#snapshot")
+    expect(snapshot.locator("h3")).to_have_text("Release blocked")
+    thursday = snapshot.inner_text()
+    friday = page.get_by_role("radio", name="Friday")
+    friday.check()
+    expect(snapshot.locator("h3")).to_have_text("Release approved")
+    expect(snapshot.locator(".complete")).to_have_count(6)
+    expect(snapshot.locator(".decision")).to_contain_text("Approve the chart")
+    friday.press("ArrowLeft")
+    expect(snapshot.locator("h3")).to_have_text("Release blocked")
+    assert snapshot.inner_text() == thursday
+    expect(snapshot.locator(".pending")).to_have_count(3)
+    expect(snapshot.locator(".pending").first).to_contain_text("Convert gauge readings")
+    expect(snapshot).not_to_contain_text("seven test days")
+
+    for day, status, count in (("Wednesday", "In development", 3),
+                               ("Monday", "Research", 1),
+                               ("Tuesday", "Requirements agreed", 2)):
+        page.get_by_role("radio", name=day).check()
+        expect(snapshot.locator("h3")).to_have_text(status)
+        expect(snapshot.locator(".complete")).to_have_count(count)
+        expect(snapshot).not_to_contain_text("Convert gauge readings")
+        expect(snapshot).not_to_contain_text("UTC")
+        check_width(page)
+
+    page.context.set_offline(True)
+    friday.click()
+    expect(page.locator("#history-error")).to_contain_text("Still showing Tuesday")
+    expect(page.get_by_role("radio", name="Tuesday")).to_be_checked()
+    page.context.set_offline(False)
+    friday.check()
+    expect(snapshot.locator("h3")).to_have_text("Release approved")
+    expect(page.locator("#history-error")).to_be_empty()
 
 
 url = sys.argv[1].rstrip("/")
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
-    for width in (1440, 1024, 820, 390, 320):
+    for width in (1440, 1024, 820, 480, 390, 320):
         errors = []
         ctx = browser.new_context(viewport={"width": width, "height": 900})
         page = ctx.new_page()
@@ -43,6 +83,13 @@ with sync_playwright() as pw:
         expect(page.locator(".appointment time")).to_have_text(["2028-02-29", "2028-03-01"])
         expect(page.locator("#result li")).to_have_text(["Compare photographs", "Return to the bridge"])
         check_width(page)
+        check_history(page)
+        expect(page.locator("#project")).to_have_value("Riverbank survey")
+        expect(page.locator(".appointment")).to_have_count(2)
+        if width == 1440:
+            for link in page.locator(".plates a").all():
+                image = ctx.request.get(url + link.get_attribute("href"))
+                assert image.ok and image.headers["content-type"].startswith("image/png")
 
         other = ctx.new_page()
         other.goto(url)

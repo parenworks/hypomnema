@@ -104,17 +104,21 @@
               (list (sample-page facts)))
         '(422 (:content-type "text/plain" :cache-control "no-store") ("Check your note and dates.")))))
 
+(load "history.lisp")
+
+(defun insert-html (html marker content)
+  (let ((at (or (search marker html) (error "Missing ~A" marker))))
+    (concatenate 'string (subseq html 0 at) content (subseq html (+ at (length marker))))))
+
 (defparameter *home*
-  (let* ((html (uiop:read-file-string "index.html"))
-         (marker "<!-- projects -->")
-         (at (or (search marker html) (error "Missing projects")))
-         (options (spinneret:with-html-string (dolist (name *projects*) (:option :value name name)))))
+  (let* ((options (spinneret:with-html-string (dolist (name *projects*) (:option :value name name))))
+         (html (insert-html (uiop:read-file-string "index.html") "<!-- projects -->" options)))
     (fx:render-page
      :title "Hypomnema | A local notebook for writing, research and planning"
      :head-html "<link rel='icon' href='/mark.svg'><link rel='stylesheet' href='/site.css'>
 <meta name='theme-color' content='#f9f6ed'>
 <meta name='description' content='Write, connect sources and schedule tasks in a notebook on your own computer. Try a sample research project in Hypomnema.'>"
-     :body-html (concatenate 'string (subseq html 0 at) options (subseq html (+ at (length marker))))
+     :body-html (insert-html html "<!-- timeline -->" (timeline))
      :script-path "/notebook.js")))
 
 (defparameter *assets*
@@ -122,6 +126,12 @@
     ("/notebook.js" "application/javascript" "notebook.js")
     ("/mark.svg" "image/svg+xml" "mark.svg")
     ("/fieldbook.webp" "image/webp" "fieldbook.webp")
+    ("/tides.webp" "image/webp" "tides.webp")
+    ("/plan.webp" "image/webp" "plan.webp")
+    ("/letter.webp" "image/webp" "letter.webp")
+    ("/research.png" "image/png" "../desktop/share/research.png")
+    ("/release-review.png" "image/png" "../desktop/share/release-review.png")
+    ("/consultancy.png" "image/png" "../desktop/share/consultancy.png")
     ("/notebook.webp" "image/webp" "../desktop/share/notebook.webp")
     ("/notebook.png" "image/png" "../desktop/share/notebook.png")
     ("/fraunces.woff2" "font/woff2" "../src/web/fraunces-500.woff2")
@@ -144,6 +154,11 @@
                      :content-security-policy "default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
                (list *home*)))
         ((and (eq method :post) (equal path "/sample")) (preview env))
+        ((and (eq method :get) (alexandria:starts-with-subseq "/history/" path)
+              (member (subseq path 9) *weekdays* :test #'equal))
+         (list 200 '(:content-type "text/html; charset=utf-8" :cache-control "no-store"
+                     :content-security-policy "default-src 'none'; frame-ancestors 'none'")
+               (list (history-page (subseq path 9)))))
         (t '(404 (:content-type "text/plain") ("Not found")))))))
 
 (defvar *stopping* nil)

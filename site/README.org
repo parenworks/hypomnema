@@ -33,6 +33,17 @@ modules or reminder services. It is an illustrative workflow, not a
 private notebook. Do not enter real information. Do not enable body
 logging or point a public reverse proxy at the personal web listener.
 
+* Project history
+
+The harbour tide chart in =history.lisp= is independent of the editable
+sample. Five transactions record changes to the same fictional project
+and its tasks. The site keeps only the final in-memory Kairos basis.
+The initial page renders Thursday. Each =GET /history/<weekday>= reads
+the selected revision with =db-as-of= and pulls the status, note,
+decision and task records from that view. No user data enters this
+history and no action changes it. The three illustrated examples link
+to existing screenshots in =desktop/share/=.
+
 * Browser checks
 
 With Chromium installed, run against the local preview:
