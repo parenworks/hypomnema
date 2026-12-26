@@ -64,11 +64,11 @@ def exercise(env):
         step(b"\x1a", b"Draf\x1b[K")
         step(b"\x19", b"Draft")
         step(b"\x1b", b"keep draft")
-        step(b"k\r", b"SOURCE")
+        step(b"k\r", b"READER")
         step(b"E", b"Recover saved draft")
         step(b"y\r", b"Draft")
         step(b"\x13", b"Saved")
-        step(b"\x1b", b"SOURCE")
+        step(b"\x1b", b"READER")
         step(b"\x10", b"COMMANDS")
         step(b"set tags\r", b"tags: ")
         step(b"food/home\r", b"food/home")
@@ -120,7 +120,7 @@ def exercise(env):
         step(b"E[[Week\t", b"LINK NOTE")
         step(b"\r", b"[[hypo:1][Weekend]]")
         step(b"\x13", b"Saved")
-        step(b"\x1b", b"SOURCE")
+        step(b"\x1b", b"READER")
         step(b"L", b"NOTE   /   Weekend")
         step(b"5", b"MONTH")
         step(b"w", b"WEEK")
@@ -141,9 +141,26 @@ def exercise(env):
         step(b"\r", b"NOTE   /   Dentist")
         step(b"W", b"Web address: ")
         step(b"https://example.org/review\r", b"Label (optional): ")
-        step(b"Paper\r", b"[[https://example.org/review][Paper]]")
+        step(b"Paper\r", b"> Paper")
         step(b"L", b"FOLLOW LINK")
         step(b"\r", b"NOTE   /   Dentist")
+        document = Path(env["HYPO_TEST_OPEN"]).parent / "Site #1.org"
+        document.write_text("Local document")
+        alias = document.with_name("Alias.org")
+        alias.symlink_to(document)
+        table = (f"| Site | Evidence |\n|---+---|\n| Coast | [[file:{document}][Survey]] |\n"
+                 f"| Hill | [[file:{alias}][Alias]] |\n| Park | [[hypo:1][Field work]] |")
+        step(b"a\x1b[200~" + table.encode() + b"\x1b[201~\r", b"Field work")
+        step(b"k", b"Alias")
+        step(b"Lalias\r", b"LOCAL FILE")
+        step(b"o", b"Cannot open this local document")
+        step(b"k", b"Survey")
+        step(b"L", b"FOLLOW LINK")
+        step(b"survey\r", b"LOCAL FILE")
+        step(b"o", b"READER")
+        step(b"e", b"Survey]] |")
+        step(b"\x1b", b"READER")
+        step(b"Lfield work\r", b"NOTE   /   Weekend")
         os.write(master, b"q")
         assert proc.wait(timeout=8) == 0
         assert termios.tcgetattr(slave) == initial
@@ -169,7 +186,7 @@ def run(root):
     opened = root / "opened"
     env.update(PATH=str(root) + os.pathsep + env["PATH"], HYPO_TEST_OPEN=str(opened))
     exercise(env)
-    assert opened.read_text() == "https://example.org/review\n"
+    assert opened.read_text().splitlines() == ["https://example.org/review", str(root / "Site #1.org")]
     assert db.stat().st_mode & 0o077 == 0
     assert db.parent.stat().st_mode & 0o077 == 0
     assert "Weekend" in cli("agenda")

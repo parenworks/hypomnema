@@ -14,6 +14,7 @@
    (tab :initform 1 :accessor tab)
    (outline-p :initform nil :accessor outline-p)
    (versions :initform nil :accessor versions)
+   (projection :initform nil :accessor projection)
    (offset :initform 0 :accessor offset)
    (help-page :initform nil :accessor help-page)
    (message :initform "" :accessor message)))
@@ -85,6 +86,15 @@
 (defun pad (text width)
   (let ((part (fit text width)))
     (concatenate 'string part (make-string (- width (cells part)) :initial-element #\Space))))
+
+(defun wrap-parts (text width)
+  (loop for start = 0 then end
+        for clipped = (fit (subseq text start (min (length text) (+ start width))) width)
+        for edge = (+ start (length clipped))
+        for space = (when (< edge (length text)) (position #\Space clipped :from-end t))
+        for end = (if (and space (> space 0)) (+ start space 1) edge)
+        collect (list start end (subseq text start end))
+        until (= end (length text))))
 
 (defun fmt (control &rest args)
   (apply #'format nil control args))
@@ -177,9 +187,117 @@
     (heading :mint)
     (check-item (if (checked-p block) :quiet :blue))))
 
-(defun preview-rows (note width room)
-  ;; Only wrap what fits on the screen. Source lines and their IDs stay intact.
-  (let ((rows nil) (left room))
+(defun reader-rows (desk)
+  ;; Notes are immutable. Keep the parsed projection across cursor moves,
+  ;; but resolve links again when the library or selected revision changes.
+  (let ((cache (projection desk)) (note (current desk)) (all (library desk)))
+    (unless (and (eq (first cache) note) (eq (second cache) all))
+      (setf (projection desk)
+            (list note all (hypomnema.presentation:presentation-blocks (blocks note) all))))
+    (third (projection desk))))
+
+(defun display-text (runs)
+  (with-output-to-string (out)
+    (loop for run across runs do (write-string (gethash "text" run) out))))
+
+(defun styled-fragment (run text)
+  (let ((kind (gethash "kind" run)) (marks (gethash "marks" run "")))
+    (flet ((style (on off)
+             (setf text (fmt "~C[~Dm~A~C[~Dm" #\Esc on text #\Esc off))))
+      (when (find #\* marks) (style 1 22))
+      (when (find #\/ marks) (style 3 23))
+      (when (find #\+ marks) (style 9 29))
+      (cond ((equal kind "code") (style 7 27))
+            ((equal kind "link")
+             (setf text (fmt "~C]8;;~A~C\\~A~C]8;;~C\\" #\Esc (gethash "url" run) #\Esc text #\Esc #\Esc)))
+            ((member kind '("wiki" "file") :test #'equal) (style 4 24))))
+    text))
+
+(defun display-range (runs text start end)
+  ;; Offsets now refer to labels, not the often much longer Org spelling.
+  ;; Bracket each visible fragment independently, including wrapped cells.
+  (let ((pos start))
+    (with-output-to-string (out)
+      (when *colour*
+        (loop with at = 0 for run across runs
+              for next = (+ at (length (gethash "text" run)))
+              for from = (max at start) for to = (min next end)
+              while (< at end)
+              when (< from to) do
+                (write-string text out :start pos :end from)
+                (write-string (styled-fragment run (subseq text from to)) out)
+                (setf pos to)
+              do (setf at next)))
+      (write-string text out :start pos :end end))))
+
+(defun wrapped-text (runs text width &optional padded)
+  (loop for (start end part) in (wrap-parts text width)
+        for body = (display-range runs text start end)
+        collect (if padded (fmt "~A~A" body (make-string (- width (cells part)) :initial-element #\Space))
+                     body)))
+
+(defun table-widths (weights width)
+  ;; Reserve a minimum per column before distributing the rest by weight.
+  (let* ((n (length weights)) (remaining (- width 1 (* n 3)))
+         (total (reduce #'+ weights)))
+    (when (and (plusp n) (>= remaining (* n 3)))
+      (let ((minimum (min 12 (floor remaining n))))
+        (decf remaining (* n minimum))
+        (loop for weight across weights for extra = (round (* remaining weight) total)
+              do (decf remaining extra) (decf total weight)
+              collect (+ minimum extra))))))
+
+(defun table-lines (row width)
+  (let* ((cells (gethash "cells" row))
+         (widths (table-widths (or (gethash "columns" row) (gethash "ruleColumns" row)) width)))
+    (cond
+      ((gethash "tableRule" row)
+       (list (if widths
+                 (fmt "+~{~A+~}" (loop for w in widths collect (make-string (+ 2 w) :initial-element #\-)))
+                 (make-string width :initial-element #\-))))
+      ((null widths)
+       ;; Too many columns for this terminal. Stack them rather than lose data.
+       (loop for cell across cells for i from 1 for prefix = (fmt "~D: " i)
+             append (loop for line in (wrapped-text cell (safe-text (display-text cell)) (- width (length prefix)))
+                          for first = t then nil collect (fmt "~A~A" (if first prefix (pad "" (length prefix))) line))))
+      (t
+       (let ((columns (loop for w in widths for i from 0
+                            for runs = (if (< i (length cells)) (aref cells i) #())
+                            collect (wrapped-text runs (safe-text (display-text runs)) w t))))
+         (loop while (some #'identity columns)
+               collect (fmt "|~{ ~A |~}" (loop for tail on columns for w in widths
+                                               collect (or (pop (car tail)) (pad "" w))))))))))
+
+(defun row-style (row block)
+  (cond ((gethash "tableHeader" row) :gold)
+        ((gethash "tableRule" row) :quiet)
+        (t (block-style block))))
+
+(defun reader-text (row)
+  (let ((runs (gethash "runs" row)))
+    (safe-text (concatenate 'string (gethash "prefix" row)
+                            (if runs (display-text runs) (gethash "text" row))))))
+
+(defun row-lines (row width &optional offset)
+  (when (or (gethash "cells" row) (gethash "tableRule" row))
+    (return-from row-lines (table-lines row width)))
+  (let* ((runs (gethash "runs" row #()))
+         (prefix (gethash "prefix" row))
+         (text (reader-text row)))
+    (when (plusp (length prefix))
+      (setf runs (concatenate 'vector (vector (hypomnema.presentation:object "text" prefix)) runs)))
+    (unless offset (return-from row-lines (wrapped-text runs text width)))
+    (let* ((start (min offset (max 0 (1- (length text)))))
+           (left (if (plusp start) "< " ""))
+           (room (- width (length left)))
+           (part (fit (subseq text start) room))
+           (more (< (+ start (length part)) (length text)))
+           (shown (if more (fit part (- room 3)) part)))
+      (list (fmt "~A~A~A" left (display-range runs text start (+ start (length shown)))
+                 (if more " ->" ""))))))
+
+(defun preview-rows (desk width room)
+  (let ((note (current desk)) (rows nil) (left room))
     (flet ((emit (style text)
              (push (paint style (fit text width)) rows)
              (when (zerop (decf left)) (return-from preview-rows (nreverse rows)))))
@@ -188,16 +306,10 @@
       (emit :blue (fmt "~A  ~A  ~A" (or (property note "collection") "") (or (property note "tags") "")
                        (if (scheduled note) (subseq (plan-text note) 10) "")))
       (unless (blocks note) (emit :quiet "No text yet. Enter to write."))
-      (dolist (block (blocks note))
-        (let ((text (source block)))
-          (loop for start = 0 then end
-                for part = (fit (subseq text start (min (length text) (+ start width))) width)
-                for space = (when (< (+ start (length part)) (length text))
-                              (position #\Space part :from-end t))
-                for end = (+ start (if (and space (> space (floor width 2))) (1+ space) (length part)))
-                do (push (paint (block-style block) (linked-source block start end)) rows)
-                   (when (zerop (decf left)) (return-from preview-rows (nreverse rows)))
-                until (= end (length text)))))
+      (loop for block in (blocks note) for row across (reader-rows desk) do
+        (dolist (part (row-lines row width))
+          (push (paint (row-style row block) part) rows)
+          (when (zerop (decf left)) (return-from preview-rows (nreverse rows)))))
       (nreverse rows))))
 
 (defun empty-hint (desk)
@@ -214,7 +326,7 @@
          (table (- width side))
          (divider (fmt " ~C " (code-char #x2502)))
          (day (today))
-         (preview (when (plusp side) (preview-rows note (- side 3) room)))
+         (preview (when (plusp side) (preview-rows desk (- side 3) room)))
          (start (start-row (length items) (selected desk) room)))
     (cons (concatenate 'string
                        (paint :gold (pad (column-line desk table) table))
@@ -235,39 +347,39 @@
                 collect (concatenate 'string (paint style (pad text table))
                                      (if preview (paint :quiet divider) "") (or (pop preview) ""))))))
 
-(defun line-window (block start width)
-  (let* ((text (source block))
-         (prefix (if (plusp start) "< " ""))
-         (part (fit (subseq text start) (- width (length prefix))))
-         (more (< (+ start (length part)) (length text)))
-         (shown (if more (fit part (- width (length prefix) 3)) part)))
-    (values (concatenate 'string prefix (linked-source block start (+ start (length shown)))
-                         (if more " ->" ""))
-            (+ (length prefix) (cells shown) (if more 3 0)))))
-
 (defun page-rows (desk width room)
-  (let* ((rows (visible desk)) (index (line desk))
-         (start (start-row (length rows) index room))
-         (gutter (max 4 (length (princ-to-string (length rows))))))
-    (cons (paint :gold (fit (fmt "  ~A  ~A" (if (outline-p desk) "Outline" "SOURCE")
+  (let* ((blocks (visible desk)) (index (line desk))
+         (rows (unless (outline-p desk) (reader-rows desk)))
+         (gutter (max 4 (length (princ-to-string (length blocks)))))
+         (space (- width gutter 4))
+         (before nil) (after nil) (active nil))
+    ;; Navigation is by source block, but a table row can occupy several
+    ;; terminal lines. Keep the selection visible even at the viewport edges.
+    (loop for i from (max 0 (- index room)) below (+ index room)
+          for block in (nthcdr (max 0 (- index room)) blocks)
+          for row = (if rows (aref rows i) (hypomnema.presentation:block-data block (library desk)))
+          for parts = (row-lines row space (if (= i index) (offset desk) 0))
+          for number = (fmt "~VD  " gutter (1+ i)) do
+            (loop for body in parts for first = t then nil
+                  for label = (if first number (pad "" (+ gutter 2)))
+                  for text = (if (= i index)
+                                 (paint :focus (fmt "~A> ~A" label body))
+                                 (fmt "~A  ~A" (paint :quiet label) (paint (row-style row block) body)))
+                  do (cond ((< i index) (push text before))
+                           ((= i index) (push text active))
+                           (t (push text after)))))
+    (when (null blocks)
+      (push (paint :quiet (fit (cond ((outline-p desk) "  No headings. Start a line with * and a space.")
+                                     ((versions desk) "  No text at this revision.")
+                                     (t "  a  Add text     c  Add checklist item")) width)) active))
+    (let* ((free (- room (length active)))
+           (above (min (length before) (max 0 (ceiling free 2) (- free (length after)))))
+           (skip (min (offset desk) (max 0 (- free))))
+           (lines (nconc (nreverse (subseq before 0 above))
+                         (nthcdr skip (nreverse active)) (nreverse after))))
+      (cons (paint :gold (fit (fmt "  ~A  ~A" (if (outline-p desk) "Outline" "READER")
                                  (note-status (current desk) (- width 11))) width))
-          (loop with rest = (nthcdr start rows)
-                for i below room for block = (pop rest)
-                for active = (= (+ start i) index)
-                collect
-                (cond (block
-                       (let ((number (fmt "~VD  " gutter (+ start i 1))) (space (- width gutter 4)))
-                         (multiple-value-bind (body used)
-                             (line-window block (if active (offset desk) 0) space)
-                           (if active
-                               (paint :focus (fmt "~A> ~A~A" number body
-                                                  (make-string (- space used) :initial-element #\Space)))
-                               (fmt "~A  ~A" (paint :quiet number) (paint (block-style block) body))))))
-                      ((and (null rows) (zerop i))
-                       (paint :quiet (fit (cond ((outline-p desk) "  No headings. Start a line with * and a space.")
-                                                ((versions desk) "  No text at this revision.")
-                                                (t "  a  Add text     c  Add checklist item")) width)))
-                      (t ""))))))
+            (loop repeat room collect (or (pop lines) ""))))))
 
 (defparameter *keys*
   '("NAVIGATION" "1 All notes     2 Checklists" "3 Today         4 Agenda  (g)"
@@ -279,7 +391,7 @@
     "EDITOR" "Ctrl-S Save     Ctrl-F Find" "Ctrl-Z Undo     Ctrl-Y Redo" "Shift+arrow Select  Ctrl-C/X/V"
     "Ctrl-K Delete   Ctrl-D Duplicate" "Alt+Up/Down Move line" "Tab Fold or complete [[link"
     "F5 Focus   F6 Keymap   F7 Reflow"
-    "s Schedule      Blank clears date" "o Outline       Enter Jump to heading" "[ / ] Scroll a long line"
+    "s Schedule      Blank clears date" "o Outline       Enter Jump to heading" "[ / ] Scroll long line or table row"
     "h History       h Return to live" "LINE EDITING" "Left/Right      Move cursor"
     "Home / End      Start / end" "Backspace       Erase left" "Delete          Erase right"
     "Ctrl-U          Clear input" "Enter Save      Esc Cancel"))
@@ -306,8 +418,8 @@
 (defun hints (desk width)
   (cond ((help-page desk) "j/k Scroll   Esc Return")
         ((versions desk) "h Latest   Enter Inspect   U Restore")
-        ((line desk) (if (< width 66) "a Append   c Item   e Edit   x Check"
-                         "E Editor  e Line  a Append  c Item  x Toggle  o Outline  s Date"))
+        ((line desk) (if (< width 66) "a Append   c Item   e Edit   L Links"
+                         "E Editor  e Line  a Append  c Item  x Toggle  o Outline  L Links"))
         ((< width 69) "n New   / Search   Enter Open")
         (t "n New   Enter Open   E Editor   / Search   r Rename   s Date")))
 

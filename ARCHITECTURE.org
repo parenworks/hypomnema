@@ -583,7 +583,11 @@ pending operation routes preview replies to the requesting pane.
 
 The web and native readers share Organon inline projections. Each run
 identifies its source range, display text, style and optional HTTP(S)
-destination. The terminal clips source ranges before adding OSC 8.
+destination. The terminal reader caches the presentation for one note
+and library snapshot. It clips display labels before adding OSC 8 and
+uses terminal cell widths to wrap table columns. Selection, navigation
+and edits still address the original blocks, not their visual rows.
+The terminal editors and =hypo show= keep the original link syntax.
 The web client escapes link text and suppresses the referrer. Native
 styled text uses run indices, never raw user markup. The preview uses
 the same block classifier without creating a revision.

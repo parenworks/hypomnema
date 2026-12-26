@@ -21,7 +21,7 @@ Single-line edits save immediately. For longer writing, press =E= and
 use Ctrl-S to save the whole document in one revision.
 
 The notebook opens with a note table and, when there is room, a wrapped
-preview of the selection. Press Return for full-width source and Esc to
+preview of the selection. Press Return for the full-width reader and Esc to
 return to the table. The numbered views show the same notes, not copies.
 Use =?= to open the keyboard guide and =j= or =k= to scroll it.
 
@@ -36,7 +36,7 @@ Use =?= to open the keyboard guide and =j= or =k= to scroll it.
 | ?           | Toggle the keyboard guide                                |
 | n           | Create a note and enter it                               |
 | j / k       | Move down or up, like the arrow keys                     |
-| Return      | Enter the note or jump from an outline heading to source |
+| Return      | Enter the note or jump from an outline heading to the text |
 | Esc         | Cancel input, go back, or clear the filter               |
 | a           | Append text; bracketed multiline paste is supported      |
 | c           | Append an unchecked item                                 |
@@ -46,8 +46,8 @@ Use =?= to open the keyboard guide and =j= or =k= to scroll it.
 | Left, Right | Move through the input; Home and End jump to either end  |
 | Delete      | Erase right of the cursor; Backspace erases left         |
 | Ctrl-U      | Clear the current input                                  |
-| o           | Switch between headings and source                       |
-| [ / ]       | Scroll left or right within a long selected line         |
+| o           | Switch between headings and the reader                   |
+| [ / ]       | Scroll a long line sideways or a tall table row vertically |
 | /           | Search titles and bodies without regard to case          |
 | s           | Schedule the note for YYYY-MM-DD; blank clears the date  |
 | g           | Toggle the scheduled agenda                              |
@@ -192,11 +192,20 @@ Write tables in Source, using pipes between cells and a rule such as
 align columns and wrap long cells. On a phone, scroll a wide table sideways
 without moving the page. Examples inside literal blocks stay literal.
 
-In the terminal workspace, press =W= on a note to append a link. Press
-=L=, select a destination and press Enter to open it with =xdg-open=.
-The reader and =hypo show= also emit clickable links on terminals with
-OSC 8 support and colours enabled. The click modifier depends on the
-terminal. Piped output and Org exports do not include terminal escapes.
+The terminal preview and reader show link labels and aligned, wrapped
+table cells. Very wide tables stack numbered cells when the columns
+cannot fit. Move by original line with =j= and =k=. Press =e= or =E=
+to edit the actual Org spelling. =hypo show= also preserves the source.
+
+In the terminal workspace, press =W= on a note to append a web link.
+Press =L= to follow a link, including one in a table. Type part of the
+label or destination to filter the list. A single note link jumps
+directly to its target. For local files, inspect the path, then press
+=o= to open a regular, non-executable absolute file, =c= to copy its path
+with =wl-copy=, or Esc to cancel. Web links open with =xdg-open=.
+The reader and =hypo show= also emit clickable web links on terminals
+with OSC 8 support and colours enabled. The click modifier depends on
+the terminal. Piped output and Org exports do not include terminal escapes.
 
 #+begin_src sh
 hypo link 1 'https://www.sbcl.org/manual/' 'SBCL manual'

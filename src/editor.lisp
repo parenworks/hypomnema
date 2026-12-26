@@ -120,15 +120,6 @@
                       (goto-point ed i hit) (return)
           finally (setf (editor-notice ed) "No match"))))
 
-(defun wrap-parts (text width)
-  (loop for start = 0 then end
-        for clipped = (fit (subseq text start (min (length text) (+ start width))) width)
-        for edge = (+ start (length clipped))
-        for space = (when (< edge (length text)) (position #\Space clipped :from-end t))
-        for end = (if (and space (> space 0)) (+ start space 1) edge)
-        collect (list start end (subseq text start end))
-        until (= end (length text))))
-
 (defun reflow (ed)
   (flet ((prose (i) (and (< -1 i (length (editor-rows ed)))
                           (not (cl-ppcre:scan "^\\s*(?:$|[*#+|:-])" (ed-text ed i))))))

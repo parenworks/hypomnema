@@ -103,12 +103,13 @@
                              parts))))))
     (let ((weights (make-array columns :initial-element 12)))
       (loop for i from start below end for row = (aref rows i)
+            ;; A rule needs separator positions, but it has no renderable cells.
+            do (setf (gethash (if (gethash "tableRule" row) "ruleColumns" "columns") row) weights)
             when (gethash "cells" row) do
               (when (and header-end (< i header-end)) (setf (gethash "tableHeader" row) 1))
               (loop for cell across (gethash "cells" row) for j from 0
                     for size = (loop for run across cell sum (length (gethash "text" run)))
-                    do (setf (aref weights j) (max (aref weights j) (min 32 size))))
-              (setf (gethash "columns" row) weights)))))
+                    do (setf (aref weights j) (max (aref weights j) (min 32 size))))))))
 
 (defun presentation-blocks (blocks notes)
   ;; Keep every source line and ID for editing. Only decorate a literal

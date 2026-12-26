@@ -99,6 +99,20 @@
                          (incf point (length insert)))))))))
       (esc "[?25l"))))
 
+(defun scroll-reader (desk block direction)
+  (destructuring-bind (width height) (size)
+    (let* ((space (max 10 (- width 4 (max 4 (length (princ-to-string (length (visible desk))))))))
+           (row (if (outline-p desk) (hypomnema.presentation:block-data block (library desk))
+                    (aref (reader-rows desk) (line desk))))
+           (table (gethash "cells" row))
+           (step (if table 1 10))
+           (limit (cond (table (- (length (table-lines row space)) (max 1 (- height 9))))
+                        ((gethash "tableRule" row) 0)
+                        (t (let ((text (reader-text row)))
+                             (if (<= (cells text) space) 0
+                                 (- (length text) (length (fit text (- space 2) t)))))))))
+      (setf (offset desk) (max 0 (min limit (+ (offset desk) (* direction step))))))))
+
 (defun perform (desk key)
   (when (or (help-page desk) (eql key #\?))
     (return-from perform
@@ -129,9 +143,7 @@
                  (reload-notes desk note)
                  (setf (versions desk) (history book (id note)) (selected desk) 0
                        (line desk) nil (outline-p desk) nil))))
-      (#\[ (setf (offset desk) (max 0 (- (offset desk) 10))))
-      (#\] (when block
-             (setf (offset desk) (min (length (source block)) (+ 10 (offset desk))))))
+      ((#\[ #\]) (when block (scroll-reader desk block (if (eql key #\]) 1 -1))))
       (:back (cond ((outline-p desk) (setf (outline-p desk) nil (line desk) 0))
                    (line (setf (line desk) nil))
                    ((versions desk) (reload-notes desk note))
@@ -151,7 +163,7 @@
            (#\E (hypomnema::remember-visit book note)
                 (edit-document desk note (or (position block (blocks note)) 0)))
            (#\b (filter-library desk (fmt ":links/~D" (id note))))
-           (#\L (follow-link desk note))
+           (#\L (follow-link desk))
            (#\W (let* ((url (prompt "Web address: "))
                        (ref (web-reference url (prompt "Label (optional): ")))
                        (updated (append-text book note ref)))
