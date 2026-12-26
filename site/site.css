@@ -200,7 +200,7 @@ footer .brand {margin-right:auto;font-size:1.3rem}
   h1 {font-size:clamp(2.2rem,10.8vw,4.5rem)}
   h2 {font-size:clamp(2.45rem,8.5vw,3.6rem)}
   .hero .lead {font-size:1.06rem;max-width:36em}
-  .hero figure {width:min(110%,500px);margin:0;justify-self:center}
+  .hero figure {width:min(110%,500px,95vw);margin:0;justify-self:center}
   .section {padding-block:3.8rem}
   .heading {gap:1rem}
   .heading p {justify-self:start;max-width:50ch}
@@ -237,7 +237,6 @@ footer .brand {margin-right:auto;font-size:1.3rem}
   .appointment {flex-wrap:wrap;gap:.2rem .5rem}
   .reader h4 {flex-wrap:wrap;gap:.3rem}
   .reader .label {letter-spacing:.06em}
-  .hero figure {width:105%}
 }
 @media(prefers-reduced-motion:no-preference) {
   .hero figure {animation:place .85s cubic-bezier(.2,.7,.32,1)}

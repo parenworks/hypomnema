@@ -11,6 +11,12 @@ background web service is needed.
 
 [[file:GUIDE.org][User guide]] · [[file:ARCHITECTURE.org][Architecture]] · [[file:ROADMAP.org][Roadmap]] · [[file:NOTICES.org][Licensing]]
 
+* Community and support
+
+[[https://web.libera.chat/#paren.works][Join the conversation]] in =#paren.works= on Libera.Chat. Share a workflow
+or ask about research, planning and Common Lisp. No installation required.
+For reproducible bugs, use [[https://github.com/parenworks/hypomnema/issues][GitHub Issues]] with sample data, not private notes.
+
 * One launcher, separate notebooks
 
 Run =hypo desktop= and select a notebook in the sidebar. Ctrl-Shift-B
