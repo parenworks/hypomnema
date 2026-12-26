@@ -162,6 +162,7 @@ ColumnLayout {
         visible: !!desk.preview
         Label { text: qsTr("Review %1 new references. Matching identifiers are skipped.").arg(desk.preview?.count || 0) }
         ListView {
+            keyNavigationEnabled: false
             Layout.fillWidth: true; Layout.fillHeight: true; clip: true
             model: desk.preview?.messages || []
             Controls.ScrollBar.vertical: Controls.ScrollBar {}
@@ -178,9 +179,12 @@ ColumnLayout {
         visible: !desk.preview && !!desk.result
         ListView {
             id: list; objectName: "studyList"
+            keyNavigationEnabled: false
             Layout.fillHeight: true; Layout.preferredWidth: Math.min(340, desk.width * 0.34)
             spacing: 5; clip: true; model: desk.entries
             currentIndex: desk.entries.findIndex(c => c.id === desk.current?.id)
+            Keys.onDownPressed: if (currentIndex + 1 < count) desk.selected = desk.entries[currentIndex + 1].id
+            Keys.onUpPressed: if (currentIndex > 0) desk.selected = desk.entries[currentIndex - 1].id
             Controls.ScrollBar.vertical: Controls.ScrollBar {}
             delegate: Basic.AbstractButton {
                 id: row

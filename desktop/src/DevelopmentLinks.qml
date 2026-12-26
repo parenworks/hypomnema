@@ -59,6 +59,7 @@ Basic.Popup {
         }
         Label { text: panel.adapter.error; visible: !!text; color: panel.host.gold }
         ListView {
+            keyNavigationEnabled: false
             Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 6
             model: panel.original.development || []
             Controls.ScrollBar.vertical: Controls.ScrollBar {}

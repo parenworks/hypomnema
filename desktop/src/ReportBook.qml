@@ -45,7 +45,7 @@ Basic.Popup {
         result = null
         load()
     }
-    onOpened: { load(); selector.forceActiveFocus() }
+    onOpened: { load(); contentItem.forceActiveFocus() }
     Connections {
         target: panel.adapter
         function onWorkspaceUpdated(op) {
@@ -145,6 +145,7 @@ Basic.Popup {
         Label { visible: !!panel.result && !panel.filtered.length; text: qsTr("No matching items."); color: panel.host.muted }
         ListView {
             id: items
+            keyNavigationEnabled: false
             Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 2
             model: panel.filtered
             delegate: Basic.AbstractButton {

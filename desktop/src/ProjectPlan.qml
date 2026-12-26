@@ -48,7 +48,7 @@ Basic.Popup {
     onOpened: {
         if (mode < 5 && !scope && !name.text && !date.text)
             scopeId = scopes.find(r => r.kind === "project")?.id || 0
-        scopeChoice.forceActiveFocus()
+        contentItem.forceActiveFocus()
     }
     Connections {
         target: plan.adapter
@@ -228,6 +228,7 @@ Basic.Popup {
         }
         ListView {
             id: directoryView
+            keyNavigationEnabled: false
             visible: plan.mode === 3
             Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 7
             model: visible ? plan.directory : []
@@ -253,6 +254,7 @@ Basic.Popup {
         }
         ListView {
             id: list
+            keyNavigationEnabled: false
             visible: (plan.mode === 0 || plan.mode === 2) && plan.items.length > 0
             Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 9
             model: visible ? plan.ordered : []
@@ -286,6 +288,7 @@ Basic.Popup {
                             color: lane.index === 2 ? plan.host.gold : lane.index === 3 ? plan.host.mint : plan.host.edge }
                         ListView {
                             id: cards
+                            keyNavigationEnabled: false
                             Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 9
                             model: plan.items.filter(r => r.lane === lane.modelData)
                             delegate: Card { required property var modelData; entry: modelData; width: cards.width - 6 }

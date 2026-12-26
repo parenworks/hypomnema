@@ -65,6 +65,7 @@ Basic.Popup {
             onAccepted: panel.launch(panel.matches[0]) }
         GridView {
             id: grid; visible: !panel.managing
+            keyNavigationEnabled: false
             Layout.fillWidth: true; Layout.fillHeight: true; clip: true
             cellWidth: width / (width >= 780 ? 3 : 2); cellHeight: 71
             model: panel.matches
@@ -98,6 +99,7 @@ Basic.Popup {
         }
         ListView {
             id: shelf; visible: panel.managing
+            keyNavigationEnabled: false
             Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 5
             model: panel.adapter.notebooks
             Basic.ScrollBar.vertical: Basic.ScrollBar {}

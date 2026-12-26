@@ -900,6 +900,7 @@ FocusScope {
                 }
                 ListView {
                     id: books
+                    keyNavigationEnabled: false
                     visible: backend.managed; Layout.fillWidth: true
                     Layout.preferredHeight: Math.min(count, win.height < 610 ? 2 : 3) * 37
                     model: backend.notebooks; clip: true; spacing: 2
@@ -942,6 +943,7 @@ FocusScope {
                 Caption { visible: !!text; Layout.fillWidth: true; wrapMode: Text.Wrap
                     text: backend.notebookError; font.pixelSize: 13; color: "#ffc383" }
                 ListView {
+                    keyNavigationEnabled: false
                     Layout.fillWidth: true; Layout.fillHeight: true
                     clip: true; spacing: 3
                     enabled: win.reading
@@ -1097,6 +1099,7 @@ FocusScope {
                 }
                 ListView {
                     id: directory
+                    keyNavigationEnabled: false
                     objectName: "directory"
                     Layout.fillHeight: true; Layout.fillWidth: true
                     clip: true; spacing: 5; model: win.notes
@@ -1117,7 +1120,10 @@ FocusScope {
                         Accessible.name: modelData.title
                         onClicked: {
                             if (win.marked.length) win.toggleMark(modelData)
-                            else backend.browse(win.section, search.text, modelData.id)
+                            else {
+                                backend.browse(win.section, search.text, modelData.id)
+                                reader.forceActiveFocus()
+                            }
                         }
                         TapHandler {
                             acceptedButtons: Qt.RightButton
@@ -1294,6 +1300,7 @@ FocusScope {
                     }
                     ListView {
                         id: reader
+                        keyNavigationEnabled: false
                         objectName: "noteReader"
                         // Do not scroll past a tall opportunity header to select the first body block.
                         currentIndex: -1
@@ -1682,6 +1689,7 @@ FocusScope {
                 }
                 ListView {
                     id: referenceList
+                    keyNavigationEnabled: false
                     visible: !backend.splitEditing
                     Layout.fillWidth: true; Layout.fillHeight: true; clip: true
                     ScrollBar.vertical: ScrollBar {}
@@ -1776,6 +1784,7 @@ FocusScope {
             Fine { visible: layouts.failed; text: qsTr("Could not save workspace settings."); color: win.gold }
             ListView {
                 id: savedLayouts
+                keyNavigationEnabled: false
                 Layout.fillWidth: true; Layout.preferredHeight: Math.min(count * 46, win.height * 0.44)
                 clip: true; model: layouts.names
                 ScrollBar.vertical: ScrollBar {}
@@ -1954,6 +1963,7 @@ FocusScope {
                         Fine { text: branch.index ? qsTr("Linked documents") : qsTr("Backlinks") }
                         ListView {
                             id: nodes
+                            keyNavigationEnabled: false
                             width: branch.width; height: Math.min(mapArea.height - 40, Math.max(50, count * 50))
                             model: branch.modelData.filter(row => graph.matches(row))
                             ScrollBar.vertical: ScrollBar {}
@@ -1980,6 +1990,7 @@ FocusScope {
             }
             ListView {
                 id: routes
+                keyNavigationEnabled: false
                 objectName: "graphPaths"
                 visible: !graph.network && graph.depth > 1
                 Layout.fillWidth: true; Layout.fillHeight: true
@@ -2262,6 +2273,7 @@ FocusScope {
             }
             ListView {
                 id: binList
+                keyNavigationEnabled: false
                 visible: !trash.target
                 Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 6
                 model: trash.rows
@@ -2335,6 +2347,7 @@ FocusScope {
             Caption { text: qsTr("Shortcuts"); font.pixelSize: 24; font.family: win.displayFace }
             ListView {
                 id: keyList
+                keyNavigationEnabled: false
                 clip: true; Layout.fillWidth: true; Layout.fillHeight: true; focus: true
                 ScrollBar.vertical: ScrollBar {}
                 model: [["Ctrl+N", qsTr("New note")], ["Ctrl+K", backend.editing ? qsTr("Insert link") : qsTr("Search notes")], ["Ctrl+E", qsTr("Edit")],
@@ -2381,12 +2394,13 @@ FocusScope {
                     ["Ctrl+B / I", qsTr("Bold") + " / " + qsTr("Italic")],
                     ["Ctrl+P", qsTr("Preview")],
                     ["Ctrl+S", qsTr("Save")], ["Esc", qsTr("Cancel")], ["Ctrl+R", qsTr("Refresh")],
-                    ["Ctrl+Up / Down", qsTr("Previous / next note")], ["F5", qsTr("Toggle panes")],
+                    ["Ctrl+Up / Down", qsTr("Previous / next note")], ["Up / Down / PgUp / PgDn", qsTr("Scroll")],
+                    ["F5", qsTr("Toggle panes")],
                     ["F6", qsTr("Switch appearance")], ["Ctrl+Q", qsTr("Quit")]]
                 delegate: RowLayout {
                     required property var modelData
                     width: keyList.width; height: 30
-                    Fine { Layout.preferredWidth: 140; color: win.mint; text: parent.modelData[0] }
+                    Fine { Layout.preferredWidth: 170; color: win.mint; text: parent.modelData[0] }
                     Caption { Layout.fillWidth: true; text: parent.modelData[1] }
                 }
             }

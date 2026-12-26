@@ -78,6 +78,7 @@ ColumnLayout {
     }
     ListView {
         id: list
+        keyNavigationEnabled: false
         objectName: "reviewList"
         Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 9
         model: desk.rows

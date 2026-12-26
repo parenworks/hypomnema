@@ -508,6 +508,9 @@ counts for this book only. Applications opens the module catalogue.
 | F3 / Shift-F3        | Next / previous occurrence while finding     |
 | Ctrl-P               | Preview unsaved text / return to the editor   |
 | Ctrl-Up / Ctrl-Down  | Select the previous / next match              |
+| Up / Down            | Scroll the page, or step through a list       |
+| PgUp / PgDn, Space   | Scroll by a screen (Shift-Space goes back)    |
+| Home / End           | Go to the top or bottom of the page           |
 | Ctrl-R               | Refresh the notebook outside the editor       |
 | Ctrl-Alt-D           | Development links for a saved note            |
 | Ctrl-Alt-E           | Independent records and views                 |
@@ -522,6 +525,10 @@ counts for this book only. Applications opens the module catalogue.
 | F8                   | Toggle the current paragraph highlight        |
 | F1 / Ctrl-?          | Keyboard guide                                |
 | Ctrl-W / Ctrl-Q      | Close the window (Ctrl-W in Calendar switches views) |
+
+The scrolling keys follow the page in use. Click a page's text to choose
+it when several are side by side. Text fields, menus and the week calendar
+keep their own arrow keys, and so does the editor.
 
 Drag the pane dividers to resize them. In a narrow window the panel
 button switches between the note list and library. Search matches

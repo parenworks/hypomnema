@@ -134,6 +134,7 @@ Basic.Popup {
             spacing: 16; visible: !inbox.form
             ListView {
                 id: queue
+                keyNavigationEnabled: false
                 Layout.fillHeight: true; Layout.preferredWidth: Math.min(300, inbox.width * 0.3)
                 clip: true; spacing: 6
                 model: inbox.archive ? inbox.entries : inbox.pending

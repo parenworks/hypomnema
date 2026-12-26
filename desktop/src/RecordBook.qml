@@ -136,6 +136,7 @@ Basic.Popup {
                     model: [qsTr("All records")].concat(panel.views.map(v => v.label)) }
                 ListView {
                     id: list
+                    keyNavigationEnabled: false
                     Layout.fillWidth: true; Layout.fillHeight: true; spacing: 4; clip: true
                     model: panel.visibleRows
                     Controls.ScrollBar.vertical: Controls.ScrollBar {}

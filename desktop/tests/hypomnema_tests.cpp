@@ -16,8 +16,10 @@
 #include <QRegularExpression>
 #include <QTemporaryDir>
 #include <QtTest>
+#include <functional>
 
 #include "backend.h"
+#include "scroller.h"
 #include "theme.h"
 #include "translator.h"
 #include "writing.h"
@@ -533,6 +535,7 @@ private:
         const auto db = database.isEmpty() ? dir.filePath("book.log") : database;
         Backend backend(Notebook{db, {}, root});
         backend.setWorkspaceFile(preferences);
+        Scroller scroller;
 
         QStringList warnings;
         QQmlApplicationEngine engine;
@@ -1379,6 +1382,181 @@ private slots:
             press("studyDraft");
             QTRY_COMPARE(backend.state()["note"].toMap()["title"].toString().section(" / ", 0, 0), QString("Estuary"));
             QVERIFY(backend.state()["note"].toMap()["source"].toString().contains("First [1]."));
+        }, {}, db);
+    }
+
+    void keyboardScrolling() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const auto db = dir.filePath("scroll.log");
+        auto env = QProcessEnvironment::systemEnvironment();
+        env.insert("HYPO_DB", db);
+        env.remove("HYPO_KEY_FILE");
+        env.remove("HYPO_EXTENSIONS");
+        QProcess cli;
+        cli.setProcessEnvironment(env);
+        auto run = [&](const QStringList &args) {
+            cli.start(QFINDTESTDATA("../../bin/hypo"), args);
+            if (!cli.waitForFinished() || cli.exitCode()) return QString();
+            return QString::fromUtf8(cli.readAllStandardOutput()).section(' ', 0, 0).mid(1);
+        };
+        for (const auto &name : {"library", "research", "development", "consultancy", "finance"})
+            run({"module-enable", name});
+        const auto project = run({"record-new", "project", "Survey", "active=true"});
+        QVERIFY(!project.isEmpty());
+        const auto today = QDate::currentDate();
+        for (int i = 0; i < 14; ++i) {
+            const auto n = QString::number(i);
+            QVERIFY(!run({"work-add", project, "task", "Task " + n, today.toString(Qt::ISODate)}).isEmpty());
+            QVERIFY(!run({"record-new", "claim", "Claim " + n}).isEmpty());
+            for (const auto &kind : {"publication", "repository"})
+                QVERIFY2(!run({"record-new", kind, QString(kind) + " " + n}).isEmpty(), kind);
+            QVERIFY(!run({"record-new", "proposal", "Offer " + n, "client=Harbour"}).isEmpty());
+            const auto page = run({"note", "Page " + n, "Short."});
+            QVERIFY(!page.isEmpty());
+            QVERIFY(!run({"schedule", page, today.toString(Qt::ISODate)}).isEmpty());
+        }
+        const auto longNote = run({"note", "Long page", QStringList(90, "A line to read.").join("\n\n")});
+        QVERIFY(!longNote.isEmpty());
+
+        withWindow([&](QQuickWindow *window, Backend &backend, const QString &) {
+            window->resize(900, 480);
+            auto find = [&](const QString &name) { return item(window->contentItem(), name); };
+            auto y = [](QQuickItem *page) { return page->property("contentY").toReal(); };
+            const auto both = Qt::ControlModifier | Qt::AltModifier;
+            backend.browse("all", "", longNote.toLongLong());
+            auto *reader = find("noteReader");
+            QVERIFY(reader);
+            QTRY_VERIFY(!backend.busy() && backend.state()["note"].toMap()["title"].toString() == "Long page");
+            QTRY_VERIFY(reader->property("contentHeight").toReal() > 2 * reader->height());
+
+            // Reading: every key scrolls the note and leaves the open note alone.
+            const auto open = find("directory")->property("currentIndex").toInt();
+            const auto top = y(reader);
+            QTest::keyClick(window, Qt::Key_Down);
+            QCOMPARE(y(reader), top + 64);
+            QTest::keyClick(window, Qt::Key_Up);
+            QCOMPARE(y(reader), top);
+            QTest::keyClick(window, Qt::Key_Space);
+            QVERIFY(y(reader) > top + reader->height() / 2);
+            QTest::keyClick(window, Qt::Key_Space, Qt::ShiftModifier);
+            QCOMPARE(y(reader), top);
+            QTest::keyClick(window, Qt::Key_End);
+            QTRY_VERIFY(reader->property("atYEnd").toBool());
+            QTest::keyClick(window, Qt::Key_Down);
+            QVERIFY(reader->property("atYEnd").toBool());
+            QTest::keyClick(window, Qt::Key_Home);
+            QTRY_VERIFY(reader->property("atYBeginning").toBool());
+            QCOMPARE(find("directory")->property("currentIndex").toInt(), open);
+
+            // Clicking a note in the list leaves the keys with the page it opens.
+            find("directory")->forceActiveFocus();
+            auto *row = find("noteRow:" + longNote);
+            QVERIFY(row);
+            QTest::mouseClick(window, Qt::LeftButton, {}, row->mapToScene({row->width() / 2, 12}).toPoint());
+            QTRY_VERIFY(!backend.busy() && reader->hasActiveFocus());
+
+            // Every view: the keys move a page of its own, never the note behind it.
+            std::function<void(QQuickItem *, QList<QQuickItem *> &)> pages = [&](QQuickItem *from, QList<QQuickItem *> &found) {
+                if (!from->isVisible()) return;
+                if (from->inherits("QQuickFlickable") && from->isEnabled() && from->height() >= 1
+                    && from->property("contentHeight").toReal() > from->height() + 2)
+                    found << from;
+                for (auto *child : from->childItems()) pages(child, found);
+            };
+            std::function<bool(QQuickItem *)> showing = [&](QQuickItem *from) {
+                if (!from->isVisible()) return false;
+                const auto children = from->childItems();
+                return from->inherits("QQuickPopupItem") || std::any_of(children.begin(), children.end(), showing);
+            };
+            QStringList scrolled;
+            const QList<QPair<QString, QKeySequence>> views{
+                {"research", {"Ctrl+Alt+Q"}}, {"development", {"Ctrl+Alt+K"}}, {"consultancy", {"Ctrl+Alt+U"}},
+                {"finance", {"Ctrl+Alt+H"}}, {"applications", {"Ctrl+Alt+M"}}, {"records", {"Ctrl+Alt+E"}},
+                {"projects", {"Ctrl+Alt+B"}}, {"capacity", {"Ctrl+Alt+Y"}}, {"portfolio", {"Ctrl+Alt+J"}},
+                {"requests", {"Ctrl+Alt+R"}}, {"reports", {"Ctrl+Alt+L"}}, {"studio", {"Ctrl+Alt+Z"}},
+                {"guests", {"Ctrl+Alt+G"}}, {"calendar", {"Ctrl+Alt+C"}}, {"day", {"Ctrl+Alt+T"}},
+                {"dashboard", {"Ctrl+Shift+D"}}, {"navigator", {"Ctrl+Shift+A"}}, {"shortcuts", {"F1"}}};
+            for (const auto &[name, keys] : views) {
+                const auto still = y(reader);
+                QTest::keySequence(window, keys);
+                auto popup = [&]() -> QQuickItem * {
+                    for (auto *at = window->activeFocusItem(); at; at = at->parentItem())
+                        if (at->inherits("QQuickPopupItem")) return at;
+                    return nullptr;
+                };
+                QTRY_VERIFY2(popup(), qPrintable(name));
+                QTRY_VERIFY(!backend.busy() && !backend.loadingPlans());
+                QTest::qWait(250);
+                QList<QQuickItem *> list;
+                pages(popup(), list);
+                QHash<QQuickItem *, qreal> before;
+                for (auto *page : list) before[page] = y(page);
+                auto moved = [&] { return std::any_of(list.begin(), list.end(), [&](auto *page) { return y(page) > before[page]; }); };
+                QTest::keyClick(window, Qt::Key_PageDown);
+                if (!list.isEmpty()) {
+                    QVERIFY2(moved(), qPrintable(name));
+                    scrolled << name;
+                }
+                QTest::keyClick(window, Qt::Key_PageUp);
+                QTest::keyClick(window, Qt::Key_Down);
+                QCOMPARE(y(reader), still);
+                QTest::keyClick(window, Qt::Key_Escape);
+                QTRY_VERIFY2(!showing(window->contentItem()) && !backend.busy(), qPrintable(name));
+            }
+            // The others fit this window: a page that fits has nothing to scroll.
+            for (const auto &name : {"research", "development", "consultancy", "applications", "records", "projects", "capacity",
+                                     "reports", "studio", "day", "dashboard", "navigator", "shortcuts"})
+                QVERIFY2(scrolled.contains(name), name);
+
+            // The week keeps its arrows for the time cursor; paging still scrolls it.
+            QTest::keySequence(window, QKeySequence("Ctrl+Alt+C"));
+            QTRY_VERIFY(showing(window->contentItem()) && !backend.busy());
+            QTest::keyClick(window, Qt::Key_W, Qt::ControlModifier);
+            QTRY_VERIFY(find("weekGrid") && find("weekGrid")->hasActiveFocus() && !backend.busy());
+            auto *week = find("weekScroll");
+            QTest::keyClick(window, Qt::Key_Home);
+            const auto morning = y(week);
+            QTest::keyClick(window, Qt::Key_PageDown);
+            QVERIFY(y(week) > morning);
+            const auto minute = find("weekGrid")->property("cursorMinute").toInt();
+            QTest::keyClick(window, Qt::Key_Down);
+            QCOMPARE(find("weekGrid")->property("cursorMinute").toInt(), minute + 15);
+            QTest::keyClick(window, Qt::Key_Escape);
+            QTRY_VERIFY(!showing(window->contentItem()) && !backend.busy());
+
+            // Lists of buttons step a visible selection. Research follows its record.
+            QTest::keySequence(window, QKeySequence("Ctrl+Alt+M"));
+            QTRY_VERIFY(find("app:development"));
+            auto *app = find("app:development");
+            app->forceActiveFocus();
+            QTest::keyClick(window, Qt::Key_Down);
+            QVERIFY(!app->hasActiveFocus());
+            QVERIFY(window->activeFocusItem()->objectName().startsWith("app:"));
+            QVERIFY(window->activeFocusItem()->property("visualFocus").toBool());
+            QTest::keyClick(window, Qt::Key_Up);
+            QVERIFY(app->hasActiveFocus());
+            QTest::keyClick(window, Qt::Key_Escape);
+            QTRY_VERIFY(!showing(window->contentItem()) && !backend.busy());
+            QTest::keyClick(window, Qt::Key_Q, both);
+            QTRY_VERIFY(find("studyTitle") && find("studyTitle")->property("text").toString() == "publication 0" && !backend.busy());
+            find("studyTab:1")->forceActiveFocus();
+            QTest::keyClick(window, Qt::Key_Space);
+            QTRY_COMPARE(find("studyTitle")->property("text").toString(), QString("Claim 0"));
+            find("studyList")->forceActiveFocus();
+            QTest::keyClick(window, Qt::Key_Down);
+            QCOMPARE(find("studyTitle")->property("text").toString(), QString("Claim 1"));
+            QTest::keyClick(window, Qt::Key_Escape);
+
+            // An editor keeps its own keys.
+            QTRY_VERIFY(!showing(window->contentItem()) && !backend.busy());
+            QTest::keyClick(window, Qt::Key_E, Qt::ControlModifier);
+            QTRY_VERIFY(backend.editing() && window->activeFocusItem()->inherits("QQuickTextEdit"));
+            auto *body = window->activeFocusItem();
+            body->setProperty("cursorPosition", 0);
+            QTest::keyClick(window, Qt::Key_Down);
+            QVERIFY(body->property("cursorPosition").toInt() > 0);
+            QVERIFY(body->hasActiveFocus());
         }, {}, db);
     }
 

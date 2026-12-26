@@ -308,6 +308,7 @@ Basic.Popup {
             }
             ListView {
                 id: registerList
+                keyNavigationEnabled: false
                 visible: studio.registerOpen
                 Layout.preferredWidth: studio.narrow ? 215 : 300; Layout.fillHeight: true; clip: true
                 model: studio.editions; spacing: 4
@@ -340,6 +341,7 @@ Basic.Popup {
                     text: qsTr("Preview changes before exporting or retaining an edition.") }
                 ListView {
                     id: results
+                    keyNavigationEnabled: false
                     objectName: "studioResults"
                     Layout.fillHeight: true; Layout.fillWidth: true; clip: true; model: studio.rows; spacing: 3
                     Basic.ScrollBar.vertical: Basic.ScrollBar {}

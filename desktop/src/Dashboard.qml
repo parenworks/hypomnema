@@ -192,6 +192,7 @@ Basic.Popup {
             Layout.fillWidth: true; Layout.fillHeight: true; spacing: desk.compact ? 10 : 20
             ListView {
                 id: groups
+                keyNavigationEnabled: false
                 Layout.preferredWidth: desk.compact ? 178 : 220; Layout.fillHeight: true
                 clip: true; model: desk.areas; spacing: 3
                 Basic.ScrollBar.vertical: Basic.ScrollBar {}

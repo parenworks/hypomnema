@@ -262,6 +262,7 @@ Basic.Popup {
                     onAccepted: if (panel.cards.length) panel.select(panel.cards[0].definition.id) }
                 ListView {
                     id: sidebar
+                    keyNavigationEnabled: false
                     Layout.fillHeight: true; Layout.fillWidth: true; clip: true; spacing: 4
                     model: panel.cards
                     Controls.ScrollBar.vertical: Controls.ScrollBar {}
@@ -308,6 +309,7 @@ Basic.Popup {
                     text: qsTr("Enable an application to add it to this notebook.") }
                 ListView {
                     id: overview
+                    keyNavigationEnabled: false
                     visible: !panel.app && panel.pinned.length > 0
                     Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 9
                     model: panel.pinned
@@ -335,6 +337,7 @@ Basic.Popup {
                 }
                 ListView {
                     id: definitions
+                    keyNavigationEnabled: false
                     visible: !!panel.app && !panel.grid
                     Layout.fillHeight: true; Layout.fillWidth: true; clip: true; spacing: 10
                     model: panel.app?.entities || []
@@ -415,6 +418,7 @@ Basic.Popup {
                 }
                 ListView {
                     id: items
+                    keyNavigationEnabled: false
                     visible: !!panel.grid && !panel.inReview && !sheet.visible; Layout.fillHeight: true; Layout.fillWidth: true; clip: true; spacing: 6
                     model: panel.rows
                     Controls.ScrollBar.vertical: Controls.ScrollBar {}
@@ -490,6 +494,7 @@ Basic.Popup {
             }
             ListView {
                 id: draftList
+                keyNavigationEnabled: false
                 Layout.fillHeight: true; Layout.fillWidth: true; clip: true; model: panel.drafts
                 delegate: RowLayout {
                     id: draft

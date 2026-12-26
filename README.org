@@ -444,6 +444,7 @@ environment rather than variables from this shell.
 | Ctrl+,                   | Writing preferences                       |
 | F5                       | Hide or restore the side panes            |
 | F7, F8                   | Typewriter scrolling, paragraph highlight |
+| Arrows, PgUp, PgDn       | Scroll the page or step through a list    |
 | Tab, Shift-Tab           | Indent or outdent a list item             |
 | Ctrl-P                   | Preview the draft or return to editing    |
 | Ctrl-F, Ctrl-H           | Find and replace within a draft           |

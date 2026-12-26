@@ -93,6 +93,7 @@ Basic.Popup {
             visible: !!panel.guest && !panel.mode; spacing: 16
             ListView {
                 id: peopleList
+                keyNavigationEnabled: false
                 Layout.preferredWidth: Math.min(285, panel.width * .29); Layout.fillHeight: true
                 clip: true; spacing: 6; model: panel.guests
                 Controls.ScrollBar.vertical: Controls.ScrollBar {}
@@ -122,6 +123,7 @@ Basic.Popup {
                 Label { visible: !panel.guest?.releases.length; text: qsTr("No shared revisions."); color: panel.host.muted }
                 ListView {
                     id: releases
+                    keyNavigationEnabled: false
                     Layout.fillWidth: true; Layout.fillHeight: true; spacing: 6; clip: true
                     model: panel.guest?.releases || []
                     Controls.ScrollBar.vertical: Controls.ScrollBar {}

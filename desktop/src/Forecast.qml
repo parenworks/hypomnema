@@ -98,6 +98,7 @@ ColumnLayout {
     }
     ListView {
         id: ledger
+        keyNavigationEnabled: false
         visible: sheet.details
         Layout.fillHeight: true; Layout.fillWidth: true; clip: true; spacing: 6
         model: sheet.notes
@@ -113,6 +114,7 @@ ColumnLayout {
     }
     ListView {
         id: bars
+        keyNavigationEnabled: false
         visible: !sheet.details
         Layout.fillHeight: true; Layout.fillWidth: true; clip: true; spacing: 6
         model: sheet.result?.items || []

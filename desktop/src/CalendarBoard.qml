@@ -276,6 +276,7 @@ Popup {
                         }
                     }
                     ListView {
+                        keyNavigationEnabled: false
                         anchors { top: dateButton.bottom; bottom: parent.bottom; left: parent.left; right: parent.right; margins: 3 }
                         clip: true; spacing: 3; model: day.modelData.events
                         ScrollBar.vertical: ScrollBar {}
@@ -382,6 +383,7 @@ Popup {
                     onClicked: occurrence.submit("move", occurrence.row.originalDate) }
             }
             ListView {
+                keyNavigationEnabled: false
                 Layout.fillWidth: true; Layout.preferredHeight: Math.min(144, count * 36)
                 visible: count > 0; clip: true; model: occurrence.row.exceptions || []
                 ScrollBar.vertical: ScrollBar {}

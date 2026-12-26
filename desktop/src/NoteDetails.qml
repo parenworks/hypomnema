@@ -89,6 +89,7 @@ Basic.Popup {
         }
         ListView {
             id: filesList
+            keyNavigationEnabled: false
             visible: panel.files; Layout.fillWidth: true; Layout.fillHeight: true
             model: panel.files ? panel.target.attachments || [] : []
             clip: true; spacing: 5

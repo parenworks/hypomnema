@@ -16,6 +16,7 @@
 #include <cstring>
 
 #include "backend.h"
+#include "scroller.h"
 #include "theme.h"
 #include "translator.h"
 #include "writing.h"
@@ -77,6 +78,7 @@ int main(int argc, char *argv[]) {
     Translator translator;
     app.installTranslator(&translator);
 
+    Scroller scroller;
     Theme theme;
     Backend backend;
     auto keys = qEnvironmentVariable("OMARCHY_LOOK_KEYS").split(' ', Qt::SkipEmptyParts);
