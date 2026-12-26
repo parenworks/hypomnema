@@ -1,0 +1,29 @@
+[Unit]
+Description=Hypomnema public examples (no personal notebooks)
+After=network.target
+
+[Service]
+Type=exec
+User=hypomnema-site
+Group=hypomnema-site
+WorkingDirectory=/opt/hypomnema-site/current/site
+ExecStart=/opt/hypomnema-site/current/site/server
+Environment=PORT=5316
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=localhost
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

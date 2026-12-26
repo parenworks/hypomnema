@@ -1,0 +1,8 @@
+hypomnema.paren.works {
+	encode zstd gzip
+	request_body {
+		max_size 24KiB
+	}
+	reverse_proxy 127.0.0.1:5316
+	header X-Content-Type-Options nosniff
+}
